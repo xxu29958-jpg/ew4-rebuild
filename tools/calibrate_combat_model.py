@@ -27,6 +27,14 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 if __package__:
+    from .strategy_lab import calibration
+    from .strategy_lab.cpp_export import fmt_f32, format_cpp_array, head_assignments
+else:
+    from strategy_lab import calibration
+    from strategy_lab.cpp_export import fmt_f32, format_cpp_array, head_assignments
+
+
+if __package__:
     from .combat_calibration_models import (
         FEATURE_COUNT, DESIGN_DIM, PACKED_CHOL_LEN, FEATURE_NAMES, LEGACY_NO_SCSA_FEATURES,
         LANCHESTER_SMOOTH_FEATURES, DEFAULT_REGIONS, DEFAULT_LAMBDA_GRID, BINARY_HEADS,
@@ -67,6 +75,9 @@ MODEL_SPECS: Dict[str, Optional[List[int]]] = {
     "bayesian_scsa_full": list(range(FEATURE_COUNT)),
 }
 
+TASK = calibration.Task(FEATURE_NAMES, BINARY_HEADS, CONTINUOUS_HEADS, MODEL_SPECS,
+                        deploy="bayesian_scsa_full", group="seed")
+
 
 def train_and_evaluate_split(
     train_rows: Sequence[Dict[str, Any]],
@@ -77,77 +88,10 @@ def train_and_evaluate_split(
     min_rows_per_head: int = 10,
 ) -> Tuple[Dict[str, Any], Dict[str, Any], Tuple[List[float], List[float]]]:
     """Fit all 4 models on (train, val) and evaluate on test. Returns (metrics, full_models, standardizer)."""
-    means, stds = fit_standardizer(train_rows)
-    metrics_by_model: Dict[str, Dict[str, Any]] = {m: {} for m in MODEL_SPECS}
-    full_models: Dict[str, Any] = {}
-
-    # Binary heads
-    for head_name, target_col, lanch_col in BINARY_HEADS:
-        tr_h = [r for r in train_rows if r[target_col] in (0, 1)]
-        va_h = [r for r in val_rows if r[target_col] in (0, 1)]
-        te_h = [r for r in test_rows if r[target_col] in (0, 1)]
-        y_tr = [int(r[target_col]) for r in tr_h]
-        y_va = [int(r[target_col]) for r in va_h]
-        y_te = [int(r[target_col]) for r in te_h]
-
-        for model_name, feat_idx in MODEL_SPECS.items():
-            if not te_h or len(tr_h) < min_rows_per_head or len(set(y_tr)) < 2:
-                metrics_by_model[model_name][head_name] = {"n": len(te_h), "skipped": True}
-                continue
-            if feat_idx is None:
-                p_te = [max(0.0, min(1.0, float(r[lanch_col]))) for r in te_h]
-                metrics_by_model[model_name][head_name] = evaluate_binary_metrics(y_te, p_te)
-            else:
-                Z_tr = build_design_matrix(tr_h, means, stds, feat_idx)
-                Z_va = build_design_matrix(va_h, means, stds, feat_idx)
-                Z_te = build_design_matrix(te_h, means, stds, feat_idx)
-                mdl = fit_laplace_logistic_tuned(
-                    Z_tr, y_tr, Z_va, y_va, feat_idx, lambda_grid, temp_ece_threshold
-                )
-                p_te = mdl.predict_proba(Z_te)
-                m = evaluate_binary_metrics(y_te, p_te)
-                m["l2_lambda"] = mdl.l2_lambda
-                m["temperature"] = mdl.temperature
-                m["grad_inf_norm"] = mdl.grad_inf_norm
-                m["iterations"] = mdl.iterations
-                metrics_by_model[model_name][head_name] = m
-                if model_name == "bayesian_scsa_full":
-                    full_models[head_name] = mdl
-
-    # Continuous heads
-    for head_name, target_col, lanch_col in CONTINUOUS_HEADS:
-        tr_h = [r for r in train_rows if r[target_col] >= 0.0]
-        va_h = [r for r in val_rows if r[target_col] >= 0.0]
-        te_h = [r for r in test_rows if r[target_col] >= 0.0]
-        # Empirical Bayes ridge uses marginal likelihood directly; train+val are never leaked into test,
-        # and to keep strict comparability we fit on train_rows only.
-        y_tr = [float(r[target_col]) for r in tr_h]
-        y_te = [float(r[target_col]) for r in te_h]
-
-        for model_name, feat_idx in MODEL_SPECS.items():
-            if not te_h or len(tr_h) < min_rows_per_head:
-                metrics_by_model[model_name][head_name] = {"n": len(te_h), "skipped": True}
-                continue
-            if feat_idx is None:
-                pred_te = [max(0.0, min(1.0, float(r[lanch_col]))) for r in te_h]
-                metrics_by_model[model_name][head_name] = evaluate_continuous_metrics(y_te, pred_te, None)
-            else:
-                Z_tr = build_design_matrix(tr_h, means, stds, feat_idx)
-                Z_te = build_design_matrix(te_h, means, stds, feat_idx)
-                mdl = fit_empirical_bayes_ridge(Z_tr, y_tr, feat_idx)
-                mu_te, sd_te = mdl.predict(Z_te, clip_unit=True)
-                m = evaluate_continuous_metrics(y_te, mu_te, sd_te)
-                m["alpha"] = mdl.alpha
-                m["beta"] = mdl.beta
-                m["noise_variance"] = mdl.noise_variance
-                m["gamma_effective"] = mdl.gamma_effective
-                m["log_evidence"] = mdl.log_evidence
-                m["iterations"] = mdl.iterations
-                metrics_by_model[model_name][head_name] = m
-                if model_name == "bayesian_scsa_full":
-                    full_models[head_name] = mdl
-
-    return metrics_by_model, full_models, (means, stds)
+    return calibration.holdout(
+        TASK, train_rows, val_rows, test_rows, lambda_grid=lambda_grid,
+        temp_ece_threshold=temp_ece_threshold, min_rows_per_head=min_rows_per_head,
+    )
 
 
 def run_lro_cv(
@@ -156,131 +100,13 @@ def run_lro_cv(
     temp_ece_threshold: float = 0.02,
     min_rows_per_head: int = 10,
 ) -> Dict[str, Any]:
-    """5-fold Leave-Region-Out Cross-Validation verifying zero geographic overfitting."""
-    present_regions = sorted({r["region_group"] for r in rows})
-    regions = [rg for rg in DEFAULT_REGIONS if rg in present_regions]
-    for rg in present_regions:
-        if rg not in regions:
-            regions.append(rg)
-
-    oof_bin: Dict[str, Dict[str, Tuple[List[int], List[float]]]] = {
-        m: {h: ([], []) for h, _, _ in BINARY_HEADS} for m in MODEL_SPECS
-    }
-    oof_cont: Dict[str, Dict[str, Tuple[List[float], List[float], List[float]]]] = {
-        m: {h: ([], [], []) for h, _, _ in CONTINUOUS_HEADS} for m in MODEL_SPECS
-    }
-    per_region: Dict[str, Any] = {}
-
-    for region in regions:
-        test_r = [r for r in rows if r["region_group"] == region]
-        rem_r = [r for r in rows if r["region_group"] != region]
-        if not test_r or not rem_r:
-            continue
-
-        # Inner seed-grouped 80/20 train/val split on remaining regions
-        rem_seeds = sorted({int(r["seed"]) for r in rem_r})
-        rng = random.Random(1805 + len(region) * 31)
-        perm = list(rem_seeds)
-        rng.shuffle(perm)
-        if len(perm) >= 2:
-            n_val = max(1, int(round(0.20 * len(perm))))
-            val_seeds = set(perm[:n_val])
-            tr_seeds = set(perm[n_val:])
-            tr_r = [r for r in rem_r if r["seed"] in tr_seeds]
-            va_r = [r for r in rem_r if r["seed"] in val_seeds]
-        else:
-            tr_r, va_r = rem_r, []
-
-        means, stds = fit_standardizer(tr_r)
-        fold_metrics: Dict[str, Dict[str, Any]] = {m: {} for m in MODEL_SPECS}
-
-        for head_name, target_col, lanch_col in BINARY_HEADS:
-            tr_h = [r for r in tr_r if r[target_col] in (0, 1)]
-            va_h = [r for r in va_r if r[target_col] in (0, 1)]
-            te_h = [r for r in test_r if r[target_col] in (0, 1)]
-            y_tr = [int(r[target_col]) for r in tr_h]
-            y_va = [int(r[target_col]) for r in va_h]
-            y_te = [int(r[target_col]) for r in te_h]
-            if not te_h or len(tr_h) < min_rows_per_head or len(set(y_tr)) < 2:
-                continue
-            for model_name, feat_idx in MODEL_SPECS.items():
-                if feat_idx is None:
-                    p_te = [max(0.0, min(1.0, float(r[lanch_col]))) for r in te_h]
-                else:
-                    Z_tr = build_design_matrix(tr_h, means, stds, feat_idx)
-                    Z_va = build_design_matrix(va_h, means, stds, feat_idx)
-                    Z_te = build_design_matrix(te_h, means, stds, feat_idx)
-                    mdl = fit_laplace_logistic_tuned(
-                        Z_tr, y_tr, Z_va, y_va, feat_idx, lambda_grid, temp_ece_threshold
-                    )
-                    p_te = mdl.predict_proba(Z_te)
-                oof_bin[model_name][head_name][0].extend(y_te)
-                oof_bin[model_name][head_name][1].extend(p_te)
-                fold_metrics[model_name][head_name] = evaluate_binary_metrics(y_te, p_te)
-
-        for head_name, target_col, lanch_col in CONTINUOUS_HEADS:
-            tr_h = [r for r in tr_r if r[target_col] >= 0.0]
-            te_h = [r for r in test_r if r[target_col] >= 0.0]
-            y_tr = [float(r[target_col]) for r in tr_h]
-            y_te = [float(r[target_col]) for r in te_h]
-            if not te_h or len(tr_h) < min_rows_per_head:
-                continue
-            for model_name, feat_idx in MODEL_SPECS.items():
-                if feat_idx is None:
-                    mu_te = [max(0.0, min(1.0, float(r[lanch_col]))) for r in te_h]
-                    sd_te: Optional[List[float]] = None
-                else:
-                    Z_tr = build_design_matrix(tr_h, means, stds, feat_idx)
-                    Z_te = build_design_matrix(te_h, means, stds, feat_idx)
-                    mdl = fit_empirical_bayes_ridge(Z_tr, y_tr, feat_idx)
-                    mu_te, sd_te = mdl.predict(Z_te, clip_unit=True)
-                oof_cont[model_name][head_name][0].extend(y_te)
-                oof_cont[model_name][head_name][1].extend(mu_te)
-                if sd_te is not None:
-                    oof_cont[model_name][head_name][2].extend(sd_te)
-                fold_metrics[model_name][head_name] = evaluate_continuous_metrics(y_te, mu_te, sd_te)
-
-        per_region[region] = {"n_rows": len(test_r), "metrics": fold_metrics}
-
-    aggregate: Dict[str, Dict[str, Any]] = {m: {} for m in MODEL_SPECS}
-    for model_name in MODEL_SPECS:
-        for head_name, _, _ in BINARY_HEADS:
-            yt, pp = oof_bin[model_name][head_name]
-            aggregate[model_name][head_name] = evaluate_binary_metrics(yt, pp) if yt else {"n": 0, "skipped": True}
-        for head_name, _, _ in CONTINUOUS_HEADS:
-            yt, yp, sd = oof_cont[model_name][head_name]
-            aggregate[model_name][head_name] = (
-                evaluate_continuous_metrics(yt, yp, sd if len(sd) == len(yt) else None)
-                if yt else {"n": 0, "skipped": True}
-            )
-
-    return {"regions": regions, "aggregate": aggregate, "per_region": per_region}
-
-
-# ---------------------------------------------------------------------------
-# C++20 Codegen (`src/rules/calibrated_combat_weights.inl`)
-# ---------------------------------------------------------------------------
-
-def fmt_f32(val: float) -> str:
-    """Format finite float32 literal with explicit 'f' suffix (/W4 /WX & -Wpedantic safe)."""
-    if not math.isfinite(val):
-        val = 0.0
-    if abs(val) < 1e-35:
-        return "0.0f"
-    s = f"{val:.8g}"
-    if "e" not in s and "E" not in s and "." not in s:
-        s += ".0"
-    return s + "f"
-
-
-def format_cpp_array(values: Sequence[float], indent: str = "        ", per_line: int = 6) -> str:
-    lines: List[str] = []
-    n = len(values)
-    for start in range(0, n, per_line):
-        chunk = [fmt_f32(v) for v in values[start:start + per_line]]
-        comma = "," if (start + per_line) < n else ""
-        lines.append(indent + ", ".join(chunk) + comma)
-    return "\n".join(lines)
+    """Leave one region out. Independent seed holdout is reported separately."""
+    regions, aggregate, folds = calibration.leave_domain_out(
+        TASK, rows, domain="region_group", priority=DEFAULT_REGIONS,
+        split_seed=lambda region: 1805 + len(region) * 31, lambda_grid=lambda_grid,
+        temp_ece_threshold=temp_ece_threshold, min_rows_per_head=min_rows_per_head,
+    )
+    return {"regions": regions, "aggregate": aggregate, "per_region": folds}
 
 
 def emit_cpp_inl(
@@ -291,52 +117,8 @@ def emit_cpp_inl(
 ) -> None:
     """Emit warning-free C++20 `.inl` populating `CalibratedCombatModel`."""
     means, stds = standardizer
-    assert len(means) == FEATURE_COUNT and len(stds) == FEATURE_COUNT
-
-    zero_w = [0.0] * DESIGN_DIM
-    zero_L = [0.0] * PACKED_CHOL_LEN
-
-    def logistic_block(head_name: str) -> str:
-        mdl: Optional[LaplaceLogisticModel] = full_models.get(head_name)
-        if mdl is None:
-            return (
-                "    model." + head_name + ".fitted = false;\n"
-                "    model." + head_name + ".temperature = 1.0f;\n"
-                "    model." + head_name + ".l2_lambda = 1.0f;\n"
-                "    model." + head_name + ".weights = {{\n" + format_cpp_array(zero_w) + "\n    }};\n"
-                "    model." + head_name + ".cholesky_lower_packed = {{\n" + format_cpp_array(zero_L) + "\n    }};\n"
-            )
-        assert len(mdl.weights) == DESIGN_DIM
-        assert len(mdl.cholesky_lower_packed) == PACKED_CHOL_LEN
-        return (
-            f"    model.{head_name}.fitted = true;\n"
-            f"    model.{head_name}.temperature = {fmt_f32(mdl.temperature)};\n"
-            f"    model.{head_name}.l2_lambda = {fmt_f32(mdl.l2_lambda)};\n"
-            f"    model.{head_name}.weights = {{{{\n{format_cpp_array(mdl.weights)}\n    }}}};\n"
-            f"    model.{head_name}.cholesky_lower_packed = {{{{\n{format_cpp_array(mdl.cholesky_lower_packed)}\n    }}}};\n"
-        )
-
-    def ridge_block(head_name: str) -> str:
-        mdl: Optional[EmpiricalBayesRidgeModel] = full_models.get(head_name)
-        if mdl is None:
-            return (
-                "    model." + head_name + ".fitted = false;\n"
-                "    model." + head_name + ".noise_variance = 0.04f;\n"
-                "    model." + head_name + ".alpha = 1.0f;\n"
-                "    model." + head_name + ".beta = 25.0f;\n"
-                "    model." + head_name + ".weights = {{\n" + format_cpp_array(zero_w) + "\n    }};\n"
-                "    model." + head_name + ".cholesky_lower_packed = {{\n" + format_cpp_array(zero_L) + "\n    }};\n"
-            )
-        assert len(mdl.weights) == DESIGN_DIM
-        assert len(mdl.cholesky_lower_packed) == PACKED_CHOL_LEN
-        return (
-            f"    model.{head_name}.fitted = true;\n"
-            f"    model.{head_name}.noise_variance = {fmt_f32(mdl.noise_variance)};\n"
-            f"    model.{head_name}.alpha = {fmt_f32(mdl.alpha)};\n"
-            f"    model.{head_name}.beta = {fmt_f32(mdl.beta)};\n"
-            f"    model.{head_name}.weights = {{{{\n{format_cpp_array(mdl.weights)}\n    }}}};\n"
-            f"    model.{head_name}.cholesky_lower_packed = {{{{\n{format_cpp_array(mdl.cholesky_lower_packed)}\n    }}}};\n"
-        )
+    if len(means) != FEATURE_COUNT or len(stds) != FEATURE_COUNT:
+        raise ValueError("invalid combat feature dimensions")
 
     holdout = provenance.get("holdout_full_summary", {})
     lines = [
@@ -365,11 +147,8 @@ def emit_cpp_inl(
         "    model.feature_std = {{",
         format_cpp_array(stds),
         "    }};",
-        logistic_block("siege_capture").rstrip("\n"),
-        logistic_block("front_hold").rstrip("\n"),
-        ridge_block("friendly_attrition").rstrip("\n"),
-        ridge_block("enemy_attrition").rstrip("\n"),
-        ridge_block("withdrawal_survival").rstrip("\n"),
+        *(head_assignments(name, full_models.get(name), DESIGN_DIM, binary=True) for name, _, _ in BINARY_HEADS),
+        *(head_assignments(name, full_models.get(name), DESIGN_DIM, binary=False) for name, _, _ in CONTINUOUS_HEADS),
         "}",
         "",
     ]

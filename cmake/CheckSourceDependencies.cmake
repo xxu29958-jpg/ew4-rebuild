@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.22)
 
 # Direct dependencies of the portable C++ modules. Cross-module includes use the
 # same src-relative spelling as the CMake targets. Android adapts these modules.
-set(modules reference search rules content runtime persistence presentation global gles)
-set(rules_deps search)
+set(modules reference search algorithms rules content runtime persistence presentation global gles)
+set(rules_deps search algorithms)
 set(content_deps reference rules)
 set(runtime_deps content reference rules)
 set(persistence_deps runtime rules)
@@ -28,6 +28,12 @@ check_edge(rules search adapter)
 check_edge(search rules game)
 if(NOT adapter OR game)
     message(FATAL_ERROR "The rules adapter may use search. Search must compile independently of the game.")
+endif()
+
+check_edge(rules algorithms model_adapter)
+check_edge(algorithms rules model_game)
+if(NOT model_adapter OR model_game)
+    message(FATAL_ERROR "Rules may use reusable models. Models must compile without the game.")
 endif()
 
 get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../src" ABSOLUTE)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "algorithms/bayesian.hpp"
+
 #include <array>
 #include <cstddef>
 
@@ -57,40 +59,11 @@ struct FeatureStandardizer {
 double quadratic_form_chol(const std::array<float, kCombatPackedCholLen>& l_packed,
                            const std::array<float, kCombatDesignDim>& z) noexcept;
 
-struct LogisticPrediction {
-    float prob = 0.5f;
-    float logit_mean = 0.0f;
-    float logit_std = 0.0f;
-    float epistemic_prob_std = 0.0f;
-};
-
-struct BayesianLogisticHead {
-    bool fitted = false;
-    float temperature = 1.0f;
-    float l2_lambda = 1.0f;
-    std::array<float, kCombatDesignDim> weights{};
-    std::array<float, kCombatPackedCholLen> cholesky_lower_packed{};
-
-    LogisticPrediction predict(const std::array<float, kCombatDesignDim>& z) const noexcept;
-};
-
-struct RidgePrediction {
-    float mean = 0.0f;
-    float raw_mean = 0.0f;
-    float epistemic_std = 0.0f;
-    float total_std = 0.2f;
-};
-
-struct BayesianRidgeHead {
-    bool fitted = false;
-    float noise_variance = 0.04f;
-    float alpha = 1.0f;
-    float beta = 25.0f;
-    std::array<float, kCombatDesignDim> weights{};
-    std::array<float, kCombatPackedCholLen> cholesky_lower_packed{};
-
-    RidgePrediction predict(const std::array<float, kCombatDesignDim>& z, bool clip_unit = true) const noexcept;
-};
+using algorithms::LogisticPrediction;
+using algorithms::RidgePrediction;
+using BayesianLogisticHead = algorithms::BayesianLogisticHead<kCombatDesignDim>;
+using BayesianRidgeHead = algorithms::BayesianRidgeHead<kCombatDesignDim>;
+static_assert(kCombatPackedCholLen == algorithms::packed_size<kCombatDesignDim>);
 
 struct CalibratedCombatPrediction {
     float p_siege_capture = 0.5f;
