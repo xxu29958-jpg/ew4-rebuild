@@ -73,6 +73,80 @@ void bounded_queue() {
     check(!f.leg(4, 1) && f.labels.size() == 1);
 }
 
+void small_delivery_networks() {
+    // A later improvement to a closed junction can unlock depot 4 only
+    // under the reopening policy. Road 2 -> 1 closes a free cycle.
+    Fleet f(5, 7);
+    f.roads[0] = {{1, 1}, {2, 6}, {3, 2}};
+    f.roads[1] = {{2, 3}};
+    f.roads[2] = {{1, 0}, {4, 4}};
+    f.roads[3] = {{2, 0}};
+    FixedReach<96, std::int16_t> stops;
+    auto expand = [&](int v, int available, auto emit) {
+        for (const auto& arc : f.roads[v])
+            emit(arc.to, [&]() -> std::optional<int> {
+                if (arc.energy > available) return {};
+                return available - arc.energy;
+            });
+    };
+    stops.run(5, 0, 7, Revisit::pending_only, expand);
+    check(stops.remaining(2) == 3 && !stops.reached(4));
+    stops.run(5, 0, 7, Revisit::reopen, expand);
+    check(stops.remaining(2) == 5 && stops.remaining(4) == 1);
+    stops.run(1, 0, 0, Revisit::pending_only, expand);
+    check(stops.remaining(0) == 0 && !stops.remaining(1) && !stops.reached(-1) && !stops.reached(96));
+    // Full queue, one free cycle, repeated discovery, and an invalid vertex.
+    int visits = 0;
+    stops.run(96, 0, 0, Revisit::reopen, [&](int, int, auto emit) {
+        ++visits;
+        for (int v = -1; v <= 96; ++v) emit(v, [] { return std::optional<int>(0); });
+    });
+    check(visits == 96 && stops.reached(95));
+    bool rejected = false;
+    try { stops.run(97, 0, 1, Revisit::reopen, expand); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    check(rejected && !stops.reached(0));
+    rejected = false;
+    try {
+        stops.run(2, 0, 1, Revisit::reopen, [](int, int, auto emit) {
+            emit(1, [] { return std::optional<int>(2); });
+        });
+    } catch (const std::invalid_argument&) { rejected = true; }
+    check(rejected);
+
+    SplitMix64 rng{275};
+    int checked = 0;
+    for (int sample = 0; sample < 384; ++sample) {
+        const int count = 1 + static_cast<int>(rng.next() % 96);
+        const int charge = static_cast<int>(rng.next() % 32);
+        f = Fleet(count, charge);
+        for (auto& roads : f.roads)
+            for (int j = 0; j < 6; ++j)
+                roads.push_back({static_cast<int>(rng.next() % count), static_cast<int>(rng.next() % 7)});
+        check(!f.leg(0, count));
+        stops.run(count, 0, static_cast<std::int16_t>(charge), Revisit::pending_only, expand);
+        std::array<int, 96> best;
+        best.fill(-1);
+        for (const auto& label : f.labels) best[label.vertex] = label.remaining;
+        for (int v = 0; v < count; ++v) check(stops.remaining(v).value_or(-1) == best[v]);
+
+        // Independent repeated relaxation, unrelated to either queue implementation.
+        best.fill(-1);
+        best[0] = charge;
+        for (int step = 0; step < count; ++step) {
+            auto previous = best;
+            for (int v = 0; v < count; ++v)
+                for (const auto& edge : f.roads[v])
+                    best[edge.to] = std::max(best[edge.to], previous[v] - edge.energy);
+            if (best == previous) break;
+        }
+        stops.run(count, 0, static_cast<std::int16_t>(charge), Revisit::reopen, expand);
+        for (int v = 0; v < count; ++v) check(stops.remaining(v).value_or(-1) == best[v]);
+        checked += count;
+    }
+    std::cout << checked << " local delivery endpoints checked under both policies\n";
+}
+
 void recharge() {
     Fleet f(6, 2);
     f.roads[0] = {{1, 1}, {2, 1}};
@@ -155,6 +229,7 @@ void uniform_against_ordered() {
 
 int main() {
     bounded_queue();
+    small_delivery_networks();
     recharge();
     uniform_against_ordered();
 }

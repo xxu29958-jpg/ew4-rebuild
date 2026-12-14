@@ -27,10 +27,4 @@ struct MovementStep {
     }
 };
 
-// Discovery order is part of the movement rules. A cheaper path may
-// improve a node still in the queue, never one that has been expanded.
-constexpr bool improves_route(bool pending, int previous, int remaining) noexcept {
-    return pending && remaining > previous;
-}
-
 } // namespace ew4::rules::movement_detail

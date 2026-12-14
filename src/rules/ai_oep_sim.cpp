@@ -1,4 +1,5 @@
 #include "rules/ai_oep_internal.hpp"
+#include "algorithms/itinerary.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
@@ -604,7 +605,7 @@ SimAttackOutcome sim_execute_attack(const ClusterContext& ctx, LocalClusterState
     return out;
 }
 
-// Fast stack-allocated BFS reachability inside LocalClusterState for Ply-2 & Ply-3 (ZERO heap allocs!).
+// The simulation prices each edge. The fixed frontier owns discovery and revisits.
 int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterState& st,
                                const SimUnit& u, std::int8_t mover_side,
                                std::array<std::int8_t, kMaxClusterTiles>& out_tiles) noexcept {
@@ -617,89 +618,62 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
     const int budget = (u.transported && start_sea) ? 2 : static_cast<int>(u.movement);
     if (budget <= 0) return 0;
 
-    std::array<std::int16_t, kMaxClusterTiles> best_rem;
-    constexpr std::int16_t unseen = -2;
     const bool basic = u.category == ArmyCategory::infantry || u.geography;
     const bool zero_step = ctx.theater_rollout && (basic ? ctx.inf_move_cost == 0 : ctx.has_free_land);
-    best_rem.fill(unseen);
-    std::array<std::uint8_t, kMaxClusterTiles> in_queue{};
-    std::array<std::int8_t, kMaxClusterTiles> queue{};
-    int q_head = 0;
-    int q_tail = 0;
-
-    best_rem[static_cast<std::size_t>(start_idx)] = static_cast<std::int16_t>(budget);
-    queue[static_cast<std::size_t>(q_tail++)] = start_idx;
-    in_queue[static_cast<std::size_t>(start_idx)] = 1;
-
-    while (q_head != q_tail) {
-        const std::int8_t cur = queue[static_cast<std::size_t>(q_head)];
-        q_head = (q_head + 1) % kMaxClusterTiles;
-        in_queue[static_cast<std::size_t>(cur)] = 0;
-
-        const int cur_rem = best_rem[static_cast<std::size_t>(cur)];
-        if (cur_rem < 0 || (cur_rem == 0 && !zero_step)) continue;
-
+    const auto revisit = ctx.theater_rollout ? algorithms::Revisit::pending_only : algorithms::Revisit::reopen;
+    algorithms::FixedReach<kMaxClusterTiles, std::int16_t> stops;
+    stops.run(st.tile_count, start_idx, static_cast<std::int16_t>(budget), revisit, [&](int cur, int cur_rem, auto emit) {
+        if (cur_rem < 0 || (cur_rem == 0 && !zero_step)) return;
         const auto& cur_tile = st.tiles[static_cast<std::size_t>(cur)];
         const bool cur_sea = (cur_tile.terrain_id == 1);
-
         for (int dir = 0; dir < 6; ++dir) {
             const std::int8_t nxt = cur_tile.nbr[static_cast<std::size_t>(dir)];
-            if (nxt < 0) continue;
-            const auto& nt = st.tiles[static_cast<std::size_t>(nxt)];
+            emit(nxt, [&]() -> std::optional<int> {
+                const auto& nt = st.tiles[static_cast<std::size_t>(nxt)];
 
-            if (ctx.theater_rollout) {
-                if (!access.may_enter(nt, bit)) continue;
-                if (nt.occupant_side && !(access.rights[nt.force].transit & bit)) continue;
-            } else if (nt.occupant_side != 0) {
-                const bool can_pass = (mover_side == 1)
-                    ? (nt.occupant_side == 1 || nt.occupant_side == 3)
-                    : nt.hostile_occupant();
-                if (!can_pass) continue;
-            }
+                if (ctx.theater_rollout) {
+                    if (!access.may_enter(nt, bit)) return {};
+                    if (nt.occupant_side && !(access.rights[nt.force].transit & bit)) return {};
+                } else if (nt.occupant_side != 0) {
+                    const bool can_pass = (mover_side == 1)
+                        ? (nt.occupant_side == 1 || nt.occupant_side == 3)
+                        : nt.hostile_occupant();
+                    if (!can_pass) return {};
+                }
 
-            const int entry = (dir + 3) % 6;
-            if (!permits_terrain_entry(u.category, u.transported, nt.terrain_id == 1)) continue;
-            int cost = 1;
-            if (nt.terrain_id == 1) {
-                if ((nt.sea_blocked_edges & static_cast<std::uint8_t>(1u << entry)) != 0) continue;
-            } else {
-                int fort_delay = 0;
-                if (ctx.dynamic_battlefield && nt.installation >= 0 && nt.installation_durability >= 30) {
-                    const bool hostile_fort = access.theater_diplomacy ? (access.rights[nt.host].hostile & bit) != 0
-                        : (mover_side == 1 ? nt.owner_side == 2 : nt.owner_side == 1 || nt.owner_side == 3);
-                    if (hostile_fort) {
-                        if (nt.installation_durability >= 70) {
-                            fort_delay = sim_is_trench_or_bunker(nt.installation) ? 3 : 2;
-                        } else {
-                            fort_delay = 1;
+                const int entry = (dir + 3) % 6;
+                if (!permits_terrain_entry(u.category, u.transported, nt.terrain_id == 1)) return {};
+                int cost = 1;
+                if (nt.terrain_id == 1) {
+                    if ((nt.sea_blocked_edges & static_cast<std::uint8_t>(1u << entry)) != 0) return {};
+                } else {
+                    int fort_delay = 0;
+                    if (ctx.dynamic_battlefield && nt.installation >= 0 && nt.installation_durability >= 30) {
+                        const bool hostile_fort = access.theater_diplomacy ? (access.rights[nt.host].hostile & bit) != 0
+                            : (mover_side == 1 ? nt.owner_side == 2 : nt.owner_side == 1 || nt.owner_side == 3);
+                        if (hostile_fort) {
+                            if (nt.installation_durability >= 70) {
+                                fort_delay = sim_is_trench_or_bunker(nt.installation) ? 3 : 2;
+                            } else {
+                                fort_delay = 1;
+                            }
                         }
                     }
+                    const int base = basic ? ctx.inf_move_cost : ctx.terrain_costs[static_cast<std::size_t>(nxt)];
+                    cost = movement_detail::terrain_plus_delay(base, fort_delay);
                 }
-                const int base = basic ? ctx.inf_move_cost : ctx.terrain_costs[static_cast<std::size_t>(nxt)];
-                cost = movement_detail::terrain_plus_delay(base, fort_delay);
-            }
-            const movement_detail::MovementStep step{budget, cur_rem, cur == start_idx};
-            const auto remaining = step.enter(cost, entry, nt.river_edges, nt.bridge_edges,
-                                              u.transported && cur_sea != (nt.terrain_id == 1));
-            if (!remaining) continue;
-            // Negative first steps can stop but cannot traverse free edges.
-            // All negative balances have identical continuation and fit one sentinel.
-            const int rem = static_cast<int>(std::max<std::int64_t>(-1, *remaining));
-            const auto previous = best_rem[static_cast<std::size_t>(nxt)];
-            const bool pending = in_queue[static_cast<std::size_t>(nxt)] != 0;
-            if (previous == unseen || movement_detail::improves_route(pending || !ctx.theater_rollout, previous, rem)) {
-                best_rem[static_cast<std::size_t>(nxt)] = static_cast<std::int16_t>(rem);
-                if (!in_queue[static_cast<std::size_t>(nxt)]) {
-                    queue[static_cast<std::size_t>(q_tail)] = nxt;
-                    q_tail = (q_tail + 1) % kMaxClusterTiles;
-                    in_queue[static_cast<std::size_t>(nxt)] = 1;
-                }
-            }
+                const movement_detail::MovementStep step{budget, cur_rem, cur == start_idx};
+                const auto remaining = step.enter(cost, entry, nt.river_edges, nt.bridge_edges,
+                                                  u.transported && cur_sea != (nt.terrain_id == 1));
+                if (!remaining) return {};
+                // A negative first step may stop here but cannot traverse free edges.
+                return static_cast<int>(std::max<std::int64_t>(-1, *remaining));
+            });
         }
-    }
+    });
 
     for (int i = 0; i < st.tile_count; ++i) {
-        if (i != start_idx && best_rem[static_cast<std::size_t>(i)] != unseen &&
+        if (i != start_idx && stops.reached(i) &&
             st.tiles[static_cast<std::size_t>(i)].occupant_side == 0) {
             out_tiles[static_cast<std::size_t>(count++)] = static_cast<std::int8_t>(i);
         }

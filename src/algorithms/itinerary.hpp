@@ -3,8 +3,13 @@
 #include "graph.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <map>
+#include <optional>
+#include <type_traits>
 #include <stdexcept>
 #include <vector>
 
@@ -15,6 +20,19 @@ namespace ew4::algorithms {
 struct LegLabel {
     int vertex, parent, remaining;
 };
+
+namespace leg_detail {
+// Both the path builder and the fixed-storage frontier preserve encounter
+// order. Evaluate a transition only when it could improve a pending label.
+template<class Price>
+auto improve(bool known, bool eligible, int prior, int available, bool nonincreasing, Price& price) {
+    using Result = decltype(price());
+    if (known && nonincreasing && (!eligible || prior >= available)) return Result{};
+    auto next = price();
+    if (next && known && (!eligible || prior >= *next)) return Result{};
+    return next;
+}
+} // namespace leg_detail
 
 class OrderedLeg {
     Marks seen_;
@@ -41,11 +59,10 @@ class OrderedLeg {
                 if (!seen_.valid(v)) return;
                 const int i = seen_.contains(v) ? index_[v] : -1;
                 const bool pending = i >= 0 && static_cast<std::size_t>(i) > head;
-                if (nonincreasing && i >= 0 && (!pending || inspect(records[i]).remaining >= current.remaining))
-                    return;
-                const auto left = transition();
+                const int old = pending ? inspect(records[i]).remaining : 0;
+                const auto left = leg_detail::improve(i >= 0, pending, old, current.remaining,
+                                                      nonincreasing, transition);
                 if (!left) return;
-                if (i >= 0 && (!pending || inspect(records[i]).remaining >= *left)) return;
                 if (i < 0 && records.size() == capacity) {
                     truncated = true;
                     return;
@@ -61,6 +78,65 @@ class OrderedLeg {
             });
         }
         return truncated;
+    }
+};
+
+// A small graph needs balances and reachability but no parent chains.
+// One queued entry per vertex. The adapter may allow a strictly improved
+// closed label to re-enter. Transitions never increase the current balance.
+enum class Revisit { pending_only, reopen };
+
+template<int Capacity, class Balance = int>
+class FixedReach {
+    static_assert(Capacity > 0 && Capacity <= 256);
+    static_assert(std::is_integral_v<Balance> && std::is_signed_v<Balance> && sizeof(Balance) <= sizeof(int));
+    enum class Status : std::uint8_t { unseen, pending, closed };
+    std::array<Balance, Capacity> left_;
+    std::array<Status, Capacity> state_{};
+
+  public:
+    bool reached(int v) const noexcept {
+        return v >= 0 && v < Capacity && state_[v] != Status::unseen;
+    }
+    std::optional<Balance> remaining(int v) const noexcept {
+        if (!reached(v)) return {};
+        return left_[v];
+    }
+
+    // expand(vertex, remaining, emit) supplies edges in domain order.
+    // emit(to, transition) calls transition() for an optional new balance.
+    template<class Expand>
+    void run(int count, int start, Balance budget, Revisit revisit, Expand expand) {
+        state_.fill(Status::unseen);
+        if (count > Capacity || start < 0 || start >= count) throw std::invalid_argument("invalid local graph");
+        std::array<std::uint8_t, Capacity> queue;
+        int head = 0, tail = 0, size = 0;
+        auto set = [&](int v, Balance value) {
+            left_[v] = value;
+            if (state_[v] == Status::pending) return;
+            state_[v] = Status::pending;
+            queue[tail] = static_cast<std::uint8_t>(v);
+            tail = (tail + 1) % Capacity;
+            ++size;
+        };
+        set(start, budget);
+        while (size > 0) {
+            const int current = queue[head];
+            head = (head + 1) % Capacity;
+            --size;
+            state_[current] = Status::closed;
+            const auto available = left_[current];
+            expand(current, available, [&](int v, auto price) {
+                if (v < 0 || v >= count) return;
+                const bool known = state_[v] != Status::unseen;
+                const bool eligible = state_[v] == Status::pending || revisit == Revisit::reopen;
+                const auto next = leg_detail::improve(known, eligible, known ? left_[v] : 0, available, true, price);
+                if (!next) return;
+                if (*next > available || *next < std::numeric_limits<Balance>::min())
+                    throw std::invalid_argument("invalid local transition balance");
+                set(v, static_cast<Balance>(*next));
+            });
+        }
     }
 };
 
