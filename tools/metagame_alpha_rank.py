@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import itertools
 import json
 import math
 import random
@@ -35,7 +34,14 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
+
+if __package__:
+    from .strategy_lab.optimization import (banded_hinge, interval_loss, probability_targets,
+                                             jacobi_eigh, SimpleCMAES)
+else:
+    from strategy_lab.optimization import (banded_hinge, interval_loss, probability_targets,
+                                           jacobi_eigh, SimpleCMAES)
 
 if __package__:
     from .alpha_rank_dynamics import (
@@ -105,15 +111,6 @@ DEFAULT_1805_TARGET_SPEC: Dict[str, Any] = {
 }
 
 
-def banded_hinge(val: float, band: Sequence[float]) -> float:
-    lo, hi = float(band[0]), float(band[1])
-    if val < lo:
-        return lo - val
-    if val > hi:
-        return val - hi
-    return 0.0
-
-
 def evaluate_asymmetric_metagame(
     bilateral_edges: Dict[str, float],
     nation_metrics: Dict[str, Dict[str, float]],
@@ -128,259 +125,23 @@ def evaluate_asymmetric_metagame(
     """
     spec = target_spec or DEFAULT_1805_TARGET_SPEC
     weights = spec.get("weights", DEFAULT_1805_TARGET_SPEC["weights"])
-    violations: List[Dict[str, Any]] = []
-
-    loss_surv = 0.0
-    loss_win = 0.0
-    loss_city = 0.0
-    for tier_name, t_cfg in spec.get("tiers", {}).items():
-        for nation in t_cfg.get("nations", []):
-            if nation not in nation_metrics:
-                continue
-            nm = nation_metrics[nation]
-            for metric_key, band_key, acc_name in (
-                ("survival", "survival_band", "surv"),
-                ("win_share", "win_share_band", "win"),
-                ("city_retention", "city_retention_band", "city"),
-            ):
-                if metric_key not in nm or band_key not in t_cfg:
-                    continue
-                h = banded_hinge(float(nm[metric_key]), t_cfg[band_key])
-                if h > 0.0:
-                    violations.append({
-                        "scope": f"{tier_name}:{nation}:{metric_key}",
-                        "value": float(nm[metric_key]),
-                        "band": list(t_cfg[band_key]),
-                        "hinge": h,
-                    })
-                if acc_name == "surv":
-                    loss_surv += h * h
-                elif acc_name == "win":
-                    loss_win += h * h
-                else:
-                    loss_city += h * h
-
-    loss_bilat = 0.0
-    for edge_key, band in spec.get("bilateral_bands", {}).items():
-        if edge_key not in bilateral_edges:
-            continue
-        val = float(bilateral_edges[edge_key])
-        h = banded_hinge(val, band)
-        if h > 0.0:
-            violations.append({
-                "scope": f"bilateral:{edge_key}",
-                "value": val,
-                "band": list(band),
-                "hinge": h,
-            })
-        loss_bilat += h * h
-
-    ar_cfg = spec.get("alpha_rank_bounds", {"max_pi_cap": 0.45, "min_pi_floor": 0.05})
-    max_cap = float(ar_cfg.get("max_pi_cap", 0.45))
-    min_floor = float(ar_cfg.get("min_pi_floor", 0.05))
-    loss_ar = 0.0
-    if alpha_rank_pi:
-        max_p = max(alpha_rank_pi)
-        if max_p > max_cap:
-            h = max_p - max_cap
-            loss_ar += h * h
-            violations.append({"scope": "alpha_rank:dominance_cap", "value": max_p, "band": [0.0, max_cap], "hinge": h})
-        for idx, p in enumerate(alpha_rank_pi):
-            if p < min_floor:
-                h = min_floor - p
-                loss_ar += h * h
-                violations.append({"scope": f"alpha_rank:zero_trap[{idx}]", "value": p, "band": [min_floor, 1.0], "hinge": h})
-
-    total_loss = (
-        float(weights.get("tier_survival", 2.0)) * loss_surv
-        + float(weights.get("tier_win_share", 3.0)) * loss_win
-        + float(weights.get("tier_city_retention", 1.0)) * loss_city
-        + float(weights.get("bilateral", 1.5)) * loss_bilat
-        + float(weights.get("alpha_rank", 2.0)) * loss_ar
-    )
-
-    return {
-        "total_loss": total_loss,
-        "components": {
-            "tier_survival": loss_surv,
-            "tier_win_share": loss_win,
-            "tier_city_retention": loss_city,
-            "bilateral": loss_bilat,
-            "alpha_rank": loss_ar,
-        },
-        "violation_count": len(violations),
-        "violations": violations,
-    }
-
-
-# ---------------------------------------------------------------------------
-# 8. Pure-Python Bounded SimpleCMAES Optimizer (Jacobi Symmetric Eigendecomp)
-# ---------------------------------------------------------------------------
-
-def jacobi_eigh(mat: Sequence[Sequence[float]], max_sweeps: int = 80, tol: float = 1e-12) -> Tuple[List[float], List[List[float]]]:
-    """Exact pure-Python Jacobi symmetric eigendecomposition: A = V diag(d) V^T."""
-    n = len(mat)
-    A = [list(row) for row in mat]
-    V = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
-    for _ in range(max_sweeps):
-        max_off = 0.0
-        p, q = 0, 1
-        for i in range(n):
-            for j in range(i + 1, n):
-                v = abs(A[i][j])
-                if v > max_off:
-                    max_off = v
-                    p, q = i, j
-        if max_off < tol:
-            break
-        diff = A[q][q] - A[p][p]
-        if abs(A[p][q]) < abs(diff) * 1e-36:
-            t = A[p][q] / diff
-        else:
-            phi = diff / (2.0 * A[p][q])
-            t = 1.0 / (abs(phi) + math.sqrt(phi * phi + 1.0))
-            if phi < 0.0:
-                t = -t
-        c = 1.0 / math.sqrt(1.0 + t * t)
-        s = t * c
-        tau = s / (1.0 + c)
-        h = t * A[p][q]
-        A[p][p] -= h
-        A[q][q] += h
-        A[p][q] = 0.0
-        A[q][p] = 0.0
-        for r in range(n):
-            if r == p or r == q:
-                continue
-            arp, arq = A[r][p], A[r][q]
-            A[r][p] = A[p][r] = arp - s * (arq + tau * arp)
-            A[r][q] = A[q][r] = arq + s * (arp - tau * arq)
-        for r in range(n):
-            vrp, vrq = V[r][p], V[r][q]
-            V[r][p] = vrp - s * (vrq + tau * vrp)
-            V[r][q] = vrq + s * (vrp - tau * vrq)
-    return [A[i][i] for i in range(n)], V
-
-
-class SimpleCMAES:
-    """Lightweight bounded full-covariance CMA-ES (Hansen 2016) in pure Python."""
-
-    def __init__(
-        self,
-        mean: Sequence[float],
-        sigma: float,
-        bounds: Sequence[Tuple[float, float]],
-        popsize: Optional[int] = None,
-        seed: int = 1805,
-    ) -> None:
-        self.dim = len(mean)
-        self.mean = [float(x) for x in mean]
-        self.sigma = float(sigma)
-        self.bounds = [(float(lo), float(hi)) for lo, hi in bounds]
-        self.rng = random.Random(seed)
-        self.lam = popsize if popsize is not None else (4 + int(3 * math.log(max(2, self.dim))))
-        self.mu = max(1, self.lam // 2)
-
-        raw_w = [math.log(self.mu + 0.5) - math.log(i + 1) for i in range(self.mu)]
-        s_w = sum(raw_w)
-        self.weights = [w / s_w for w in raw_w]
-        self.mu_eff = 1.0 / sum(w * w for w in self.weights)
-
-        d = self.dim
-        self.cc = (4.0 + self.mu_eff / d) / (d + 4.0 + 2.0 * self.mu_eff / d)
-        self.cs = (self.mu_eff + 2.0) / (d + self.mu_eff + 5.0)
-        self.c1 = 2.0 / ((d + 1.3) ** 2 + self.mu_eff)
-        self.cmu = min(1.0 - self.c1, 2.0 * (self.mu_eff - 2.0 + 1.0 / self.mu_eff) / ((d + 2.0) ** 2 + self.mu_eff))
-        self.damps = 1.0 + 2.0 * max(0.0, math.sqrt((self.mu_eff - 1.0) / (d + 1.0)) - 1.0) + self.cs
-        self.chi_n = math.sqrt(d) * (1.0 - 1.0 / (4.0 * d) + 1.0 / (21.0 * d * d))
-
-        self.pc = [0.0] * d
-        self.ps = [0.0] * d
-        self.C = [[1.0 if i == j else 0.0 for j in range(d)] for i in range(d)]
-        self.B = [[1.0 if i == j else 0.0 for j in range(d)] for i in range(d)]
-        self.D = [1.0] * d
-        self.gen = 0
-
-    def _clip(self, x: Sequence[float]) -> List[float]:
-        return [max(lo, min(hi, float(v))) for v, (lo, hi) in zip(x, self.bounds)]
-
-    def ask(self) -> List[List[float]]:
-        d = self.dim
-        candidates: List[List[float]] = []
-        for _ in range(self.lam):
-            z = [self.rng.gauss(0.0, 1.0) for _ in range(d)]
-            dz = [self.D[j] * z[j] for j in range(d)]
-            y = [sum(self.B[i][j] * dz[j] for j in range(d)) for i in range(d)]
-            cand = [self.mean[i] + self.sigma * y[i] for i in range(d)]
-            candidates.append(self._clip(cand))
-        return candidates
-
-    def tell(self, candidates: Sequence[Sequence[float]], losses: Sequence[float]) -> Tuple[List[float], float]:
-        d = self.dim
-        order = sorted(range(len(losses)), key=lambda i: losses[i])
-        old_mean = list(self.mean)
-        new_mean = [0.0] * d
-        for rank in range(self.mu):
-            cand = candidates[order[rank]]
-            w = self.weights[rank]
-            for i in range(d):
-                new_mean[i] += w * cand[i]
-        self.mean = self._clip(new_mean)
-
-        inv_sigma = 1.0 / max(self.sigma, 1e-12)
-        y_w = [(self.mean[i] - old_mean[i]) * inv_sigma for i in range(d)]
-
-        # C^{-1/2} y_w = B D^{-1} B^T y_w
-        bt_yw = [sum(self.B[i][j] * y_w[i] for i in range(d)) for j in range(d)]
-        dinv_bt_yw = [bt_yw[j] / max(self.D[j], 1e-12) for j in range(d)]
-        cinv_yw = [sum(self.B[i][j] * dinv_bt_yw[j] for j in range(d)) for i in range(d)]
-
-        c_s_fac = math.sqrt(self.cs * (2.0 - self.cs) * self.mu_eff)
-        self.ps = [(1.0 - self.cs) * self.ps[i] + c_s_fac * cinv_yw[i] for i in range(d)]
-        ps_norm = math.sqrt(sum(v * v for v in self.ps))
-
-        self.gen += 1
-        hsig_thresh = (1.4 + 2.0 / (d + 1.0)) * self.chi_n * math.sqrt(1.0 - (1.0 - self.cs) ** (2 * self.gen))
-        hsig = 1.0 if ps_norm < hsig_thresh else 0.0
-        c_c_fac = math.sqrt(self.cc * (2.0 - self.cc) * self.mu_eff)
-        self.pc = [(1.0 - self.cc) * self.pc[i] + hsig * c_c_fac * y_w[i] for i in range(d)]
-
-        # Rank-1 + Rank-mu covariance update
-        c1a = self.c1 * (1.0 - (1.0 - hsig * hsig) * self.cc * (2.0 - self.cc))
-        base_scale = max(0.0, 1.0 - c1a - self.cmu)
-        new_C = [[base_scale * self.C[i][j] + self.c1 * self.pc[i] * self.pc[j] for j in range(d)] for i in range(d)]
-        for rank in range(self.mu):
-            cand = candidates[order[rank]]
-            w = self.weights[rank]
-            yi = [(cand[k] - old_mean[k]) * inv_sigma for k in range(d)]
-            for i in range(d):
-                for j in range(i + 1):
-                    val = self.cmu * w * yi[i] * yi[j]
-                    new_C[i][j] += val
-                    if i != j:
-                        new_C[j][i] += val
-        self.C = new_C
-
-        # Step-size control
-        self.sigma *= math.exp(min(1.0, (self.cs / self.damps) * (ps_norm / self.chi_n - 1.0)))
-        self.sigma = max(1e-6, min(1e3, self.sigma))
-
-        evals, evecs = jacobi_eigh(self.C)
-        self.D = [math.sqrt(max(1e-12, ev)) for ev in evals]
-        self.B = evecs
-        best_idx = order[0]
-        return list(candidates[best_idx]), float(losses[best_idx])
-
-    def optimize(self, fn: Callable[[List[float]], float], generations: int = 30) -> Tuple[List[float], float]:
-        best_x = list(self.mean)
-        best_loss = fn(best_x)
-        for _ in range(generations):
-            cands = self.ask()
-            losses = [fn(c) for c in cands]
-            gx, gl = self.tell(cands, losses)
-            if gl < best_loss:
-                best_x, best_loss = gx, gl
-        return best_x, best_loss
+    terms = []
+    targets = (("survival", "tier_survival"), ("win_share", "tier_win_share"),
+               ("city_retention", "tier_city_retention"))
+    for tier, cfg in spec.get("tiers", {}).items():
+        for nation in cfg.get("nations", []):
+            values = nation_metrics.get(nation, {})
+            for metric, component in targets:
+                if metric in values and metric + "_band" in cfg:
+                    terms.append((component, f"{tier}:{nation}:{metric}",
+                                  float(values[metric]), cfg[metric + "_band"]))
+    for edge, band in spec.get("bilateral_bands", {}).items():
+        if edge in bilateral_edges:
+            terms.append(("bilateral", f"bilateral:{edge}", float(bilateral_edges[edge]), band))
+    rank = spec.get("alpha_rank_bounds", {})
+    terms.extend(probability_targets(alpha_rank_pi, float(rank.get("max_pi_cap", 0.45)),
+                                     float(rank.get("min_pi_floor", 0.05))))
+    return interval_loss(terms, {k: weights.get(k, v) for k, v in DEFAULT_1805_TARGET_SPEC["weights"].items()})
 
 
 # ---------------------------------------------------------------------------

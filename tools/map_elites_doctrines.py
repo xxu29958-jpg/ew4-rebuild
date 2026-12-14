@@ -20,17 +20,15 @@ CLI:
 from __future__ import annotations
 
 import argparse
-import csv
-import itertools
 import json
 import math
 import random
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 WEIGHT_DIM = 8
 WEIGHT_MIN = 25
@@ -61,231 +59,31 @@ else:
         extract_run_metrics,
     )
 
-# ---------------------------------------------------------------------------
-# 2. Baseline-Normalized CVaR Fitness & CVT / 2D Grid Archive
-# ---------------------------------------------------------------------------
+if __package__:
+    from .strategy_lab import diversity as _search
+else:
+    from strategy_lab import diversity as _search
 
-def compute_cvar_fitness(
-    candidate_scores: Sequence[float],
-    baseline_scores: Sequence[float],
-    tail_alpha: float = 0.25,
-    cvar_weight: float = 0.35,
-) -> Dict[str, float]:
-    """Compute F(w) = mean(Delta J) - 0.35 * CVaR_{0.25}^loss on Common Random Numbers seeds."""
-    if not candidate_scores or len(candidate_scores) != len(baseline_scores):
-        raise ValueError("Candidate and baseline score lists must have identical non-zero length")
-    deltas = [c - b for c, b in zip(candidate_scores, baseline_scores)]
-    n = len(deltas)
-    mean_delta = sum(deltas) / n
+# Order and starting points belong to the game, independent of archive and mutation mechanics.
+SPACE = _search.Space(WEIGHT_DIM, WEIGHT_MIN, WEIGHT_MAX, (
+    BALANCED_WEIGHTS,
+    (175, 70, 165, 65, 75, 90, 80, 150),
+    (65, 175, 80, 70, 95, 130, 155, 85),
+    (155, 75, 115, 185, 130, 95, 90, 150),
+    (75, 130, 85, 145, 185, 145, 135, 95),
+))
+compute_cvar_fitness = _search.compute_cvar_fitness
+build_cvt_centroids_3d = _search.build_cvt_centroids_3d
+MapElitesArchive = _search.MapElitesArchive
+_bd_dist_2d = _search._bd_dist_2d
 
-    # Downside losses relative to neutral balanced baseline (sorted descending)
-    losses = sorted((max(0.0, -d) for d in deltas), reverse=True)
-    q = tail_alpha * n
-    if q <= 1.0:
-        cvar_loss = losses[0]
-    else:
-        k = int(math.floor(q))
-        rem = q - k
-        total = sum(losses[:k])
-        if rem > 1e-12 and k < n:
-            total += rem * losses[k]
-        cvar_loss = total / q
-
-    fitness = mean_delta - cvar_weight * cvar_loss
-    return {
-        "fitness": fitness,
-        "mean_delta": mean_delta,
-        "cvar_loss": cvar_loss,
-        "min_delta": min(deltas),
-        "max_delta": max(deltas),
-    }
-
-
-def build_cvt_centroids_3d(k: int = 64, seed: int = 1805, n_samples: int = 4096, lloyd_iters: int = 18) -> List[List[float]]:
-    """Deterministic Centroidal Voronoi Tessellation centroids in [0, 1]^3 via Lloyd's k-means."""
-    rng = random.Random(seed)
-    # Quasi-stratified initial centroids (4x4x4 lattice when k==64, else uniform)
-    centroids: List[List[float]] = []
-    side = int(round(k ** (1.0 / 3.0)))
-    if side * side * side == k:
-        for ix in range(side):
-            for iy in range(side):
-                for iz in range(side):
-                    centroids.append([
-                        (ix + 0.5) / side + rng.uniform(-0.02, 0.02),
-                        (iy + 0.5) / side + rng.uniform(-0.02, 0.02),
-                        (iz + 0.5) / side + rng.uniform(-0.02, 0.02),
-                    ])
-    else:
-        for _ in range(k):
-            centroids.append([rng.random(), rng.random(), rng.random()])
-
-    samples = [[rng.random(), rng.random(), rng.random()] for _ in range(n_samples)]
-    for _ in range(lloyd_iters):
-        sums = [[0.0, 0.0, 0.0] for _ in range(k)]
-        counts = [0] * k
-        for pt in samples:
-            best_c = 0
-            best_d2 = float("inf")
-            px, py, pz = pt
-            for ci, c in enumerate(centroids):
-                dx = px - c[0]
-                dy = py - c[1]
-                dz = pz - c[2]
-                d2 = dx * dx + dy * dy + dz * dz
-                if d2 < best_d2:
-                    best_d2 = d2
-                    best_c = ci
-            sums[best_c][0] += px
-            sums[best_c][1] += py
-            sums[best_c][2] += pz
-            counts[best_c] += 1
-        for ci in range(k):
-            if counts[ci] > 0:
-                inv = 1.0 / counts[ci]
-                centroids[ci] = [sums[ci][0] * inv, sums[ci][1] * inv, sums[ci][2] * inv]
-    return centroids
-
-
-class MapElitesArchive:
-    """Supports both 2D 8x8 Grid MAP-Elites and 3D K=64 CVT-MAP-Elites with checkpointing."""
-
-    def __init__(
-        self,
-        mode: str = "grid2d",
-        grid_bins: int = 8,
-        cvt_k: int = 64,
-        qd_offset: float = -2.0,
-        cvt_centroids: Optional[List[List[float]]] = None,
-    ) -> None:
-        if mode not in ("grid2d", "cvt3d"):
-            raise ValueError(f"Unsupported archive mode: {mode}")
-        self.mode = mode
-        self.grid_bins = grid_bins
-        self.cvt_k = cvt_k
-        self.qd_offset = float(qd_offset)
-        self.centroids: List[List[float]] = (
-            cvt_centroids if cvt_centroids is not None
-            else (build_cvt_centroids_3d(cvt_k) if mode == "cvt3d" else [])
-        )
-        self.cells: Dict[str, Dict[str, Any]] = {}
-        self.history: List[Dict[str, Any]] = []
-        self.total_evaluations = 0
-
-    @property
-    def capacity(self) -> int:
-        return (self.grid_bins * self.grid_bins) if self.mode == "grid2d" else self.cvt_k
-
-    def cell_key(self, bd: Sequence[float]) -> str:
-        if self.mode == "grid2d":
-            bx = min(self.grid_bins - 1, max(0, int(_clamp01(bd[0]) * self.grid_bins)))
-            by = min(self.grid_bins - 1, max(0, int(_clamp01(bd[1]) * self.grid_bins)))
-            return f"{bx},{by}"
-        x, y, z = _clamp01(bd[0]), _clamp01(bd[1]), _clamp01(bd[2])
-        best_i = 0
-        best_d2 = float("inf")
-        for i, c in enumerate(self.centroids):
-            d2 = (x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2
-            if d2 < best_d2:
-                best_d2 = d2
-                best_i = i
-        return f"cvt_{best_i}"
-
-    def add(self, genome: Sequence[float], bd: Sequence[float], fitness: float, meta: Optional[Dict[str, Any]] = None) -> bool:
-        self.total_evaluations += 1
-        key = self.cell_key(bd)
-        prev = self.cells.get(key)
-        if prev is None or fitness > prev["fitness"]:
-            self.cells[key] = {
-                "cell": key,
-                "genome": [int(round(v)) for v in genome],
-                "bd": [float(bd[0]), float(bd[1]), float(bd[2]) if len(bd) > 2 else 0.5],
-                "fitness": float(fitness),
-                "meta": meta or {},
-            }
-            return True
-        return False
-
-    def metrics(self) -> Dict[str, Any]:
-        n = len(self.cells)
-        cov = n / max(1, self.capacity)
-        if n == 0:
-            return {"filled": 0, "capacity": self.capacity, "coverage": 0.0, "qd_score": 0.0, "median_fitness": 0.0, "max_fitness": 0.0}
-        fits = sorted(e["fitness"] for e in self.cells.values())
-        qd_score = sum(max(0.0, f - self.qd_offset) for f in fits)
-        mid = n // 2
-        med = fits[mid] if (n % 2 == 1) else 0.5 * (fits[mid - 1] + fits[mid])
-        return {
-            "filled": n,
-            "capacity": self.capacity,
-            "coverage": cov,
-            "qd_score": qd_score,
-            "median_fitness": med,
-            "max_fitness": fits[-1],
-            "total_evaluations": self.total_evaluations,
-        }
-
-    def record_generation(self, gen: int, added: int) -> Dict[str, Any]:
-        snap = self.metrics()
-        snap["generation"] = gen
-        snap["added_or_improved"] = added
-        self.history.append(snap)
-        return snap
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "schema_version": 1,
-            "mode": self.mode,
-            "grid_bins": self.grid_bins,
-            "cvt_k": self.cvt_k,
-            "qd_offset": self.qd_offset,
-            "centroids": self.centroids,
-            "total_evaluations": self.total_evaluations,
-            "cells": self.cells,
-            "history": self.history,
-            "summary": self.metrics(),
-        }
-
-    def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
-
-    @classmethod
-    def load(cls, path: Path) -> "MapElitesArchive":
-        data = json.loads(path.read_text(encoding="utf-8"))
-        arch = cls(
-            mode=data["mode"],
-            grid_bins=int(data["grid_bins"]),
-            cvt_k=int(data["cvt_k"]),
-            qd_offset=float(data["qd_offset"]),
-            cvt_centroids=data.get("centroids") or None,
-        )
-        arch.cells = data.get("cells", {})
-        arch.history = data.get("history", [])
-        arch.total_evaluations = int(data.get("total_evaluations", 0))
-        return arch
-
-
-# ---------------------------------------------------------------------------
-# 3. Iso+LineDD Variation Operator & Latin Hypercube Seeding
-# ---------------------------------------------------------------------------
 
 def clip_genome(vec: Sequence[float], lo: int = WEIGHT_MIN, hi: int = WEIGHT_MAX) -> List[int]:
-    return [max(lo, min(hi, int(round(v)))) for v in vec]
+    return _search.clip_genome(vec, lo, hi)
 
 
 def latin_hypercube_genomes(n: int, rng: random.Random, lo: int = WEIGHT_MIN, hi: int = WEIGHT_MAX) -> List[List[int]]:
-    """Stratified Latin Hypercube Sampling over [lo, hi]^8."""
-    if n <= 0:
-        return []
-    cols: List[List[float]] = []
-    span = hi - lo
-    for _ in range(WEIGHT_DIM):
-        perm = list(range(n))
-        rng.shuffle(perm)
-        col = [lo + ((p + rng.random()) / n) * span for p in perm]
-        cols.append(col)
-    return [clip_genome([cols[d][i] for d in range(WEIGHT_DIM)], lo, hi) for i in range(n)]
+    return _search.latin_hypercube_genomes(n, rng, _search.Space(WEIGHT_DIM, lo, hi))
 
 
 def iso_linedd_mutate(
@@ -296,18 +94,7 @@ def iso_linedd_mutate(
     lo: int = WEIGHT_MIN,
     hi: int = WEIGHT_MAX,
 ) -> List[int]:
-    """Vassiliades & Mouret (GECCO 2018) Iso+LineDD variation operator."""
-    elites = list(archive.cells.values())
-    if not elites:
-        return [rng.randint(lo, hi) for _ in range(WEIGHT_DIM)]
-    p1 = rng.choice(elites)["genome"]
-    p2 = rng.choice(elites)["genome"]
-    line_coeff = rng.gauss(0.0, sigma_line)
-    child = [
-        p1[d] + rng.gauss(0.0, sigma_iso) + line_coeff * (p2[d] - p1[d])
-        for d in range(WEIGHT_DIM)
-    ]
-    return clip_genome(child, lo, hi)
+    return _search.iso_linedd_mutate(archive, rng, _search.Space(WEIGHT_DIM, lo, hi), sigma_iso, sigma_line)
 
 
 def run_map_elites(
@@ -322,74 +109,8 @@ def run_map_elites(
     checkpoint_path: Optional[Path] = None,
     max_workers: int = 1,
 ) -> MapElitesArchive:
-    """Execute MAP-Elites illumination with Iso+LineDD and optional checkpoint resume."""
-    rng = random.Random(seed + len(archive.history) * 997)
-    eval_counter = archive.total_evaluations
-
-    def _eval_batch(genomes: List[List[int]]) -> List[Tuple[List[int], List[float], float, Dict[str, Any]]]:
-        nonlocal eval_counter
-        indexed = []
-        for g in genomes:
-            eval_counter += 1
-            indexed.append((g, eval_counter))
-        results: List[Tuple[List[int], List[float], float, Dict[str, Any]]] = []
-        if max_workers <= 1:
-            for g, eid in indexed:
-                bd, fit, meta = evaluator(g, eid)
-                results.append((g, bd, fit, meta))
-        else:
-            with ThreadPoolExecutor(max_workers=max_workers) as pool:
-                fut_map = {pool.submit(evaluator, g, eid): g for g, eid in indexed}
-                for fut in as_completed(fut_map):
-                    g = fut_map[fut]
-                    bd, fit, meta = fut.result()
-                    results.append((g, bd, fit, meta))
-        return results
-
-    # Initial LHS + strategic corner seeding aligned with DoctrineWeightProfile order:
-    # (offense_tempo, depth_defense, siege_concentration, amphibious_projection,
-    #  coalition_aid_priority, economic_development, reserve_retention, flank_maneuver)
-    if not archive.cells:
-        strategic_seeds = [
-            list(BALANCED_WEIGHTS),
-            [175, 70, 165, 65, 75, 90, 80, 150],   # continental_push prior
-            [65, 175, 80, 70, 95, 130, 155, 85],   # defensive_depth prior
-            [155, 75, 115, 185, 130, 95, 90, 150], # maritime_flank prior
-            [75, 130, 85, 145, 185, 145, 135, 95], # coalition_support prior
-        ]
-        n_lhs = max(0, n_init - len(strategic_seeds))
-        init_genomes = strategic_seeds[:n_init] + latin_hypercube_genomes(n_lhs, rng)
-        added = 0
-        for g, bd, fit, meta in _eval_batch(init_genomes):
-            if archive.add(g, bd, fit, meta):
-                added += 1
-        archive.record_generation(0, added)
-        if checkpoint_path is not None:
-            archive.save(checkpoint_path)
-
-    start_gen = len(archive.history)
-    for gen in range(start_gen, start_gen + n_generations):
-        children = [
-            iso_linedd_mutate(archive, rng, sigma_iso=sigma_iso, sigma_line=sigma_line)
-            for _ in range(batch_size)
-        ]
-        added = 0
-        for g, bd, fit, meta in _eval_batch(children):
-            if archive.add(g, bd, fit, meta):
-                added += 1
-        archive.record_generation(gen, added)
-        if checkpoint_path is not None:
-            archive.save(checkpoint_path)
-
-    return archive
-
-
-# ---------------------------------------------------------------------------
-# 4. Quadrant Archetype Extractor (Pairwise BD Separation >= 0.20)
-# ---------------------------------------------------------------------------
-
-def _bd_dist_2d(a: Sequence[float], b: Sequence[float]) -> float:
-    return math.hypot(a[0] - b[0], a[1] - b[1])
+    return _search.run_map_elites(evaluator, archive, SPACE, n_init, n_generations, batch_size,
+                                  sigma_iso, sigma_line, seed, checkpoint_path, max_workers)
 
 
 def extract_quadrant_archetypes(
@@ -397,99 +118,7 @@ def extract_quadrant_archetypes(
     min_bd_dist: float = 0.20,
     top_k_per_quad: int = 8,
 ) -> Dict[str, Any]:
-    """Select 4 competitive distinct elites for continental_push, defensive_depth,
-    maritime_flank, and coalition_support with all pairwise BD distances >= min_bd_dist.
-    """
-    elites = list(archive.cells.values())
-    if not elites:
-        raise ValueError("Cannot extract archetypes from an empty archive")
-
-    cand_lists: List[List[Dict[str, Any]]] = []
-    for name, ideal, ((xlo, xhi), (ylo, yhi)) in QUADRANT_ARCHETYPES:
-        in_quad = [
-            e for e in elites
-            if (xlo - 1e-9) <= e["bd"][0] <= (xhi + 1e-9)
-            and (ylo - 1e-9) <= e["bd"][1] <= (yhi + 1e-9)
-        ]
-        pool = in_quad if in_quad else elites
-        # Rank candidates combining fitness and proximity to quadrant archetype center
-        scored = sorted(
-            pool,
-            key=lambda e: e["fitness"] - 0.35 * _bd_dist_2d(e["bd"], ideal),
-            reverse=True,
-        )
-        cand_lists.append(scored[:top_k_per_quad])
-
-    best_combo: Optional[Tuple[Dict[str, Any], ...]] = None
-    best_obj = -float("inf")
-
-    for combo in itertools.product(*cand_lists):
-        # Enforce distinct genomes/cells and strict pairwise BD distance >= min_bd_dist
-        ok = True
-        min_pair = float("inf")
-        for i in range(4):
-            for j in range(i + 1, 4):
-                if combo[i]["cell"] == combo[j]["cell"]:
-                    ok = False
-                    break
-                d = _bd_dist_2d(combo[i]["bd"], combo[j]["bd"])
-                if d < min_pair:
-                    min_pair = d
-                if d < min_bd_dist:
-                    ok = False
-                    break
-            if not ok:
-                break
-        if not ok:
-            continue
-        obj = sum(
-            combo[i]["fitness"] - 0.20 * _bd_dist_2d(combo[i]["bd"], QUADRANT_ARCHETYPES[i][1])
-            for i in range(4)
-        )
-        if obj > best_obj:
-            best_obj = obj
-            best_combo = combo
-
-    if best_combo is None:
-        # Relax gracefully by picking maximum-separation greedy fallback if archive is sparse
-        chosen: List[Dict[str, Any]] = []
-        for idx, (name, ideal, _) in enumerate(QUADRANT_ARCHETYPES):
-            pool = cand_lists[idx]
-            pick = max(
-                pool,
-                key=lambda e: (
-                    min((_bd_dist_2d(e["bd"], c["bd"]) for c in chosen), default=1.0),
-                    e["fitness"],
-                ),
-            )
-            chosen.append(pick)
-        best_combo = tuple(chosen)
-
-    pairwise: Dict[str, float] = {}
-    min_observed = float("inf")
-    names = [q[0] for q in QUADRANT_ARCHETYPES]
-    for i in range(4):
-        for j in range(i + 1, 4):
-            d = _bd_dist_2d(best_combo[i]["bd"], best_combo[j]["bd"])
-            pairwise[f"{names[i]}__{names[j]}"] = d
-            if d < min_observed:
-                min_observed = d
-
-    archetypes = {
-        names[i]: {
-            "cell": best_combo[i]["cell"],
-            "genome": list(best_combo[i]["genome"]),
-            "bd": list(best_combo[i]["bd"]),
-            "fitness": float(best_combo[i]["fitness"]),
-        }
-        for i in range(4)
-    }
-    return {
-        "archetypes": archetypes,
-        "pairwise_bd_distances": pairwise,
-        "min_pairwise_bd_distance": min_observed,
-        "meets_separation_gate": min_observed >= min_bd_dist,
-    }
+    return _search.extract_quadrant_archetypes(archive, QUADRANT_ARCHETYPES, min_bd_dist, top_k_per_quad)
 
 
 # ---------------------------------------------------------------------------

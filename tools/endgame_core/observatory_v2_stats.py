@@ -3,9 +3,12 @@
 from collections import Counter, defaultdict
 from functools import lru_cache
 from itertools import combinations
-import math
-import random
-from statistics import fmean, stdev
+from statistics import fmean
+
+if __package__ and "." in __package__:
+    from ..strategy_lab import statistics as _statistics
+else:
+    from strategy_lab import statistics as _statistics
 
 from .io_and_identity import (
     jaccard_distance,
@@ -15,56 +18,11 @@ from .io_and_identity import (
 )
 
 
-def quantile(sorted_values, p):
-    pos = (len(sorted_values) - 1) * p
-    i = int(pos)
-    return sorted_values[i] + (sorted_values[math.ceil(pos)] - sorted_values[i]) * (pos - i)
-
-
-def summary(values):
-    if not values:
-        return None
-    xs = sorted(values)
-    return dict(
-        n=len(xs),
-        mean=fmean(xs),
-        p10=quantile(xs, 0.1),
-        p50=quantile(xs, 0.5),
-        p90=quantile(xs, 0.9),
-        min=xs[0],
-        max=xs[-1],
-        stdev=stdev(xs) if len(xs) > 1 else None,
-    )
-
-
-def wasserstein(a, b):
-    if not a or not b:
-        return None
-    ac, bc = Counter(a), Counter(b)
-    last = min(min(a), min(b))
-    n = m = 0
-    w = 0.0
-    for x in sorted(ac.keys() | bc.keys()):
-        w += (x - last) * abs(n / len(a) - m / len(b))
-        n += ac[x]
-        m += bc[x]
-        last = x
-    return w
-
-
-@lru_cache(maxsize=80)
-def draws(count, seed):
-    rng = random.Random(seed)
-    return [tuple(rng.randrange(count) for _ in range(count)) for _ in range(2000)]
-
-
-def bootstrap(seeds, fn, seed):
-    if len(seeds) < 2:
-        return None
-    values = sorted(
-        v for trial in draws(len(seeds), seed) if (v := fn([seeds[i] for i in trial])) is not None
-    )
-    return [quantile(values, 0.025), quantile(values, 0.975)] if len(values) == 2000 else None
+quantile = _statistics.quantile
+summary = _statistics.summary
+wasserstein = _statistics.wasserstein
+draws = _statistics.draws
+bootstrap = _statistics.bootstrap
 
 
 def distance(a, b, which):
@@ -200,13 +158,7 @@ def contrasts(row, metric, records, plan):
             hist = [sum((Counter(r[i]["support"]["classes"]) for r in records), Counter()) for i in (2, 3)]
             if all(v.total() for v in hist):
                 row["jsd_bits"] = jensen_shannon_divergence(*hist)
-        by_seed = defaultdict(list)
-        for record, v in zip(records, vals):
-            by_seed[record[0]].append(v)
-        totals = {s: (sum(v), len(v)) for s, v in by_seed.items()}
-
-        def calc(ss):
-            return sum(totals[s][0] for s in ss) / sum(totals[s][1] for s in ss)
+        calc = _statistics.cluster_mean((r[0], v) for r, v in zip(records, vals))
 
     row["ci95"] = bootstrap(clusters, calc, plan["bootstrap_seed"])
     row["ci_target"] = target if row["ci95"] is not None else None
