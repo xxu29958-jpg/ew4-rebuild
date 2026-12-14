@@ -82,6 +82,26 @@ void adversary() {
         require(result.has_response == ((mask & 3) == 3) && result.has_followup == ((mask & 5) == 5));
         require(result.score == 31 - 2 * result.has_response + result.has_followup);
         require(settled == (result.has_followup ? 3 : result.has_response ? 2 : 1) && first == 2);
+
+        LastContinuation<int, int> memo;
+        int calls = 0, leaf = 0;
+        const auto price = [&](int state, int cost) {
+            leaf = -1;
+            return memo.evaluate(state, leaf, cost, [&](int base) {
+                ++calls;
+                auto out = result;
+                out.score = base + (result.score - 31);
+                leaf = settled;
+                return out;
+            });
+        };
+        require(price(2, 31).score == result.score && calls == 1 && !memo.reused());
+        require(price(2, -5).score == result.score - 36 && calls == 1 && memo.reused() && leaf == settled);
+        require(memo.complete_reuses() == unsigned(result.has_response && result.has_followup));
+        (void)price(3, -5);
+        require(calls == 2 && !memo.reused());
+        (void)price(2, -5);
+        require(calls == 3 && !memo.reused());
     }
 }
 } // namespace

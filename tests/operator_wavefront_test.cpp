@@ -198,6 +198,32 @@ void depth() {
     endpoints=leaf_endpoints(ctx.root_potential,s2,g.has_ply2?2:1);
     if (g.has_ply3) (void)simulate_ply3_friendly_continuation(ctx,s2,&endpoints);
     expect(g.potential_delta==potential_numerator(ctx.root_potential,endpoints),"last actual horizon");
+    OepContinuation prior;
+    OepClusterDiagnostics spent{};
+    auto same=g;
+    evaluate_flexible_horizon(ctx,same,s1,true,&spent,&prior);
+    expect(!prior.reused() && same.rank_key==g.rank_key,"first evaluation paid");
+    const auto charges=spent;
+    same.ply1_score-=6;
+    evaluate_flexible_horizon(ctx,same,s1,true,&spent,&prior);
+    expect(prior.reused() && spent.reused_horizons==1 &&
+           spent.total_ply2_evals==charges.total_ply2_evals && spent.total_ply3_evals==charges.total_ply3_evals,
+           "one settled position requires only one extension");
+    expect(same.ply2_delta==g.ply2_delta && same.ply3_gain==g.ply3_gain &&
+           same.has_ply2==g.has_ply2 && same.has_ply3==g.has_ply3 &&
+           same.total_score==g.total_score-6 && same.potential_delta==g.potential_delta &&
+           same.rank_key==wavefront_key(ctx.root_potential,same.total_score,g.potential_delta),
+           "different first cost keeps the exact endpoint and its own rank");
+    auto changed=s1;
+    changed.tiles[0].installation_durability^=1;
+    evaluate_flexible_horizon(ctx,same,changed,true,&spent,&prior);
+    expect(!prior.reused(),"one changed terrain value cannot share a reply");
+    changed.friendlies[0].attack_blocked=!changed.friendlies[0].attack_blocked;
+    evaluate_flexible_horizon(ctx,same,changed,true,&spent,&prior);
+    expect(!prior.reused(),"one changed action right cannot share a reply");
+    auto moving=changed;
+    moving.enemies[0].morale_situation^=1;
+    expect(!(moving==changed),"different morale pressure produces a distinct state");
     evaluate_flexible_horizon(ctx,g,s1,false,nullptr);
     expect(!g.has_ply2 && !g.has_ply3 && g.potential_delta==potential_numerator(ctx.root_potential,
         leaf_endpoints(ctx.root_potential,s1,1)),"re-evaluation replaces the former depth");

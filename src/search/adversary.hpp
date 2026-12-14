@@ -63,6 +63,41 @@ struct Continuation {
     int score = 0;
 };
 
+// A decision-local memo for a deterministic response to a settled state.
+// The caller fixes the viewpoint, transition and weights for its lifetime.
+// Cache only the continuation from zero: two proposals can reach the same
+// state with different sunk costs. Preserve the final endpoint as well.
+template<class State, class Leaf>
+class LastContinuation {
+    struct Record {
+        State first;
+        Leaf leaf;
+        Continuation change;
+        Record(const State& s, const Leaf& end, Continuation c) : first(s), leaf(end), change(c) {}
+    };
+    std::optional<Record> last_;
+    unsigned complete_reuses_ = 0;
+    bool reused_ = false;
+public:
+    bool reused() const noexcept { return reused_; }
+    unsigned complete_reuses() const noexcept { return complete_reuses_; }
+
+    template<class Extend>
+    Continuation evaluate(const State& first, Leaf& leaf, int base, Extend extend) {
+        reused_ = last_ && last_->first == first;
+        if (reused_) {
+            leaf = last_->leaf;
+            if (last_->change.has_response && last_->change.has_followup) ++complete_reuses_;
+        } else {
+            const auto change = extend(0);
+            last_.emplace(first, leaf, change);
+        }
+        auto result = last_->change;
+        result.score += base;
+        return result;
+    }
+};
+
 // The second phase may have no reply, yet the third phase may still improve
 // the first plan. Keep their rounding separate and report the true endpoint.
 template<class State, class Opponent, class Followup, class Endpoint>

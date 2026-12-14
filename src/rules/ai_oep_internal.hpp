@@ -1,6 +1,7 @@
 #pragma once
 #include "algorithms/random.hpp"
 #include "rules/ai_oep_tactics.hpp"
+#include "search/adversary.hpp"
 #include "search/evolution.hpp"
 
 #include <algorithm>
@@ -109,6 +110,7 @@ struct BlitzOption {
 };
 
 struct SimTile {
+    bool operator==(const SimTile&) const = default;
     std::int32_t world_tile = -1;
     // Only sides 1, 2 and 3 have an indexed actor or ally. A visible enemy
     // outside the actor budget occupies space, without a slot or a turn.
@@ -147,6 +149,7 @@ struct SimTile {
 };
 
 struct SimUnit {
+    bool operator==(const SimUnit&) const = default;
     std::int8_t tile_idx = -1;
     std::int8_t start_tile_idx = -1;
     std::int16_t strength = 0;
@@ -197,11 +200,13 @@ struct SimUnit {
 };
 
 struct StaticAlly {
+    bool operator==(const StaticAlly&) const = default;
     std::int8_t tile_idx = -1;
     ArmyCategory category = ArmyCategory::infantry;
 };
 
 struct LocalClusterState {
+    bool operator==(const LocalClusterState&) const = default;
     int tile_count = 0;
     int friendly_count = 0;
     int spent_friendly_count = 0;
@@ -720,8 +725,10 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
                                 LocalClusterState& s2) noexcept;
 int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2,
                                         LeafEndpoints* leaf = nullptr) noexcept;
+using OepContinuation = search::LastContinuation<LocalClusterState, LeafEndpoints>;
 void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g, const LocalClusterState& s1,
-                               bool allow_flex, OepClusterDiagnostics* diag) noexcept;
+                               bool allow_flex, OepClusterDiagnostics* diag,
+                               OepContinuation* previous = nullptr) noexcept;
 
 // --- ai_oep_cluster.cpp ---
 SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs, int world_tile,

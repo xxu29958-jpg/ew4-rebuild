@@ -809,28 +809,34 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
 void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,
                                const LocalClusterState& s1,
                                bool allow_flex,
-                               OepClusterDiagnostics* diag) noexcept {
+                               OepClusterDiagnostics* diag, OepContinuation* previous) noexcept {
     LeafEndpoints leaf{};
     const auto& field = ctx.root_potential;
-    const auto result = search::extend_horizon(g.ply1_score, s1, allow_flex, 0.85, 0.45,
-        [&](const auto& first, auto& next) -> std::optional<int> {
-            if (!ply2_has_active_threat(ctx, first)) return {};
-            return simulate_ply2_opponent_turn(ctx, first, next);
-        },
-        [&](const auto& next) -> std::optional<int> {
-            if (!ply3_has_continuation_opportunity(ctx, next)) return {};
-            return simulate_ply3_friendly_continuation(ctx, next, field.weight_sum ? &leaf : nullptr);
-        },
-        [&](const auto& state, int horizon) {
-            if (field.weight_sum) leaf = leaf_endpoints(field, state, horizon);
-        });
+    const auto extend = [&](int base) {
+        return search::extend_horizon(base, s1, allow_flex, 0.85, 0.45,
+            [&](const auto& first, auto& next) -> std::optional<int> {
+                if (!ply2_has_active_threat(ctx, first)) return {};
+                return simulate_ply2_opponent_turn(ctx, first, next);
+            },
+            [&](const auto& next) -> std::optional<int> {
+                if (!ply3_has_continuation_opportunity(ctx, next)) return {};
+                return simulate_ply3_friendly_continuation(ctx, next, field.weight_sum ? &leaf : nullptr);
+            },
+            [&](const auto& state, int horizon) {
+                if (field.weight_sum) leaf = leaf_endpoints(field, state, horizon);
+            });
+    };
+    const bool cache = previous && allow_flex;
+    const auto result = cache ? previous->evaluate(s1, leaf, g.ply1_score, extend) : extend(g.ply1_score);
     g.ply2_delta = result.response;
     g.ply3_gain = result.followup;
     g.has_ply2 = result.has_response;
     g.has_ply3 = result.has_followup;
     g.total_score = result.score;
     g.rank_key = result.score;
-    if (diag && (g.has_ply2 || g.has_ply3)) {
+    if (diag && cache && previous->reused()) {
+        ++diag->reused_horizons;
+    } else if (diag && (g.has_ply2 || g.has_ply3)) {
         diag->used_flexible_horizon = true;
         if (g.has_ply2) ++diag->total_ply2_evals;
         if (g.has_ply3) {

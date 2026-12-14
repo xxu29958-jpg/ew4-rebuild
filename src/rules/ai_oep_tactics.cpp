@@ -256,10 +256,13 @@ std::optional<AiPlan> plan_oep_tactical_action(
     // Seeded doctrinal initial population (pop[0..5] doctrinal, pop[6..P-1] diverse).
     pop[0] = make_baseline_greedy_genome(ctx);
     eval_ply1(pop[0]);
-    LocalClusterState baseline_s1 = scratch_s1;
+    // Only one decision owns this state. The action table, rules and
+    // observer remain fixed through all original comparison requests.
+    OepContinuation previous;
+    auto* const response_cache = reclaim ? &previous : nullptr;
     // Evaluate baseline with flexible horizon too so baseline_score is on the exact same scale!
     if (!flex_disabled) {
-        evaluate_flexible_horizon(ctx, pop[0], baseline_s1, true, diagnostics);
+        evaluate_flexible_horizon(ctx, pop[0], scratch_s1, true, diagnostics, response_cache);
         if (scores) scores->remember(evaluation_key(ctx, pop[0], reply_identity), pop[0]);
     }
     const int baseline_total_score = pop[0].total_score;
@@ -347,7 +350,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     const auto evaluate_reply = [&](OepGenome& g, OepIdentity identity) {
         (void)simulate_ply1_genome(ctx, g, scratch_s1);
         if (diagnostics) ++diagnostics->ply1_replays;
-        evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
+        evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics, response_cache);
         if (scores) scores->remember(evaluation_key(ctx, g, identity), g);
     };
     bool shared_blocked_reply = false;
