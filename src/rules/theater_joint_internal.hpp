@@ -107,6 +107,14 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                                bool split_player_sector = false,
                                                int only_sector = -1);
 
+// Evaluate readiness only from the deciding country's available observations.
+inline bool panic_blocks_support(const CombatUnitSnapshot& unit, int country) {
+    return CandidateDecision::active(country) && unit.morale == -3;
+}
+
+// A present garrison can hold its own site without having to depart.
+const char* reserve_departure_error(const CombatUnitSnapshot& unit, int country);
+
 // Assignment policy only. Route and shared resource checks still belong to the full proposal.
 const char* reserve_assignment_error(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                      int source, int target);

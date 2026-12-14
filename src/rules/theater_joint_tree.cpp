@@ -1157,7 +1157,7 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
                 dir.assigned_reserves.end()) {
                 // A prior binding may be stale after loading or rotating a garrison.
                 // Look up own formations lazily without inspecting an unseen target.
-                if (enforce_stationary_guard && (unit.behavior < 0 || unit.behavior > 2)) {
+                if (enforce_stationary_guard && reserve_departure_error(unit, country)) {
                     int unit_tile = -1;
                     for (int tile : formation_tiles(board, country)) {
                         const auto& cell = board.tiles[static_cast<std::size_t>(tile)];
@@ -1166,7 +1166,7 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
                             break;
                         }
                     }
-                    if (!unit_can_take_reserve_assignment(unit, unit_tile, dir.target)) continue;
+                    if (!unit_can_take_reserve_assignment(unit, unit_tile, dir.target, country)) continue;
                 }
                 governing = &dir;
                 assigned_as_reserve = true;
@@ -1252,7 +1252,7 @@ bool has_tactical_reserve_assignment(const CombatSnapshot& board, const CombatDe
         if (std::find(ids.begin(), ids.end(), unit.identity) == ids.end()) return false;
         if (!trial.coord_stationary_reserve_guard(country))
             return !trial.reserve_scope_only(country) || unit_can_execute_directive(board, defs, unit, dir.target);
-        return unit_can_take_reserve_assignment(unit, tile, dir.target) &&
+        return unit_can_take_reserve_assignment(unit, tile, dir.target, country) &&
                (!trial.coord_reserve_eligibility(country) ||
                 unit_can_execute_directive(board, defs, unit, dir.target));
     };

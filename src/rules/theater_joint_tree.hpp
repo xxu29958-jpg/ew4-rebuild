@@ -199,11 +199,9 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
 bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinitions& defs,
                                 const CombatUnitSnapshot& unit, int target_tile);
 
-// Single shared eligibility rule matching tactical movement legality (ai_tactics.cpp:71,
-// ai_oep_scan.cpp:306, ai_oep_rollout.cpp:604): stationary garrisons (behavior outside 0..2,
-// notably classic order 3) may hold an on-tile objective (unit_tile == target_tile), but cannot
-// take an off-tile mobile reserve assignment that the tactical layer cannot move to execute.
-bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_tile, int target_tile);
+// An off-site assignment requires a mobile role and, in an enabled 1805 decision,
+// morale that permits departure. A formation already on the objective stays present.
+bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_tile, int target_tile, int country);
 
 // City sovereignty is public. Only a directly seen garrison may override it.
 enum class ObservedCityOwnership : std::uint8_t {

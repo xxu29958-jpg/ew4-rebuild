@@ -1,6 +1,7 @@
 #include "theater_belief_fixture.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_joint_internal.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_candidate.hpp"
@@ -299,6 +300,50 @@ void test_allied_redeployment_and_enemy_samples(const CombatDefinitions& defs) {
            "An allied move inside existing sight rerolled the same enemy hypotheses");
 }
 
+void test_coalition_morale(const CombatDefinitions& defs) {
+    using namespace theater_joint_detail;
+    const CandidateDecision scope(0, true);
+    auto game = two_fronts();
+    auto& board = game.position;
+    auto& partner = board.countries.emplace(2, CombatCountrySnapshot{1, true, 0.0f}).first->second;
+    partner.resources = {300, 100, 500};
+    const auto allied = place_unit(game, 2, 52, 0, 130, 1);
+    place_city(game, 2, 51, 0, 3, 2, 1);
+    place_unit(game, 1, 53, 0, 110, 1);
+    auto& signal = partner.theater_directives[1];
+    signal = TheaterDirective{1, FrontMission::advance, 54, 80, {}, game.battle.round, game.battle.round, {allied}};
+    const auto sector = [&] {
+        const auto visible = compute_theater_visibility(board, defs, 0);
+        const auto belief = build_theater_belief_state(board, defs, game.battle, 0, visible);
+        const auto pool = collect_reserve_pool(board, defs, 0, visible, board.countries.at(0).theater_directives);
+        theater_search::ReachabilityCache routes(board, defs, visible, 4);
+        return build_sector_summaries(board, defs, game.battle, 0, pool, visible, belief, routes,
+                                      *theater_connectivity(board)).at(1);
+    };
+    const auto ready = sector();
+    expect(ready.coalition.target == 54 && ready.coalition.local_corps == board.tiles[47].unit->identity,
+           "Expected a real local responder to an observed allied order");
+    board.tiles[52].unit->morale = -3;
+    expect(sector().coalition.target == (CandidateDecision::built ? -1 : 54),
+           "An allied order alone cannot supply a mobile corps when the only participant is panicked");
+    board.tiles[52].unit->morale = 0;
+    for (int tile : {33, 47, 41}) board.tiles[tile].unit->morale = -3;
+    const auto blocked = sector();
+    expect(blocked.coalition.target == (CandidateDecision::built ? -1 : 54),
+           "A panicked home unit cannot be credited with offensive support");
+    expect(blocked.summary.own_units == ready.summary.own_units && blocked.summary.own_strength == ready.summary.own_strength &&
+               blocked.summary.min_arrival_turns == (CandidateDecision::built ? 99 : 1),
+           "Keep forces on the map but remove an unsupported arrival estimate");
+    signal.mission = FrontMission::defend;
+    signal.target = 51;
+    expect(sector().coalition.target == (CandidateDecision::built ? -1 : 51),
+           "An immobile unit cannot promise relief to another city");
+    board.tiles[47].unit->morale = -2;
+    const auto able = sector();
+    expect(able.coalition.target == 51 && able.coalition.local_corps == board.tiles[47].unit->identity &&
+               able.summary.min_arrival_turns < 99, "Low morale above panic still permits relief");
+}
+
 void test_coalition_orders(const CombatDefinitions& defs) {
     auto game = two_fronts();
     auto& board = game.position;
@@ -587,6 +632,7 @@ int main() {
         test_supply_cut_and_flank_seam_counterplay(defs);
         test_ismcts_budget_scaling_and_zero_rng_pollution(defs);
         test_allied_redeployment_and_enemy_samples(defs);
+        test_coalition_morale(defs);
         test_coalition_orders(defs);
         test_shared_naval_objective(defs);
         if constexpr (CandidateDecision::built) {

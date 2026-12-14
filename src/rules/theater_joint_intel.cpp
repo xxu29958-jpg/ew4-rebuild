@@ -882,6 +882,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         if (anchor >= 0) {
             int min_turns = 99;
             for (const auto& res : reserve_pool) {
+                const auto& unit = board.tiles.at(res.tile).unit;
+                if (res.tile != anchor && unit && panic_blocks_support(*unit, country)) continue;
                 const int move = std::max(1, res.movement);
                 const int d = board.grid.distance(res.tile, anchor);
                 const int t = (d + move - 1) / move;

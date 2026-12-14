@@ -17,6 +17,7 @@
 #include "rules/city_simulation.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
+#include "rules/movement_action.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -2622,6 +2623,96 @@ void test_psec_defend_hold_handoff(const CombatDefinitions& base_defs_in) {
     }
 }
 
+void test_panicked_reserve_assignments(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    using namespace theater_joint_detail;
+    auto s = make_multi_theater_state();
+    auto& b = s.position;
+    s.battle.round = 6;
+    const int source = 34, target = 35;
+    const auto id = place_unit(s, 0, source, 1, 180, 0);
+    place_city(s, 0, target, 3);
+    auto& nation = b.countries.at(0);
+    auto& actor = *b.tiles.at(source).unit;
+    nation.morale_pressure = 4;
+    begin_unit_turn(actor, defs, nation, s.battle.round);
+    const CandidateDecision active(0, true);
+    expect(actor.morale == -3 && actor.movement > 0, "Food pressure must leave nominal movement but block action");
+    const auto visible = compute_theater_visibility(b, defs, 0);
+    auto probe = s;
+    expect(execute_movement(probe.position, defs, 0, source, target, probe.battle, probe.battle_random,
+                            probe.platform_random, false, &probe.headquarters, visible).status == MovementStatus::panic,
+           "The authoritative move must fail specifically on morale");
+    auto& prior = nation.theater_directives;
+    prior[1] = TheaterDirective{1, FrontMission::defend, target, 90, {}, 2, 5, {id}};
+    prior[1].reserve_departures[id] = source - 1;
+    const auto pool = collect_reserve_pool(b, defs, 0, visible, prior);
+    const auto roster = index_reserves(pool);
+    ReachabilityCache routes(b, defs, visible, 4);
+    expect(roster.contains(id) && routes.route(source, target).turns == 1,
+           "A present unit and the geometric route must remain represented");
+    const auto picked = [&](const auto& reserves, int tile) {
+        std::set<std::uint64_t> used;
+        ReachabilityCache query(b, defs, visible, 4);
+        return pick_reachable_reserves(b, reserves, query, tile, 1, 1, used, &defs, 0);
+    };
+    const std::vector<std::uint64_t> original{id};
+    const bool enabled = CandidateDecision::built;
+    expect(picked(pool, target).empty() == enabled,
+           "A panicked mobile formation must not displace a deployable off-site reserve");
+    expect(picked(pool, source) == original, "Local presence at the objective survives panic");
+    expect(routes.can_send_reserve(source, target) != enabled &&
+               renewable_reserve(b, defs, roster, routes, id, target) != enabled,
+           "Panic cannot be renewed or projected as an arrival at another tile");
+    expect(has_tactical_reserve_assignment(b, defs, 0, source) != enabled &&
+               directive_front_order(b, defs, 0, actor).has_value() != enabled,
+           "A loaded order must not restore the invalid cross-sector binding");
+
+    JointCandidate order;
+    order.directives = {prior.at(1)};
+    order.directives.front().reserve_departures.clear();
+    const auto review = evaluate_theater_joint_candidates(b, defs, s.battle, 0, {order}, 1);
+    expect((review.chosen() == nullptr) == enabled,
+           "External proposal validation disagrees with off-site availability");
+    if (enabled) {
+        expect(review.candidates.size() == 1 && !review.candidates[0].feasible &&
+                   review.candidates[0].nodes_evaluated == 0 &&
+                   review.candidates[0].infeasibility_reason == "panicked_off_tile_reserve",
+               "Reject a blocked dispatch before assigning any search budget");
+        auto empty = b;
+        empty.countries.at(0).theater_directives.clear();
+        const auto untouched = empty;
+        commit_theater_joint_candidate(empty, defs, s.battle, 0, {}, &order);
+        expect(empty == untouched, "Revalidate an old external choice on the current morale state");
+        auto fallback = b;
+        JointSearchConfig exhausted;
+        exhausted.max_node_budget = 0;
+        const auto trace = apply_theater_joint_plan(fallback, defs, s.battle, 0, exhausted);
+        const auto& defense = fallback.countries.at(0).theater_directives.at(1);
+        expect(trace.fell_back_to_local && defense.target == target && defense.assigned_reserves.empty() &&
+                   defense.reserve_departures.empty(), "Keep the defense, release the old unit and its departure");
+        auto stationary = b;
+        auto& watch = stationary.countries.at(0).theater_directives.at(1);
+        watch.target = source;
+        const auto post = directive_front_order(stationary, defs, 0, *stationary.tiles[source].unit);
+        expect(has_tactical_reserve_assignment(stationary, defs, 0, source) && post && post->reserve_unit == id,
+               "On-site defense must keep its identity");
+        const CandidateDecision other_seat(1, true);
+        expect(picked(pool, target) == original, "A different deciding country must not activate the guard");
+    }
+    const auto alternate = place_unit(s, 0, 32, 0, 100, 0);
+    const auto choice = picked(collect_reserve_pool(b, defs, 0, visible, prior), target);
+    expect(choice == std::vector<std::uint64_t>{enabled ? alternate : id},
+           "The ordinary eligible reserve should be considered without changing its score");
+    nation.morale_pressure = 0;
+    begin_unit_turn(actor, defs, nation, s.battle.round + 1);
+    expect(actor.morale == 0 && picked(pool, target) == original &&
+               has_tactical_reserve_assignment(b, defs, 0, source),
+           "Recovery at the next review restores ordinary eligibility");
+    actor.movement = 0;
+    expect(picked(pool, target) == original, "Spent movement alone does not invalidate a later transfer");
+}
+
 void test_blocked_reserve_at_guest_site(CombatDefinitions defs) {
     using namespace theater_search;
     auto state = make_multi_theater_state();
@@ -3893,19 +3984,19 @@ void test_stationary_garrison_off_tile_reserve_guard(const CombatDefinitions& ba
         u.movement = 8;
         for (int beh : {0, 1, 2}) {
             u.behavior = beh;
-            expect(unit_can_take_reserve_assignment(u, 10, 10), "Mobile behavior must pass on-tile reserve check");
-            expect(unit_can_take_reserve_assignment(u, 10, 14), "Mobile behavior must pass off-tile reserve check");
+            expect(unit_can_take_reserve_assignment(u, 10, 10, 0), "Mobile behavior must pass on-tile reserve check");
+            expect(unit_can_take_reserve_assignment(u, 10, 14, 0), "Mobile behavior must pass off-tile reserve check");
         }
         u.behavior = 3;
-        expect(unit_can_take_reserve_assignment(u, 10, 10),
+        expect(unit_can_take_reserve_assignment(u, 10, 10, 0),
                "Stationary garrison (behavior=3) must stay eligible on its own tile (unit_tile == target_tile)");
-        expect(!unit_can_take_reserve_assignment(u, 10, 14),
+        expect(!unit_can_take_reserve_assignment(u, 10, 14, 0),
                "Stationary garrison (behavior=3) must NOT be eligible for off-tile mobile reserve assignment");
         u.behavior = -1;
-        expect(!unit_can_take_reserve_assignment(u, 10, 14),
+        expect(!unit_can_take_reserve_assignment(u, 10, 14, 0),
                "Behavior outside 0..2 must NOT be eligible for off-tile mobile reserve assignment");
         u.behavior = 0;
-        expect(!unit_can_take_reserve_assignment(u, -1, 14) && !unit_can_take_reserve_assignment(u, 10, -1),
+        expect(!unit_can_take_reserve_assignment(u, -1, 14, 0) && !unit_can_take_reserve_assignment(u, 10, -1, 0),
                "Invalid tiles must fail unit_can_take_reserve_assignment");
     }
 
@@ -4179,7 +4270,7 @@ void test_stationary_garrison_off_tile_reserve_guard(const CombatDefinitions& ba
             begin_unit_turn(*s.position.tiles[stat_tile].unit, guard_defs, s.position.countries.at(0), 14);
         expect(!r14_refresh.scheduled_behavior_applied && s.position.tiles[stat_tile].unit->behavior == 3,
                "Unit must remain behavior=3 prior to behavior_round=15");
-        expect(!unit_can_take_reserve_assignment(*s.position.tiles[stat_tile].unit, stat_tile, defend_city),
+        expect(!unit_can_take_reserve_assignment(*s.position.tiles[stat_tile].unit, stat_tile, defend_city, 0),
                "Timed garrison must remain ineligible off-tile at R14");
         const auto tr_r14 = evaluate_theater_joint_tree(s.position, guard_defs, s.battle, 0);
         for (const auto& c : tr_r14.candidates) {
@@ -4199,7 +4290,7 @@ void test_stationary_garrison_off_tile_reserve_guard(const CombatDefinitions& ba
         expect(r15_refresh.scheduled_behavior_applied && s.position.tiles[stat_tile].unit->behavior == 2 &&
                    s.position.tiles[stat_tile].unit->behavior_round == 0,
                "Scenario-timed unlock must flip behavior 3 -> 2 at R15");
-        expect(unit_can_take_reserve_assignment(*s.position.tiles[stat_tile].unit, stat_tile, defend_city),
+        expect(unit_can_take_reserve_assignment(*s.position.tiles[stat_tile].unit, stat_tile, defend_city, 0),
                "Unlocked unit must immediately pass unit_can_take_reserve_assignment off-tile at R15");
         const auto tr_r15 = evaluate_theater_joint_tree(s.position, guard_defs, s.battle, 0);
         bool r15_admitted_unlocked = false;
@@ -4899,6 +4990,7 @@ int main() {
         test_coord_oep_relief_comparison(defs);
         test_psec_scsa_tactical_handoff(defs);
         test_psec_defend_hold_handoff(defs);
+        test_panicked_reserve_assignments(defs);
         test_blocked_reserve_at_guest_site(defs);
         test_reserve_eligibility_dispatch_consistency(defs);
         test_ally_reachability_anchor_and_objective_contract(defs);

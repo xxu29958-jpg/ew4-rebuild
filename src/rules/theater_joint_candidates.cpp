@@ -192,10 +192,11 @@ void collect_coalition_objectives(const CombatSnapshot& board, const CombatDefin
                                          : (mass >= 160 || (reserve_present && mass >= 40));
                 };
                 for (int tile : allied_forces) {
-                    if (board.grid.distance(tile, order.target) > 7) continue;
+                    if (board.grid.distance(tile, order.target) > 7 || !is_tile_directly_visible(board, visible, tile)) continue;
                     const auto& cell = board.tiles[tile];
                     if (!cell.unit || cell.force_country() != ally) continue;
                     const auto& unit = *cell.unit;
+                    if (tile != order.target && panic_blocks_support(unit, country)) continue;
                     const auto category = defs.armies.at(unit.definition_index).category;
                     if (category == ArmyCategory::fort || unit.transported || (category == ArmyCategory::navy) != naval) continue;
                     const bool assigned = unit.identity && std::find(order.assigned_reserves.begin(),
@@ -235,6 +236,8 @@ void collect_coalition_objectives(const CombatSnapshot& board, const CombatDefin
                     const int distance = board.grid.distance(unit.tile, order.target);
                     if (unit.category == ArmyCategory::fort || (unit.category == ArmyCategory::navy) != naval ||
                         unit.transported || distance > 8) continue;
+                    const auto& formation = board.tiles[unit.tile].unit;
+                    if (unit.tile != order.target && formation && panic_blocks_support(*formation, country)) continue;
                     const int eta = routes.route(unit.tile, order.target).turns;
                     if (eta <= (fleet_contact ? 1 : 3) && std::tie(eta, distance) < std::tie(best_eta, nearest)) {
                         best_eta = eta;
@@ -255,14 +258,24 @@ void collect_coalition_objectives(const CombatSnapshot& board, const CombatDefin
 }
 
 
+const char* reserve_departure_error(const CombatUnitSnapshot& unit, int country) {
+    if (unit.behavior < 0 || unit.behavior > 2) return "stationary_garrison_off_tile_reserve";
+    // Use current morale after the country refresh. Spent movement alone
+    // does not invalidate a multi-turn assignment.
+    if (panic_blocks_support(unit, country)) return "panicked_off_tile_reserve";
+    return nullptr;
+}
+
 const char* reserve_assignment_error(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                      int source, int target) {
     const auto& unit = board.tiles[source].unit;
     const auto& policy = defs.ai_ablation.operator_trial;
     if (policy.coord_reserve_eligibility(country) && (!unit || !unit_can_execute_directive(board, defs, *unit, target)))
         return "reserve_cannot_execute_directive";
-    if (policy.coord_stationary_reserve_guard(country) && (!unit || !unit_can_take_reserve_assignment(*unit, source, target)))
-        return "stationary_garrison_off_tile_reserve";
+    if (policy.coord_stationary_reserve_guard(country)) {
+        if (!unit || target < 0) return "stationary_garrison_off_tile_reserve";
+        if (source != target) return reserve_departure_error(*unit, country);
+    }
     return nullptr;
 }
 
@@ -427,7 +440,7 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
             --remaining;
             const auto& unit = *board.tiles[r->tile].unit;
             if (!unit_can_execute_directive(board, *defs, unit, target_tile) ||
-                !unit_can_take_reserve_assignment(unit, r->tile, target_tile)) continue;
+                !unit_can_take_reserve_assignment(unit, r->tile, target_tile, country)) continue;
             const int eta = reach_cache.reserve_arrival_turns(r->tile, target_tile);
             if (eta < 99) ranked.emplace_back(r, eta);
         }
@@ -579,23 +592,21 @@ bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinit
     return army.category != ArmyCategory::navy;
 }
 
-bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_tile, int target_tile) {
+bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_tile, int target_tile, int country) {
     if (unit_tile < 0 || target_tile < 0) return false;
-    if (unit_tile != target_tile && (unit.behavior < 0 || unit.behavior > 2)) {
-        return false;
-    }
-    return true;
+    return unit_tile == target_tile || !theater_joint_detail::reserve_departure_error(unit, country);
 }
 } // namespace ew4::rules
 
 namespace ew4::rules::theater_search {
 int ReachabilityCache::reserve_arrival_turns(int source, int target) {
     const auto& path = route(source, target);
-    if (path.tiles.size() != 1 || source == target || !is_tile_directly_visible(board_, visible_, target))
-        return path.turns;
+    if (path.tiles.empty() || source == target) return path.turns;
     const auto& origin = board_.tiles[source];
     const int actor = *origin.force_country();
     if (!CandidateDecision::active(actor)) return path.turns;
+    if (!unit_can_take_reserve_assignment(*origin.unit, source, target, actor)) return 99;
+    if (path.tiles.size() != 1 || !is_tile_directly_visible(board_, visible_, target)) return path.turns;
     const auto& site = board_.tiles[target];
     if (!site.unit || !site.country || !countries_hostile(board_, actor, *site.country) ||
         target_occupied_by_hostile(actor, target) ||
@@ -623,9 +634,10 @@ bool renewable_reserve(const CombatSnapshot& board, const CombatDefinitions& def
     const auto found = by_id.find(id);
     if (found == by_id.end()) return false;
     const int tile = found->second.tile;
-    const auto& unit = board.tiles[tile].unit;
+    const auto& cell = board.tiles[tile];
+    const auto& unit = cell.unit;
     return unit && unit->identity == id && unit_can_execute_directive(board, defs, *unit, target) &&
-           unit_can_take_reserve_assignment(*unit, tile, target) &&
+           unit_can_take_reserve_assignment(*unit, tile, target, cell.force_country().value_or(-1)) &&
            routes.can_send_reserve(tile, target);
 }
 
