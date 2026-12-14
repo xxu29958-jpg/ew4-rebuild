@@ -1,3 +1,4 @@
+#include "algorithms/partition.hpp"
 #include "rules/theater_scsa.hpp"
 
 #include "rules/ai_allegiance.hpp"
@@ -32,124 +33,33 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                              !defs.ai_ablation.legacy_eval(country) && !sector_in.player_owned;
 
     // Collect operational anchor points (own units + own cities in sector s) for bounded K<=2 clustering.
-    struct AnchorPoint {
-        int tile = -1;
-        int comp = -1;
-        int weight = 1;
-        bool is_city = false;
-    };
-    std::vector<AnchorPoint> anchors;
+    std::vector<algorithms::WeightedSite> anchors;
     anchors.reserve(sec_own_units.size() + sec_cities.size());
     for (const auto& u : sec_own_units) {
         const int comp = (u.tile >= 0 && u.tile < board.grid.tile_count() &&
                           board.tiles[static_cast<std::size_t>(u.tile)].terrain_id != 1)
                              ? land_comp[static_cast<std::size_t>(u.tile)]
                              : -1;
-        anchors.push_back({u.tile, comp, std::max(1, u.strength), false});
+        anchors.push_back({u.tile, comp, std::max(1, u.strength)});
     }
     for (const auto& c : sec_cities) {
         const int comp = (c.tile >= 0 && c.tile < board.grid.tile_count() &&
                           board.tiles[static_cast<std::size_t>(c.tile)].terrain_id != 1)
                              ? land_comp[static_cast<std::size_t>(c.tile)]
                              : -1;
-        anchors.push_back({c.tile, comp, std::max(20, c.value * 2), true});
+        anchors.push_back({c.tile, comp, std::max(20, c.value * 2)});
     }
 
-    int seed0 = -1;
-    int seed1 = -1;
-    int forced_comp0 = -1;
-    int forced_comp1 = -1;
-    bool candidate_split = false;
-
-    if (allow_split && anchors.size() >= 2) {
-        // Check 1: Forced split across distinct dry-land connected components (land_comp).
-        std::map<int, std::pair<std::int64_t, int>> comp_best; // comp -> (total_weight, rep_tile)
-        std::map<int, int> comp_rep_weight;
-        for (const auto& a : anchors) {
-            if (a.comp < 0) continue;
-            auto& entry = comp_best[a.comp];
-            entry.first += a.weight;
-            if (!comp_rep_weight.contains(a.comp) || a.weight > comp_rep_weight[a.comp]) {
-                comp_rep_weight[a.comp] = a.weight;
-                entry.second = a.tile;
-            }
-        }
-        if (comp_best.size() >= 2) {
-            std::vector<std::tuple<std::int64_t, int, int>> ranked; // (total_weight, comp, rep_tile)
-            for (const auto& [comp_id, wr] : comp_best) {
-                ranked.emplace_back(wr.first, comp_id, wr.second);
-            }
-            std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
-                return std::tie(std::get<0>(b), std::get<1>(a)) < std::tie(std::get<0>(a), std::get<1>(b));
-            });
-            forced_comp0 = std::get<1>(ranked[0]);
-            seed0 = std::get<2>(ranked[0]);
-            forced_comp1 = std::get<1>(ranked[1]);
-            seed1 = std::get<2>(ranked[1]);
-            candidate_split = true;
-        }
-
-        // Check 2: Diameter split (Delta_max = 8 hexes) with deterministic 2-medoid refinement (hard cap K_max = 2).
-        if (!candidate_split) {
-            int max_d = -1;
-            int far_a = -1;
-            int far_b = -1;
-            for (std::size_t i = 0; i < anchors.size(); ++i) {
-                for (std::size_t j = i + 1; j < anchors.size(); ++j) {
-                    const int d = board.grid.distance(anchors[i].tile, anchors[j].tile);
-                    if (d > max_d ||
-                        (d == max_d && std::tie(anchors[i].tile, anchors[j].tile) < std::tie(far_a, far_b))) {
-                        max_d = d;
-                        far_a = anchors[i].tile;
-                        far_b = anchors[j].tile;
-                    }
-                }
-            }
-            if (max_d > 8 && far_a >= 0 && far_b >= 0) {
-                seed0 = std::min(far_a, far_b);
-                seed1 = std::max(far_a, far_b);
-                std::array<std::vector<std::size_t>, 2> cl{};
-                for (std::size_t i = 0; i < anchors.size(); ++i) {
-                    const int d0 = board.grid.distance(anchors[i].tile, seed0);
-                    const int d1 = board.grid.distance(anchors[i].tile, seed1);
-                    cl[d0 <= d1 ? 0 : 1].push_back(i);
-                }
-                for (int k = 0; k < 2; ++k) {
-                    if (cl[static_cast<std::size_t>(k)].size() <= 1) continue;
-                    std::int64_t best_cost = std::numeric_limits<std::int64_t>::max();
-                    int best_med = (k == 0 ? seed0 : seed1);
-                    for (std::size_t cand_i : cl[static_cast<std::size_t>(k)]) {
-                        std::int64_t cost = 0;
-                        for (std::size_t other_i : cl[static_cast<std::size_t>(k)]) {
-                            cost += static_cast<std::int64_t>(anchors[other_i].weight) *
-                                    board.grid.distance(anchors[cand_i].tile, anchors[other_i].tile);
-                        }
-                        if (cost < best_cost || (cost == best_cost && anchors[cand_i].tile < best_med)) {
-                            best_cost = cost;
-                            best_med = anchors[cand_i].tile;
-                        }
-                    }
-                    if (k == 0) seed0 = best_med;
-                    else seed1 = best_med;
-                }
-                if (board.grid.distance(seed0, seed1) > 8) {
-                    candidate_split = true;
-                }
-            }
-        }
-    }
-
-    auto assign_cluster = [&](int tile, bool two_way) -> int {
+    const auto distance = [&](int x, int y) { return board.grid.distance(x, y); };
+    const auto partition = allow_split ? algorithms::two_medoids(anchors, 8, distance) : algorithms::Partition{};
+    const auto [seed0, seed1] = partition.centers;
+    const auto [forced_comp0, forced_comp1] = partition.components;
+    const bool candidate_split = partition.split;
+    const auto assign_cluster = [&](int tile, bool two_way) {
         if (!two_way || tile < 0 || tile >= board.grid.tile_count()) return 0;
-        if (forced_comp0 >= 0 && forced_comp1 >= 0 &&
-            board.tiles[static_cast<std::size_t>(tile)].terrain_id != 1) {
-            const int c = land_comp[static_cast<std::size_t>(tile)];
-            if (c == forced_comp0) return 0;
-            if (c == forced_comp1) return 1;
-        }
-        const int d0 = board.grid.distance(tile, seed0);
-        const int d1 = board.grid.distance(tile, seed1);
-        return d0 <= d1 ? 0 : 1;
+        const int comp = partition.separated() && board.tiles[static_cast<std::size_t>(tile)].terrain_id != 1
+            ? land_comp[static_cast<std::size_t>(tile)] : -1;
+        return partition.nearest(tile, comp, distance);
     };
 
     auto build_subfronts_for_mode = [&](bool two_way) {

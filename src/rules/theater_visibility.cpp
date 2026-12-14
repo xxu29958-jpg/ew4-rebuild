@@ -1,3 +1,4 @@
+#include "algorithms/graph.hpp"
 #include "algorithms/random.hpp"
 #include "rules/theater_belief_internal.hpp"
 #include "rules/theater_sight_sources.hpp"
@@ -25,24 +26,14 @@ const char* enemy_posture_name(EnemyPosture posture) {
 
 std::vector<std::uint8_t> compute_theater_visibility(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                      int country) {
-    std::vector<std::uint8_t> sight(board.tiles.size(), 0);
-    if (!board.countries.contains(country)) return sight;
-    std::array<std::vector<int>, 8> bands;
-    visit_sight_sources(board, defs, country, [](int) {}, [&](int tile, int radius) {
-        auto& strength = sight[static_cast<std::size_t>(tile)];
-        strength = std::max(strength, static_cast<std::uint8_t>(radius + 1));
-        if (radius > 0) bands[static_cast<std::size_t>(radius + 1)].push_back(tile);
-    });
-    for (int band = 7; band > 1; --band) {
-        for (int tile : bands[static_cast<std::size_t>(band)]) {
-            for (int neighbor : board.grid.neighbors(tile)) {
-                if (neighbor < 0 || sight[static_cast<std::size_t>(neighbor)] >= band - 1) continue;
-                sight[static_cast<std::size_t>(neighbor)] = static_cast<std::uint8_t>(band - 1);
-                bands[static_cast<std::size_t>(band - 1)].push_back(neighbor);
-            }
-        }
-    }
-    return sight;
+    if (!board.countries.contains(country)) return std::vector<std::uint8_t>(board.tiles.size(), 0);
+    return algorithms::propagate_max<7>(static_cast<int>(board.tiles.size()),
+        [&](auto seed) {
+            visit_sight_sources(board, defs, country, [](int) {},
+                                [&](int tile, int radius) { seed(tile, radius + 1); });
+        }, [&](int tile, auto visit) {
+            for (int neighbor : board.grid.neighbors(tile)) visit(neighbor);
+        });
 }
 
 int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile) {

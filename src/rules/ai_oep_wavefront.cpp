@@ -1,3 +1,4 @@
+#include "algorithms/wavefront.hpp"
 #include "rules/ai_oep_internal.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/unit_turn.hpp"
@@ -6,28 +7,6 @@
 
 namespace ew4::rules::oep_detail {
 namespace {
-// Each vertex belongs to at most one bucket. Distances can only decrease before extraction.
-struct DialBuckets {
-    std::array<int, 29> head{};
-    std::array<int, kMaxClusterTiles> prev{}, next{};
-    int size = 0;
-    DialBuckets() { head.fill(-1); }
-    void erase(int tile, int distance) noexcept {
-        if (prev[tile] >= 0) next[prev[tile]] = next[tile];
-        else head[distance % 29] = next[tile];
-        if (next[tile] >= 0) prev[next[tile]] = prev[tile];
-        --size;
-    }
-    void insert(int tile, int distance) noexcept {
-        auto& first = head[distance % 29];
-        prev[tile] = -1;
-        next[tile] = first;
-        if (first >= 0) prev[first] = tile;
-        first = tile;
-        ++size;
-    }
-};
-
 bool mobile_land(const ClusterContext& ctx, int slot) {
     const auto& u = ctx.initial_state.friendlies[slot];
     return u.alive && ctx.friendly_can_move[slot] && !u.is_garrison_reserved && !u.transported &&
@@ -42,38 +21,25 @@ int wavefront_lambda(float defense) noexcept {
 
 void reverse_wavefront(const LocalClusterState& state, const WaveEdges& incoming, int target,
                        RootPotential& field) noexcept {
-    if (state.tile_count > kMaxClusterTiles || target < 0 || target >= state.tile_count) return;
-    field.nodes[target].distance = 0;
-    DialBuckets queue;
-    queue.insert(target, 0);
-    for (int distance = 0; queue.size; ++distance) {
-        auto& head = queue.head[distance % 29];
-        while (head >= 0) {
-            const int y = head;
-            queue.erase(y, distance);
-            const auto& end = field.nodes[y];
-            field.potential[y] = static_cast<std::uint16_t>(std::max(0, RootPotential::quantum - 4 * distance));
+    // 16 normalized movement + 8 exposure + 4 uncertainty.
+    const bool ok = algorithms::reverse_dial<28>(field.nodes, state.tile_count, target,
+        [&](int y, auto offer) {
             for (int entry = 0; entry < 6; ++entry) {
                 const int x = state.tiles[y].nbr[entry];
                 const auto c = incoming[y][entry];
-                if (x < 0 || x >= state.tile_count || c.march == 0) continue;
-                const int trial = distance + c.march + c.defense + c.entropy;
-                auto& pred = field.nodes[x];
-                if (pred.distance >= 0 && trial >= pred.distance) {
-                    if (trial != pred.distance || state.tiles[y].world_tile >= state.tiles[pred.parent].world_tile)
-                        continue;
-                } else {
-                    if (pred.distance >= 0) queue.erase(x, pred.distance);
-                    queue.insert(x, trial);
-                }
-                pred.distance = trial;
-                pred.parent = y;
-                pred.march = end.march + c.march;
-                pred.defense = end.defense + c.defense;
-                pred.entropy = end.entropy + c.entropy;
+                if (x < 0 || x >= state.tile_count || !c.march) continue;
+                offer(x, c.march + c.defense + c.entropy, [c](WaveNode& pred, const WaveNode& end) {
+                    pred.march = end.march + c.march;
+                    pred.defense = end.defense + c.defense;
+                    pred.entropy = end.entropy + c.entropy;
+                });
             }
-        }
-    }
+        },
+        [&](int i) { return state.tiles[i].world_tile; },
+        [&](int i, int distance) {
+            field.potential[i] = static_cast<std::uint16_t>(std::max(0, RootPotential::quantum - 4 * distance));
+        });
+    if (!ok) field = {};
 }
 
 void build_root_potential(ClusterContext& ctx, const CombatSnapshot& board, const CombatDefinitions& defs,
@@ -175,16 +141,11 @@ LeafEndpoints leaf_endpoints(const RootPotential& field, const LocalClusterState
 
 std::int64_t potential_numerator(const RootPotential& f, const LeafEndpoints& leaf) noexcept {
     const auto p = [&](int i) -> std::int64_t { return i >= 0 && i < kMaxClusterTiles ? f.potential[i] : 0; };
-    std::int64_t delta = 0;
-    for (int u = 0; u < f.slots; ++u)
-        delta += f.weights[u] * (p(leaf.tile[u]) - p(f.starts[u]));
-    return f.lambda * delta;
+    return algorithms::potential_delta(f.slots, f.lambda, f.weights, f.starts, leaf.tile, p);
 }
 
 std::int64_t wavefront_key(const RootPotential& f, int base, std::int64_t numerator) noexcept {
-    if (base == std::numeric_limits<int>::min()) return std::numeric_limits<std::int64_t>::min();
-    if (!f.weight_sum || !f.lambda) return base;
-    return std::int64_t{base} * f.weight_sum * RootPotential::quantum + numerator;
+    return algorithms::scaled_rank(base, f.weight_sum, f.lambda, RootPotential::quantum, numerator);
 }
 
 void rank_wavefront_leaf(const RootPotential& field, OepGenome& g, const LeafEndpoints& leaf) noexcept {

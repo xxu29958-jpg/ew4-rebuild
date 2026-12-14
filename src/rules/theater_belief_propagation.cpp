@@ -1,10 +1,10 @@
+#include "algorithms/graph.hpp"
 #include "rules/theater_belief_internal.hpp"
 #include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <queue>
 #include <tuple>
 
 namespace ew4::rules::belief_detail {
@@ -32,47 +32,18 @@ void run_belief_propagation_and_recon(
         const auto it = defs.terrain_movement.find(0);
         return (it != defs.terrain_movement.end() && it->second > 0) ? it->second : 2;
     }();
-    thread_local std::vector<std::uint32_t> stamp;
-    thread_local std::vector<int> best_cost;
-    thread_local std::uint32_t cur_stamp = 0;
-    if (stamp.size() < static_cast<std::size_t>(tile_count)) {
-        stamp.assign(static_cast<std::size_t>(tile_count), 0);
-        best_cost.resize(static_cast<std::size_t>(tile_count), 0);
-        cur_stamp = 0;
-    }
-
-    // Precompute O(1) same-sector distance<=3 mask around own anchors for Stage 3 offensive posture weighting.
-    thread_local std::vector<std::uint32_t> near_own_stamp;
-    thread_local std::uint32_t cur_near_stamp = 0;
+    thread_local algorithms::BoundedDistances distances;
+    thread_local algorithms::Marks near_own;
     if (use_dbn && !vanished.empty()) {
-        if (near_own_stamp.size() < static_cast<std::size_t>(tile_count)) {
-            near_own_stamp.assign(static_cast<std::size_t>(tile_count), 0);
-            cur_near_stamp = 0;
-        }
-        if (++cur_near_stamp == 0) {
-            std::fill(near_own_stamp.begin(), near_own_stamp.end(), 0);
-            cur_near_stamp = 1;
-        }
-        std::vector<std::pair<int, int>> ring_q;
-        ring_q.reserve(256);
+        near_own.reset(tile_count);
+        std::vector<std::pair<int, int>> queue;
+        queue.reserve(256);
         for (int s = 0; s < sector_count; ++s) {
-            ring_q.clear();
-            for (int oc : own_anchors_by_sector[static_cast<std::size_t>(s)]) {
-                if (oc < 0 || oc >= tile_count) continue;
-                if (near_own_stamp[static_cast<std::size_t>(oc)] == cur_near_stamp) continue;
-                near_own_stamp[static_cast<std::size_t>(oc)] = cur_near_stamp;
-                ring_q.emplace_back(oc, 0);
-            }
-            for (std::size_t head = 0; head < ring_q.size(); ++head) {
-                const auto [t, d] = ring_q[head];
-                if (d >= 3) continue;
-                for (int nb : board.grid.neighbors(t)) {
-                    if (nb < 0 || site_sector(board, nb) != s) continue;
-                    if (near_own_stamp[static_cast<std::size_t>(nb)] == cur_near_stamp) continue;
-                    near_own_stamp[static_cast<std::size_t>(nb)] = cur_near_stamp;
-                    ring_q.emplace_back(nb, d + 1);
-                }
-            }
+            algorithms::mark_radius(near_own, queue, own_anchors_by_sector[static_cast<std::size_t>(s)], 3,
+                [&](int tile, auto visit) {
+                    for (int nb : board.grid.neighbors(tile))
+                        if (nb >= 0 && site_sector(board, nb) == s) visit(nb);
+                });
         }
     }
 
@@ -173,36 +144,14 @@ void run_belief_propagation_and_recon(
             continue;
         }
 
-        // Public-terrain maneuver envelope E(c, age) via timestamped Dijkstra (zero allocations per contact!).
-        if (++cur_stamp == 0) {
-            std::fill(stamp.begin(), stamp.end(), 0);
-            cur_stamp = 1;
-        }
-        std::vector<std::pair<int, int>> expanded; // (tile, cost)
-        expanded.reserve(180);
-
-        if (cat == ArmyCategory::fort) {
-            expanded.emplace_back(x0, 0);
-        } else {
-            const std::vector<std::uint8_t>* owner_enter =
-                (theater_dip && c.owner >= 0 && static_cast<std::size_t>(c.owner) <= static_cast<std::size_t>(max_cid))
-                    ? &get_owner_enter_lut(c.owner)
-                    : nullptr;
-            const int total_budget = is_sea ? std::min(10, age * move_budget) : std::min(24, age * move_budget);
-            const int max_hex_dist = is_sea ? 10 : 8;
-            using QNode = std::pair<int, int>; // (cost, tile)
-            std::priority_queue<QNode, std::vector<QNode>, std::greater<QNode>> pq;
-            stamp[static_cast<std::size_t>(x0)] = cur_stamp;
-            best_cost[static_cast<std::size_t>(x0)] = 0;
-            pq.emplace(0, x0);
-
-            while (!pq.empty() && expanded.size() < 180) {
-                const auto [cost, cur] = pq.top();
-                pq.pop();
-                if (cost != best_cost[static_cast<std::size_t>(cur)]) continue;
-                expanded.emplace_back(cur, cost);
-                if (cost >= total_budget) continue;
-
+        // Only the adapter evaluates movement and public border facts. No live occupant reads.
+        const bool fixed = cat == ArmyCategory::fort;
+        const std::vector<std::uint8_t>* owner_enter =
+            (!fixed && theater_dip && c.owner >= 0 && c.owner <= max_cid) ? &get_owner_enter_lut(c.owner) : nullptr;
+        const int total_budget = fixed ? 0 : std::min(is_sea ? 10 : 24, age * move_budget);
+        const int max_hex_dist = is_sea ? 10 : 8;
+        const auto expanded = distances.calculate(tile_count, x0, total_budget, 180,
+            [&](int cur, auto offer) {
                 const bool cur_sea = board.tiles[static_cast<std::size_t>(cur)].terrain_id == 1;
                 const auto nbrs = board.grid.neighbors(cur);
                 for (int dir = 0; dir < 6; ++dir) {
@@ -251,17 +200,9 @@ void run_belief_propagation_and_recon(
                             }
                         }
                     }
-                    const int ncost = cost + std::max(1, step_cost);
-                    if (ncost > total_budget) continue;
-                    if (stamp[static_cast<std::size_t>(next)] != cur_stamp ||
-                        ncost < best_cost[static_cast<std::size_t>(next)]) {
-                        stamp[static_cast<std::size_t>(next)] = cur_stamp;
-                        best_cost[static_cast<std::size_t>(next)] = ncost;
-                        pq.emplace(ncost, next);
-                    }
+                    offer(next, std::max(1, step_cost));
                 }
-            }
-        }
+            });
 
         // Transition kernel weights w(y) + exact negative-observation Bayes update.
         const double sigma = 0.65 * static_cast<double>(age);
@@ -311,7 +252,7 @@ void run_belief_propagation_and_recon(
                 const double p_amph = static_cast<double>(post[2]) / 1000.0;
                 const double p_wdr = static_cast<double>(post[3]) / 1000.0;
 
-                const bool near_own_city = near_own_stamp[static_cast<std::size_t>(y)] == cur_near_stamp;
+                const bool near_own_city = near_own.contains(y);
                 if (near_own_city) w *= (1.0 + 0.65 * p_off);
                 if ((yt.terrain_id != 1 || yt.construction) && yt.country && is_hostile(*yt.country) &&
                     ((yt.construction && yt.construction->type != 4) || (observed_tile(visible, y) && yt.installation.has_value()))) {
