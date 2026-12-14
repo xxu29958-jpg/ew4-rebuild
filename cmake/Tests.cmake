@@ -1,5 +1,7 @@
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME source-module-dependencies
+             COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_LIST_DIR}/CheckSourceDependencies.cmake")
     # Intentionally independent of the game, its include root and all rule libraries.
     add_executable(bounded-search-test tests/bounded_search_test.cpp)
     target_include_directories(bounded-search-test PRIVATE src/search)
