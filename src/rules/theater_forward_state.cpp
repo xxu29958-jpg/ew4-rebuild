@@ -70,7 +70,8 @@ void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondar
             ph = std::min(ph, 0.08f);
         } else if (ssf.mission == FrontMission::advance && threatened_outnumbered_ratio < 1.0f) {
             // Leaving a besieged home city undermanned to pursue an outnumbered offensive exposes the garrison.
-            ph = std::clamp(ph * (0.35f + 0.65f * threatened_outnumbered_ratio), 0.04f, ph);
+            // The raw posterior can already be below the calibrated floor (#106).
+            ph = std::clamp(ph * (0.35f + 0.65f * threatened_outnumbered_ratio), 0.04f, std::max(0.04f, ph));
         } else if (ssf.mission == FrontMission::defend) {
             // Active garrison posture corrects mild observational selection bias on defend missions.
             ph = std::clamp(ph + 0.08f * (1.0f - ph), 0.02f, 0.99f);

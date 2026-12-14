@@ -1,5 +1,6 @@
 #include "rules/calibrated_combat_model.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_forward_internal.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -11,6 +12,27 @@ using namespace ew4::rules;
 
 void expect(bool cond, const char* msg) {
     if (!cond) throw std::runtime_error(msg);
+}
+
+void test_low_hold_interval() {
+    theater_search::SimSubFront s{};
+    auto& v = s.state;
+    s.mission = FrontMission::advance;
+    v.own_strength = v.own_arms.inf_strength = 14;
+    v.enemy_strength = v.enemy_arms.inf_strength = 6200;
+    v.own_units = 1;
+    v.enemy_units = 62;
+    v.own_arms.avg_health_permille = 120;
+    v.key_city_tile = 3;
+    v.target_tile = 4;
+    v.key_city_value = 190;
+    v.attack_target_value = 140;
+    v.city_threatened = true;
+    const auto features = build_subfront_combat_features(v, s.mission, 0, 0, 1, false, 0, 1, 0, 0);
+    const auto prediction = default_calibrated_combat_model().predict_all(features);
+    expect(prediction.p_front_hold < .04f, "low hold fixture no longer reaches the interval boundary");
+    theater_search::update_subfront_bayesian(s, 1, 0, 1, false, true, true);
+    expect(s.p_front_hold == .04f && !s.key_city_held, "pressure correction must keep the original floor");
 }
 
 void test_packed_cholesky_quadratic_form() {
@@ -230,6 +252,7 @@ int main() {
         test_packed_cholesky_quadratic_form();
         test_mackay_probit_and_ridge_uncertainty();
         test_default_embedded_model_invariants();
+        test_low_hold_interval();
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "calibrated_combat_model_test FAILED: " << e.what() << '\n';
