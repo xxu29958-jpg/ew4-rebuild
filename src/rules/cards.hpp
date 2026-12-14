@@ -12,6 +12,9 @@ std::optional<int> army_card(const CombatDefinitions& definitions, int army_type
 // placement or apply effects; callers must also check the card's actual action.
 ResourceAmounts card_cost(const CombatDefinitions& definitions, int card,
                           const CombatTileSnapshot* target = nullptr);
+// Price after cooldown and national affordability checks, before site eligibility.
+std::optional<ResourceAmounts> affordable_card_cost(const CombatCountrySnapshot& country,
+    const CombatDefinitions& definitions, int card, const CombatTileSnapshot* target = nullptr);
 bool can_afford_card(const CombatCountrySnapshot& country, const CombatDefinitions& definitions,
                      int card, const CombatTileSnapshot* target = nullptr);
 int ai_purchase_capacity(const CombatCountrySnapshot& country, const CombatDefinitions& definitions,

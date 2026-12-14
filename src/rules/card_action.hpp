@@ -13,6 +13,24 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
 // Player selection gate: both original queries must succeed.
 bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
                    int country, int card, int target);
+
+// Cheap physical precondition only. Authority, population, cooldown and funds
+// are checked for each actual offer.
+inline bool has_recruitment_space(const CombatTileSnapshot& tile) {
+    return tile.active && tile.construction && !tile.unit;
+}
+
+// A read-only offer for immediate recruitment. Price is paid now, food is
+// recurring. Neither a reservation nor permission to skip settlement checks.
+struct RecruitQuote {
+    ResourceAmounts price;
+    int upkeep;
+    ArmyCategory category;
+    RecruitDefinition recruit;
+};
+std::optional<RecruitQuote> quote_recruit(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                          int country, int card, int target);
+
 bool recruit_has_transport(const CombatCountrySnapshot& country, ArmyCategory category);
 
 // Local card 44 effect for projections and settlement. Legality and payment

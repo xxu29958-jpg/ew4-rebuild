@@ -93,6 +93,10 @@ void compare_original(const char* catalog_path,const char* observations) {
         const auto cost=card_cost(definitions,card,&position.tiles[4]);
         const bool playable=can_play_card(position,definitions,0,card,4);
         require(playable==(legal&&cooldown<=0&&before.money>=cost.money&&before.industry>=cost.industry&&before.food>=cost.food),location+" selection gate mismatch");
+        const auto quote = quote_recruit(position, definitions, 0, card, 4);
+        const bool recruitment = definitions.cards.at(card).kind == CardKind::recruit;
+        require(quote.has_value() == (playable && recruitment), location+" recruitment quote mismatch");
+        if (quote) require(quote->price == cost && quote->upkeep == 3, location+" recruitment terms mismatch");
         const auto result=execute_card_purchase(position,definitions,0,card,4);
         require(result.purchased==purchased,location+" purchase result mismatch");
         const auto actual_words=state_words(position),expected_words=state_words(expected);
@@ -134,6 +138,9 @@ void embedded() {
     position.countries.at(0).resources={1000,0,100};
     position.countries.at(0).army_technology[0]=2;
     position.countries.at(0).transport_technology=1;
+    const auto offer = quote_recruit(position, definitions, 0, 0, 0);
+    require(offer && offer->price == ResourceAmounts{60,0,0} && offer->upkeep == 3,
+            "Classic recruit price and upkeep differ");
     require(execute_card_purchase(position,definitions,0,0,0).purchased,"Recruitment failed");
     require(position.tiles[0].unit->strength==100&&position.tiles[0].unit->veteran_level==2
             &&position.tiles[0].unit->transported&&position.tiles[0].unit->attack_blocked

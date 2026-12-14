@@ -50,11 +50,18 @@ ResourceAmounts card_cost(const CombatDefinitions& definitions, int card, const 
     return result;
 }
 
+std::optional<ResourceAmounts> affordable_card_cost(const CombatCountrySnapshot& country,
+    const CombatDefinitions& definitions, int card, const CombatTileSnapshot* target) {
+    if (country.card_cooldowns.at(card) > 0) return {};
+    const auto cost = card_cost(definitions, card, target);
+    if (country.resources.money < cost.money || country.resources.industry < cost.industry ||
+        country.resources.food < cost.food) return {};
+    return cost;
+}
+
 bool can_afford_card(const CombatCountrySnapshot& country, const CombatDefinitions& definitions,
                      int card, const CombatTileSnapshot* target) {
-    if (country.card_cooldowns.at(card)>0) return false;
-    const auto cost=card_cost(definitions,card,target);
-    return country.resources.money>=cost.money && country.resources.industry>=cost.industry && country.resources.food>=cost.food;
+    return affordable_card_cost(country, definitions, card, target).has_value();
 }
 
 int ai_purchase_capacity(const CombatCountrySnapshot& country, const CombatDefinitions& definitions,

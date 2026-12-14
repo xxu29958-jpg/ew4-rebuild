@@ -6,6 +6,7 @@
 #include "rules/movement.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "search/group_selection.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -267,22 +268,27 @@ struct ProductionPlanner {
         int card;
         int rank; // Within one army type, in descending grade order.
     };
-    bool recruit_available(int target, int card, bool require_playable) const {
-        if (require_playable) return can_play_card(position, definitions, country_id, card, target);
+    bool deferred_recruit_available(int target, int card, std::optional<int> food_limit) const {
         // Original pricing for the baseline and the separate step-aside trial.
         // The trial checks the vacated site only after its move is selected.
         const auto& tile = position.tiles.at(target);
         const auto& payer = position.countries.at(*tile.country);
         const bool scoped = position.city_industry || position.player_sector >= 0;
-        if (!can_afford_card(payer, definitions, card, scoped ? &tile : nullptr)) return false;
+        const auto price = affordable_card_cost(payer, definitions, card, scoped ? &tile : nullptr);
+        if (!price) return false;
         if (!position.city_industry) return true;
         const auto funds = sector_funds(position, country_id, site_sector(position, target));
-        const auto price = card_cost(definitions, card, &tile);
-        return funds.money >= price.money && funds.industry >= price.industry;
+        if (funds.money < price->money || funds.industry < price->industry) return false;
+        if (!food_limit) return true;
+        const auto& spec = definitions.cards.at(card);
+        const auto* profile = find_army(definitions, country().army_country_name, spec.army_type, spec.grade);
+        return profile && definitions.armies.at(profile->definition_index).consumption <= *food_limit;
     }
     std::vector<RecruitOption> recruit_options(int target, bool navy, std::optional<int> food_limit,
                                                bool require_playable) const {
         const auto& tile = position.tiles.at(target);
+        // Screen first to preserve its draws. A blocked site needs no catalog expansion.
+        if (require_playable && !has_recruitment_space(tile)) return {};
         auto recruits = definitions.construction_recruits.at(tile.construction->type).at(tile.construction->level - 1);
         if (city_remounts(country(),tile)) recruits.push_back({6,0});
         std::vector<RecruitOption> options;
@@ -291,32 +297,108 @@ struct ProductionPlanner {
             int affordable = 0;
             for (int grade = navy ? 0 : recruit.grade; grade >= 0; --grade) {
                 const auto card = army_card(definitions, recruit.army_type, grade);
-                if (!card || !recruit_available(target, *card, require_playable)) continue;
-                if (food_limit) {
-                    // Exclude the grade before the lottery. It must not demote a cheaper recruit.
-                    const auto& spec = definitions.cards.at(*card);
-                    const auto* profile = find_army(definitions, country().army_country_name, spec.army_type, spec.grade);
-                    if (!profile || definitions.armies.at(profile->definition_index).consumption > *food_limit) continue;
-                }
+                if (!card) continue;
+                if (require_playable) {
+                    const auto offer = quote_recruit(position, definitions, country_id, *card, target);
+                    if (!offer || (food_limit && offer->upkeep > *food_limit)) continue;
+                } else if (!deferred_recruit_available(target, *card, food_limit)) continue;
                 options.push_back({*card, ++affordable});
             }
         }
         return options;
     }
-    std::optional<int> draw_recruit(std::vector<RecruitOption>& options, bool navy) {
-        std::size_t count = 0;
-        for (const auto option : options) {
-            if (navy || option.rank == 1 || random.draw(100) > (option.rank == 2 ? 20 : 50)) {
-                options[count++] = option;
-            }
-        }
-        if (!count) return {};
-        const int card = options.at(random.draw(static_cast<int>(count) * 20) / 20).card;
-        if (card == 33 && random.draw(10) <= 7) return {};
-        return card;
-    }
-    std::optional<AiPlan> recruitment(bool navy) {
+    struct RecruitSite {
+        int score;
+        int target;
+        int move;
+        std::vector<RecruitOption> offers;
+    };
+    std::optional<RecruitSite> screen_site(int id, bool navy) {
         const bool scoped = position.city_industry || position.player_sector >= 0;
+        const auto& tile = position.tiles.at(id);
+        if (!tile.construction || (navy ? tile.construction->type != 3 : tile.construction->type < 0 || tile.construction->type > 2)) return {};
+        if (scoped && !commands_site(position, country_id, id)) return {};
+        int move = -1;
+        if (tile.unit) {
+            if ((position.delegated_turn || step_aside()) && !commands_unit(position, country_id, id)) return {};
+            const auto& unit = *tile.unit;
+            if (unit.movement <= 0 || unit.morale == -3 || unit.behavior == 3) return {};
+            if (step_aside() && (unit.behavior < 0 || unit.behavior > 2)) return {};
+            move = move_out(id);
+            if (move < 0) return {};
+        }
+        const int value = ai_tile_value(tile);
+        const int threat = ai_nearby_threat(position, definitions, id, bounds, vis);
+        int strength = ai_effective_strength(tile, definitions);
+        if (threat == 0 && tile.fire != 0) strength /= 2;
+        const int budget = value + threat;
+        int category;
+        if (strength >= budget) category = 5;
+        else if (static_cast<float>(strength) >= 0.75f * static_cast<float>(budget)) category = 4;
+        else if (static_cast<float>(strength) >= 0.5f * static_cast<float>(budget)) category = 3;
+        else if (static_cast<float>(strength) >= 0.25f * static_cast<float>(budget)) category = 2;
+        else category = 1;
+        const int chance = random.draw(100);
+        bool accepted = category == 1 || (category == 2 && chance > 20) || (category == 3 && chance > 40)
+            || (category == 4 && chance > 55) || (category == 5 && chance > 70);
+        if (value <= 49 && threat == 0 && strength != 0) {
+            const int extra = random.draw(100);
+            accepted = accepted && extra > 49;
+        }
+        if (!accepted || budget < strength) return {};
+        return RecruitSite{budget - strength, id, move, {}};
+    }
+    std::optional<AiPlan> deferred_recruit(int target, int target_move, int card) const {
+        if (position.tiles.at(target).unit && step_aside()) {
+            if (target_move < 0 || definitions.cards.at(card).kind != CardKind::recruit) return {};
+            // Only the site occupancy changes for this quote. No purchase,
+            // move, or claim is committed until the real commands settle.
+            auto vacated = position;
+            vacated.tiles.at(target).unit.reset();
+            if (!can_play_card(vacated, definitions, country_id, card, target)) return {};
+            return AiPlan{card, target, target_move, target, AiPlanKind::move_card};
+        }
+        if (!can_place_card(position, definitions, country_id, card, target)) return {};
+        if (position.tiles.at(target).unit) {
+            if (target_move < 0) return {};
+            return AiPlan{card, target, target_move, target, AiPlanKind::move_card};
+        }
+        return card_plan(card, target);
+    }
+
+    // Keep rule queries, the historical grade probabilities and the mapping
+    // back to a command outside the reusable group comparison.
+    struct Recruitment {
+        using Choice = AiPlan;
+        using Group = RecruitSite;
+        static constexpr int tickets_per_option = 20;
+        ProductionPlanner& planner;
+        bool navy;
+        std::optional<int> food_limit;
+        bool immediate;
+
+        const auto& sources() const { return planner.country().territory_order; }
+        std::optional<Group> screen(int id) { return planner.screen_site(id, navy); }
+        bool prepare(Group& group) const {
+            if (!immediate) return true;
+            group.offers = planner.recruit_options(group.target, navy, food_limit, true);
+            return !group.offers.empty();
+        }
+        auto& options(Group& group) const {
+            if (!immediate) group.offers = planner.recruit_options(group.target, navy, food_limit, false);
+            return group.offers;
+        }
+        bool admit(const RecruitOption& option, PlatformRandom& rng) const {
+            return navy || option.rank == 1 || rng.draw(100) > (option.rank == 2 ? 20 : 50);
+        }
+        std::optional<AiPlan> propose(const Group& site, const RecruitOption& option, PlatformRandom& rng) const {
+            const int card = option.card;
+            if (card == 33 && rng.draw(10) <= 7) return {};
+            if (immediate) return planner.card_plan(card, site.target);
+            return planner.deferred_recruit(site.target, site.move, card);
+        }
+    };
+    std::optional<AiPlan> recruitment(bool navy) {
         const int consumption = country_food_consumption(position, definitions, country_id);
         const int food_inc = country_income(position, definitions, country_id).food;
         const int balance = food_inc - consumption;
@@ -350,72 +432,8 @@ struct ProductionPlanner {
         const int score = base + reserve;
         const int roll = random.draw(100);
         if (score < 0 || (score < 4 && roll > 30 + score * 20)) return {};
-        const bool compare_sites = exact && !step_aside();
-        std::vector<RecruitOption> options;
-        int best = -1, target = -1, target_move = -1, category = 0;
-        for (const int id : country().territory_order) {
-            const auto& tile = position.tiles.at(id);
-            if (!tile.construction || (navy ? tile.construction->type != 3 : tile.construction->type < 0 || tile.construction->type > 2)) continue;
-            if (scoped && !commands_site(position, country_id, id)) continue;
-            int move = -1;
-            if (tile.unit) {
-                if ((position.delegated_turn || step_aside()) && !commands_unit(position, country_id, id)) continue;
-                const auto& unit = *tile.unit;
-                if (unit.movement <= 0 || unit.morale == -3 || unit.behavior == 3) continue;
-                if (step_aside() && (unit.behavior < 0 || unit.behavior > 2)) continue;
-                move = move_out(id);
-                if (move < 0) continue;
-            }
-            const int value = ai_tile_value(tile);
-            const int threat = ai_nearby_threat(position, definitions, id, bounds, vis);
-            int strength = ai_effective_strength(tile, definitions);
-            if (threat == 0 && tile.fire != 0) strength /= 2;
-            const int budget = value + threat;
-            if (strength >= budget) category = 5;
-            else if (static_cast<float>(strength) >= 0.75f * static_cast<float>(budget)) category = 4;
-            else if (static_cast<float>(strength) >= 0.5f * static_cast<float>(budget)) category = 3;
-            else if (static_cast<float>(strength) >= 0.25f * static_cast<float>(budget)) category = 2;
-            else category = 1;
-            const int chance = random.draw(100);
-            bool accepted = category == 1 || (category == 2 && chance > 20) || (category == 3 && chance > 40)
-                || (category == 4 && chance > 55) || (category == 5 && chance > 70);
-            if (value <= 49 && threat == 0 && strength != 0) {
-                const int extra = random.draw(100);
-                accepted = accepted && extra > 49;
-            }
-            if (!accepted || budget - strength <= best) continue;
-            if (compare_sites) {
-                // Preserve the site scan's draw order even when a garrison cannot be moved.
-                if (tile.unit) continue;
-                // Price a potential leader before it can displace a usable site.
-                // Only the final site gets the grade and card draws.
-                auto available = recruit_options(id, navy, food_limit, true);
-                if (available.empty()) continue;
-                options = std::move(available);
-            }
-            best = budget - strength;
-            target = id;
-            target_move = move;
-        }
-        if (target < 0) return {};
-        if (!compare_sites) options = recruit_options(target, navy, food_limit, false);
-        const auto card = draw_recruit(options, navy);
-        if (!card) return {};
-        if (position.tiles.at(target).unit && step_aside()) {
-            if (target_move < 0 || definitions.cards.at(*card).kind != CardKind::recruit) return {};
-            // Only the site occupancy changes for this quote. No purchase,
-            // move, or claim is committed until the real commands settle.
-            auto vacated = position;
-            vacated.tiles.at(target).unit.reset();
-            if (!can_play_card(vacated, definitions, country_id, *card, target)) return {};
-            return AiPlan{*card, target, target_move, target, AiPlanKind::move_card};
-        }
-        if (!can_place_card(position, definitions, country_id, *card, target)) return {};
-        if (position.tiles.at(target).unit) {
-            if (target_move < 0) return {};
-            return AiPlan{*card, target, target_move, target, AiPlanKind::move_card};
-        }
-        return card_plan(*card, target);
+        Recruitment offers{*this, navy, food_limit, exact && !step_aside()};
+        return search::select_group(offers, random);
     }
 };
 } // namespace

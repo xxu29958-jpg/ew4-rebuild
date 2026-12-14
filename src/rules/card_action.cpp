@@ -33,10 +33,17 @@ const CombatTileSnapshot* target_tile(const CombatSnapshot& position, int target
     if (target < 0 || static_cast<std::size_t>(target) >= position.tiles.size()) return nullptr;
     return &position.tiles.at(target);
 }
+
+const ArmyProfile* purchased_army(const CombatDefinitions& definitions, const CombatCountrySnapshot& owner,
+                                  const CardDefinition& card) {
+    return find_army(definitions, owner.army_country_name, card.army_type,
+                     card.kind == CardKind::fortress ? 0 : card.grade);
 }
 
-bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                    int country_id, int card_id, int target) {
+// Reuse the profile if dynamic placement already required its category.
+// Classic placement and UI queries need no catalog lookup for an army.
+bool check_placement(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                     int country_id, int card_id, int target, const ArmyProfile*& profile) {
     const auto& country = position.countries.at(country_id);
     const auto& card = definitions.cards.at(card_id);
     const auto* tile = target_tile(position, target);
@@ -46,9 +53,9 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
         return false;
     switch (card.kind) {
     case CardKind::recruit: {
-        if (tile->unit || !tile->construction || country.army_technology.at(card.army_type) < 0) return false;
+        if (!has_recruitment_space(*tile) || country.army_technology.at(card.army_type) < 0) return false;
         if (position.dynamic_battlefield) {
-            const auto* profile = find_army(definitions, country.army_country_name, card.army_type, card.grade);
+            profile = purchased_army(definitions, country, card);
             if (!profile || !can_city_recruit_dynamic(*tile->construction, definitions.armies.at(profile->definition_index).category))
                 return false;
         }
@@ -83,6 +90,23 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
     throw std::invalid_argument("Unclassified card kind");
 }
 
+std::optional<ResourceAmounts> playable_card_cost(const CombatSnapshot& position, const CombatDefinitions& definitions,
+    int country, int card, int target, const ArmyProfile*& profile) {
+    if (!check_placement(position, definitions, country, card, target, profile)) return {};
+    const auto price = affordable_card_cost(position.countries.at(country), definitions, card, target_tile(position, target));
+    if (!price || !position.city_industry) return price;
+    const auto funds = sector_funds(position, country, card_sector(position, card, target));
+    if (funds.money < price->money || funds.industry < price->industry) return {};
+    return price;
+}
+} // namespace
+
+bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                    int country_id, int card_id, int target) {
+    const ArmyProfile* profile = nullptr;
+    return check_placement(position, definitions, country_id, card_id, target, profile);
+}
+
 ResourceAmounts balance_after_card(ResourceAmounts balance, int card, const ResourceAmounts& cost) {
     balance.money = adjust_resource_balance(balance.money, -cost.money);
     if (card == 45) balance.food = adjust_resource_balance(balance.food, -cost.food);
@@ -92,13 +116,22 @@ ResourceAmounts balance_after_card(ResourceAmounts balance, int card, const Reso
 
 bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
                    int country, int card, int target) {
-    if (!can_place_card(position, definitions, country, card, target)) return false;
-    const auto& nation = position.countries.at(country);
-    if (!can_afford_card(nation,definitions,card,target_tile(position,target))) return false;
-    if (!position.city_industry) return true;
-    const auto funds = sector_funds(position,country,card_sector(position,card,target));
-    const auto price = card_cost(definitions,card,target_tile(position,target));
-    return funds.money >= price.money && funds.industry >= price.industry;
+    const ArmyProfile* profile = nullptr;
+    return playable_card_cost(position, definitions, country, card, target, profile).has_value();
+}
+
+std::optional<RecruitQuote> quote_recruit(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                          int country, int card, int target) {
+    const auto it = definitions.cards.find(card);
+    if (it == definitions.cards.end() || it->second.kind != CardKind::recruit) return {};
+    const auto& spec = it->second;
+    const ArmyProfile* profile = nullptr;
+    const auto price = playable_card_cost(position, definitions, country, card, target, profile);
+    if (!price) return {};
+    if (!profile) profile = purchased_army(definitions, position.countries.at(country), spec);
+    if (!profile) return {};
+    const auto& army = definitions.armies.at(profile->definition_index);
+    return RecruitQuote{*price, army.consumption, army.category, {spec.army_type, spec.grade}};
 }
 
 bool recruit_has_transport(const CombatCountrySnapshot& country, ArmyCategory category) {
@@ -111,7 +144,8 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
                                          int country_id, int card_id, int target) {
     const auto& country = position.countries.at(country_id);
     const auto cost = card_cost(definitions, card_id, target_tile(position, target));
-    if (!can_place_card(position, definitions, country_id, card_id, target)) return {};
+    const ArmyProfile* profile = nullptr;
+    if (!check_placement(position, definitions, country_id, card_id, target, profile)) return {};
     const int sector = card_sector(position,card_id,target);
     const auto funds = sector_funds(position,country_id,sector);
     if (funds.money < cost.money || funds.industry < cost.industry || funds.food < cost.food) return {};
@@ -122,8 +156,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
     auto& tile = changed.tiles.at(target);
     const bool recruited = card.kind == CardKind::recruit || card.kind == CardKind::fortress;
     if (recruited) {
-        const auto* profile = find_army(definitions, owner.army_country_name, card.army_type,
-                                       card.kind == CardKind::fortress ? 0 : card.grade);
+        if (!profile) profile = purchased_army(definitions, owner, card);
         if (!profile) return {};
         const auto& army = definitions.armies.at(profile->definition_index);
         CombatUnitSnapshot unit{profile->definition_index, army.base_strength, army.base_strength, 0, 0, 0, {}};

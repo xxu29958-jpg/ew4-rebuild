@@ -292,7 +292,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
     std::optional<AiPlan> plan;
     for (int tile : nation.territory_order) {
         const auto& t = board.tiles[tile];
-        if (!t.construction || t.unit || t.fire > 0) continue;
+        if (!has_recruitment_space(t) || t.fire > 0) continue;
         if (t.construction->type < 0 || t.construction->type > 3) continue;
         if (!commands_site(board, country, tile)) continue;
         const int sec = site_sector(board, tile);
@@ -401,35 +401,31 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
         const auto sec_funds = sector_funds(board, country, sec);
         const DoctrineWeightProfile wp = resolve_doctrine_profile(defs, nation, country);
         for (int card : candidate_cards) {
-            if (!defs.cards.contains(card) || !can_play_card(board, defs, country, card, tile)) continue;
-            const auto& cdef = defs.cards.at(card);
-            const auto* profile = find_army(defs, nation.army_country_name, cdef.army_type, cdef.grade);
-            if (profile) {
-                const int u_cons = defs.armies.at(profile->definition_index).consumption;
-                if (next_food - upkeep < u_cons + (nearby_enemy > 0 ? 0 : upkeep / 6)) continue;
-                if (!has_market && food_inc < upkeep + u_cons) {
-                    if (food_inc > 0) {
-                        const int emergency_slack =
-                            (nearby_enemy > 0 && nation.resources.food >= 200)
-                                ? 4
-                                : (nation.resources.food >= 900 ? 4 : 0);
-                        if (upkeep + u_cons > food_inc + emergency_slack) continue;
-                    } else {
-                        const int min_stock = (nearby_enemy > 0 ? 1 : 2) * (upkeep + u_cons) +
-                                              (nearby_enemy > 0 ? 1 : 4) * (upkeep + u_cons - food_inc);
-                        if (nation.resources.food < min_stock) continue;
-                    }
-                } else if (has_market &&
-                           upkeep + u_cons > food_inc + sustainable_import_cap + (nearby_enemy > 0 ? 12 : 0)) {
-                    continue;
+            const auto offer = quote_recruit(board, defs, country, card, tile);
+            if (!offer) continue;
+            const int u_cons = offer->upkeep;
+            if (next_food - upkeep < u_cons + (nearby_enemy > 0 ? 0 : upkeep / 6)) continue;
+            if (!has_market && food_inc < upkeep + u_cons) {
+                if (food_inc > 0) {
+                    const int emergency_slack =
+                        (nearby_enemy > 0 && nation.resources.food >= 200)
+                            ? 4
+                            : (nation.resources.food >= 900 ? 4 : 0);
+                    if (upkeep + u_cons > food_inc + emergency_slack) continue;
+                } else {
+                    const int min_stock = (nearby_enemy > 0 ? 1 : 2) * (upkeep + u_cons) +
+                                          (nearby_enemy > 0 ? 1 : 4) * (upkeep + u_cons - food_inc);
+                    if (nation.resources.food < min_stock) continue;
                 }
+            } else if (has_market &&
+                       upkeep + u_cons > food_inc + sustainable_import_cap + (nearby_enemy > 0 ? 12 : 0)) {
+                continue;
             }
-            const auto price = card_cost(defs, card, &t);
-            const auto remaining = balance_after_card(sec_funds, card, price);
+            const auto remaining = balance_after_card(sec_funds, card, offer->price);
             if (nearby_enemy == 0 && remaining.money < 0) continue;
             int composition_bonus = 0;
-            if (profile && !defs.ai_ablation.combined_disabled(country)) {
-                const auto rcat = defs.armies.at(profile->definition_index).category;
+            if (!defs.ai_ablation.combined_disabled(country)) {
+                const auto rcat = offer->category;
                 if (rcat == ArmyCategory::artillery && own_inf + own_cav >= 5 &&
                     own_art * 6 < own_inf + own_cav && (foe_fortified > 0 || own_art == 0)) {
                     composition_bonus += (8 * wp.siege_concentration) / 100;
@@ -452,6 +448,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
                     composition_bonus += (wp.depth_defense - 100) / 8;
                 }
             }
+            const auto& cdef = offer->recruit;
             const int strength_bonus =
                 (cdef.grade * 10) + (cdef.army_type == 6 || cdef.army_type == 11 ? 8 : 0) + composition_bonus;
             const int base_mission_bonus = (local_mission == FrontMission::defend && nearby_enemy > 0) ? 14 : 0;

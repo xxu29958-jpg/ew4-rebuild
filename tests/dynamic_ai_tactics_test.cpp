@@ -334,7 +334,17 @@ void test_regular_recruit_upkeep(const CombatDefinitions& defs) {
           "Five units of domestic food available");
     const auto bought = [&](int card) {
         auto trial = b;
-        check(execute_card_purchase(trial, cfg, 1, card, 10).purchased, "Legal equal-price recruits");
+        const auto offer = quote_recruit(trial, cfg, 1, card, 10);
+        check(offer && trial == b && offer->price == ResourceAmounts{40, 10, 0}, "Read-only recruit quote");
+        const int before = country_food_consumption(trial, cfg, 1);
+        const auto settled = execute_card_purchase(trial, cfg, 1, card, 10);
+        check(settled.purchased && settled.recruited && settled.cost == offer->price && trial.tiles[10].unit,
+              "Settlement differs from the quote");
+        const auto& joined = cfg.armies.at(trial.tiles[10].unit->definition_index);
+        check(offer->category == joined.category && offer->recruit == RecruitDefinition{joined.type, joined.grade},
+              "Different recruit delivered");
+        check(country_food_consumption(trial, cfg, 1) - before == offer->upkeep &&
+                  !quote_recruit(trial, cfg, 1, card, 10), "New expense or occupancy differs from the quote");
         const auto& left = trial.countries.at(1).resources;
         check(left.money == 140 && left.industry == 90, "Check the actual debit");
         return country_food_consumption(trial, cfg, 1);
@@ -474,12 +484,18 @@ void test_recruitment_site_eligibility(const CombatDefinitions& defs) {
                                                      AiProductionCategory::land, dice);
         return std::pair{plan, dice.state()};
     };
+    const auto initial = quote_recruit(b, cfg, 1, 15, 10);
+    check(initial && !quote_recruit(b, cfg, 0, 15, 10) && !quote_recruit(b, cfg, 1, 44, 10) &&
+              !quote_recruit(b, cfg, 1, 999, 10) && !quote_recruit(b, cfg, 1, 15, -1),
+          "Reject foreign sites, non-recruit cards and absent inputs");
     const auto original = choose(b, false);
     check(original.first && original.first->intermediate == 10 && choose(b, true) == original,
           "Keep the legal preferred site and its original draw");
     const auto check_other = [&](const CombatSnapshot& board, const char* message) {
         check(!can_play_card(board, cfg, 1, 15, 10) && can_play_card(board, cfg, 1, 0, 15),
               "Exactly the lower-ranked site must be usable");
+        check(!quote_recruit(board, cfg, 1, 15, 10) && quote_recruit(board, cfg, 1, 0, 15),
+              "A quote must respect the active sector, population, garrison and cooldown");
         const auto plan = choose(board, true).first;
         if constexpr (!CandidateDecision::built) {
             check(choose(board, true) == choose(board, false), "Disabled site selection changed");
@@ -498,6 +514,9 @@ void test_recruitment_site_eligibility(const CombatDefinitions& defs) {
     auto test = b;
     test.countries.at(1).sector_budgets.at(0).money = 39;
     check_other(test, "An unfunded sector hid an affordable alternative");
+    const auto changed = test;
+    check(!execute_card_purchase(test, cfg, 1, 15, 10).purchased && test == changed,
+          "A previous quote must not authorize spending after the budget changes");
     test = b;
     test.countries.at(1).card_cooldowns.at(15) = 2;
     check_other(test, "A cooling-down card took a site");
