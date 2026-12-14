@@ -6,6 +6,7 @@
 #include "rules/theater_belief.hpp"
 #include "rules/theater_scsa.hpp"
 #include "rules/theater_surge_types.hpp"
+#include "search/results.hpp"
 
 #include <array>
 #include <cstdint>
@@ -69,7 +70,7 @@ struct OpponentResponse {
     std::vector<int> path{};
 };
 
-struct JointCandidate {
+struct JointCandidate : search::Assessment {
     bool operator==(const JointCandidate&) const = default;
     int id = 0;
     std::string label{};
@@ -77,20 +78,9 @@ struct JointCandidate {
     std::vector<TheaterDirective> directives{};
     bool feasible = true;
     std::string infeasibility_reason{};
-    int nodes_evaluated = 0;
-    int root_visits = 0;
-    int belief_draws = 0;
-    int opponent_reply_coverage = 0;
-    int panel_reply_cap = 0;
-    int effective_visits = 0;
-    int search_horizon = 0;
-    int risk_support = 0;
-    int allocator_stage_reached = 0;
-    int base_score = 0;
     int adversary_penalty = 0;
     int counter_mitigation_bonus = 0;
     int switch_penalty = 0;
-    int total_score = 0;
     OpponentResponse anticipated_counter{};
     std::vector<int> counter_mitigation_sectors{};
     std::string counteraction_kind{};
@@ -104,39 +94,21 @@ struct JointCandidate {
     int projected_supply_delta = 0;
     std::string doctrine_tag{};
     std::string commander_attribution{};
-    int expected_belief_score = 0;
-    int worst_belief_score = 0;
     std::string binding_determinization{};
     // Provenance for scheduling only. Never part of a commitment or score.
     bool from_widening = false;
 };
 
-struct JointDecisionTrace {
+struct JointDecisionTrace : search::SearchRecord<JointCandidate> {
     bool operator==(const JointDecisionTrace&) const = default;
     int country = -1;
     int round = 0;
-    int nodes_evaluated = 0;
-    bool fell_back_to_local = false;
     bool surge_considered = false, surge_admitted = false;
-    std::string fallback_reason{};
     std::vector<TheaterSummary> summaries{};
-    std::vector<JointCandidate> candidates{};
-    int chosen_candidate_id = -1;
     std::map<std::uint64_t, TheaterContact> contacts{};
     std::map<std::int32_t, std::array<std::int16_t, 5>> sector_posture_priors{};
     std::uint64_t info_set_hash = 0;
-    int determinizations_used = 1;
-    int expanded_nodes = 0;
-    int max_search_depth = 0;
     int ordinary_shortlist_count = 0;
-    std::string adjudication_mode{};
-    int adjudication_panel_draws = 0;
-    int adjudication_panel_horizon = 0;
-    int adjudication_panel_reply_cap = 0;
-    int adjudication_finalists = 0;
-    int screen_nodes_spent = 0;
-    int contender_nodes_spent = 0;
-    int final_nodes_spent = 0;
 
     const JointCandidate* chosen() const;
 };

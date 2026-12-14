@@ -88,6 +88,29 @@ inline void schedule_crowded_pool(Limits& config, int ordinary_width) {
     }
 }
 
+// The caller classifies legal roots before the first transition. Only
+// ordinary, including genuinely widened, proposals determine the allocator.
+// Unmarked external proposals may compete but cannot select the scheduler.
+enum class Role { excluded, ordinary, optional, external };
+
+template<class Candidates, class Classify>
+void schedule_portfolio(Limits& config, const Candidates& candidates, Classify classify) {
+    config.stable_roots = config.use_tree;
+    config.probe_index = -1;
+    int width = 0, probe = -1, probes = 0;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto role = classify(i, candidates[i]);
+        if (role == Role::ordinary) ++width;
+        if (role == Role::optional) {
+            ++probes;
+            probe = static_cast<int>(i);
+        }
+    }
+    schedule_crowded_pool(config, width);
+    if (probes == 1 && config.staged && config.screen_mode == 1 && !config.diverse)
+        config.probe_index = probe;
+}
+
 // Model supplies legal roots, ordered samples, transitions, and evaluations.
 // A transition receives the absolute cap and updates the shared node cursor.
 // Only this scheduler selects children and the final root. No commit hook.
@@ -140,6 +163,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         screens[i] = model.screen(c);
         ++c.nodes_evaluated;
         ++trace.nodes_evaluated;
+        record_event(trace, Trial{Phase::screen, i, 0, trace.nodes_evaluated - 1, trace.nodes_evaluated,
+                                  std::min(2048, config.max_node_budget), 0, c.base_score, true});
     }
     if (legal.empty()) return;
     trace.max_search_depth = 1;
@@ -153,6 +178,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 const int i = legal[j], before = trace.nodes_evaluated;
                 model.deepen(branch.max_node_budget, trace.nodes_evaluated, screens[i], candidates[i]);
                 candidates[i].nodes_evaluated += trace.nodes_evaluated - before;
+                record_event(trace, Trial{Phase::branch, i, 0, before, trace.nodes_evaluated,
+                                          branch.max_node_budget, 1, candidates[i].total_score, true});
                 candidates[i].root_visits = 1;
                 candidates[i].belief_draws = 1;
                 candidates[i].effective_visits = 1;
@@ -279,6 +306,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             trace.max_search_depth = std::max(trace.max_search_depth, depth);
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
+            record_event(trace, Trial{Phase::tree, i, iterations, trace.nodes_evaluated - spent,
+                                      trace.nodes_evaluated, transitions.max_node_budget, 0, value, true});
             ++iterations;
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
             if (budget - trace.nodes_evaluated < min_tail) break;

@@ -7,7 +7,7 @@ if(BUILD_TESTING)
     add_test(NAME candidate-opportunity-archive COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-competition70.py")
     # Intentionally independent of the game, its include root and all rule libraries.
-    foreach(search_test IN ITEMS bounded-search group-selection evolution)
+    foreach(search_test IN ITEMS bounded-search group-selection evolution portfolio)
         string(REPLACE "-" "_" search_source "${search_test}")
         add_executable(${search_test}-test tests/${search_source}_test.cpp)
         target_include_directories(${search_test}-test PRIVATE src/search)

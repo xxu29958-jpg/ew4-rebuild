@@ -661,27 +661,11 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
         config.staged_signature_diversity || trial.staged_sig_div(country)};
     TheaterModel model(board, defs, round, country, visible, belief, sectors, reserves, by_id, routes, config, initial);
     if (CandidateDecision::active(country)) {
-        // Widened ordinary roots need the same initial work as the canonical
-        // prefix. The optional operation cannot switch the scheduler itself.
-        limits.stable_roots = search;
-        int ordinary_width = 0, extra = -1, extras = 0;
-        for (std::size_t i = 0; i < trace.candidates.size(); ++i) {
-            const auto& root = trace.candidates[i];
-            if (!model.legal(root)) continue;
-            if (root.surge) {
-                extra = static_cast<int>(i);
-                ++extras;
-            } else if (i < canonical_count || root.from_widening) {
-                // Unmarked external probes beyond the prefix cannot change
-                // the allocator used to compare the original portfolio.
-                ++ordinary_width;
-            }
-        }
-        ew4::search::schedule_crowded_pool(limits, ordinary_width);
-        // The generator appends at most one probe. External multi-probe
-        // portfolios have no unique extra role and keep the joint ranking.
-        if (extras == 1 && limits.staged && limits.screen_mode == 1 && !limits.diverse)
-            limits.probe_index = extra;
+        search::schedule_portfolio(limits, trace.candidates, [&](std::size_t i, const JointCandidate& root) {
+            if (!model.legal(root)) return search::Role::excluded;
+            if (root.surge) return search::Role::optional;
+            return i < canonical_count || root.from_widening ? search::Role::ordinary : search::Role::external;
+        });
     }
     ew4::search::run(model, limits, canonical_count, trace);
 }

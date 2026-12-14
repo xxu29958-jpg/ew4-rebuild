@@ -834,20 +834,10 @@ JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candid
         c.id = static_cast<int>(idx);
         c.feasible = true;
         c.infeasibility_reason.clear();
-        c.nodes_evaluated = 0;
-        c.root_visits = 0;
-        c.belief_draws = 0;
-        c.opponent_reply_coverage = 0;
-        c.panel_reply_cap = 0;
-        c.effective_visits = 0;
-        c.search_horizon = 0;
-        c.risk_support = 0;
-        c.allocator_stage_reached = 0;
-        c.base_score = 0;
+        c.reset_assessment();
         c.adversary_penalty = 0;
         c.counter_mitigation_bonus = 0;
         c.switch_penalty = 0;
-        c.total_score = 0;
         c.anticipated_counter = OpponentResponse{};
         c.counter_mitigation_sectors.clear();
         c.counteraction_kind.clear();
@@ -861,8 +851,6 @@ JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candid
         c.projected_supply_delta = 0;
         c.doctrine_tag.clear();
         c.commander_attribution.clear();
-        c.expected_belief_score = 0;
-        c.worst_belief_score = 0;
         c.binding_determinization.clear();
         validate_proposal(c);
         // External duplicates keep their diagnostic rows but cannot buy

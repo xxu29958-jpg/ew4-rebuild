@@ -5,20 +5,11 @@
 #include <string>
 
 namespace {
-struct Root {
+struct Root : ew4::search::Assessment {
     int cost, benefit;
-    int nodes_evaluated{}, root_visits{}, belief_draws{}, opponent_reply_coverage{}, panel_reply_cap{};
-    int effective_visits{}, search_horizon{}, risk_support{}, allocator_stage_reached{};
-    int base_score{}, expected_belief_score{}, worst_belief_score{}, total_score{};
+    Root(int c, int b) : cost(c), benefit(b) {}
 };
-struct Report {
-    std::vector<Root> candidates;
-    int nodes_evaluated{}, screen_nodes_spent{}, max_search_depth{}, contender_nodes_spent{}, final_nodes_spent{};
-    int adjudication_panel_draws{}, adjudication_panel_horizon{}, adjudication_panel_reply_cap{};
-    int adjudication_finalists{}, determinizations_used{}, expanded_nodes{}, chosen_candidate_id{-1};
-    bool fell_back_to_local{};
-    std::string adjudication_mode, fallback_reason;
-};
+using Report = ew4::search::SearchRecord<Root>;
 
 // Select one affordable job under uncertain delay. A job costing more
 // than the available credit is never simulated, even if very profitable.

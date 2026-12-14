@@ -1,0 +1,258 @@
+// Controlled waiting-time curves isolate scheduler effects. No game data.
+#include "adversary.hpp"
+#include "bounded_search.hpp"
+
+#include <array>
+#include <iostream>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+
+namespace {
+using namespace ew4::search;
+
+void require(bool ok, const char* reason) {
+    if (!ok) throw std::runtime_error(reason);
+}
+
+struct Job : Assessment {
+    int id, benefit;
+    Role role;
+    Job(int key, int reward, Role type = Role::ordinary) : id(key), benefit(reward), role(type) {}
+};
+
+struct Report : SearchRecord<Job> {
+    std::vector<Trial> trials;
+    std::vector<Panel> panels;
+    void record(Trial trial) { trials.push_back(trial); }
+    void record(Panel panel) { panels.push_back(panel); }
+    int winner() const { return candidates.at(chosen_candidate_id).id; }
+    const Job& find(int id) const {
+        for (const auto& job : candidates) if (job.id == id) return job;
+        throw std::logic_error("missing job");
+    }
+};
+
+enum class Load { boundary, partial, narrow, aligned, costless, shuffled };
+
+struct Network {
+    Load load;
+    using Key = int;
+    using Signature = int;
+    using Screen = int;
+    using Notes = int;
+    using Binding = int;
+    struct State { int draw, job; };
+    struct Response { State state; int score, route; };
+    struct Counter { State state; int score, route; };
+    bool legal(const Job& j) const { return j.role != Role::excluded; }
+    int key(const Job& j) const { return j.id; }
+    int signature(const Job& j) const { return j.id; }
+    int key(Response r) const { return r.route; }
+    int key(Counter c) const { return c.route; }
+    int value(Response r) const { return r.score; }
+    int value(Counter c) const { return c.score; }
+    int close_slot(const std::vector<Job>&, const std::vector<int>& pool, const std::vector<int>&,
+                   std::size_t k) const { return pool.at(k); }
+    State observed() const { return {0, -1}; }
+    State draw(State, int i) const { return {i, -1}; }
+    std::pair<State, int> play(State s, const Job& j, Notes&) const {
+        require(legal(j), "ineligible job was simulated");
+        s.job = j.id;
+        return {s, j.benefit};
+    }
+    Screen screen(Job& j) const { return j.base_score = j.total_score = j.benefit; }
+    void deepen(int, int&, Screen&, Job&) const { throw std::logic_error("unexpected branch"); }
+
+    // Each outbound route, rerouting choice and follow-up costs one node.
+    // Delay on job 1 first appears on draw 2. The optional bid has one
+    // competing route on draw 0 and no way to recover the delay.
+    int routes(State s) const {
+        if (load == Load::costless) return 0;
+        if (load == Load::narrow || load == Load::aligned) return 4;
+        if (load == Load::shuffled) return 1 + (s.draw * 7 + s.job * 11) % 4;
+        if (s.job == 9) return 1;
+        return (s.draw == 0 && s.job == 6) || (s.draw == 2 && load == Load::boundary) ? 3 : 4;
+    }
+    int diversions(State s) const {
+        if (load == Load::narrow) return 4;
+        if (load == Load::aligned) return 2;
+        if (load == Load::shuffled) return (s.draw * 3 + s.job * 13) % 5;
+        return s.job == 9 ? 0 : 2;
+    }
+    std::vector<Response> responses(State s, int base, int cap, int& cursor, bool* trunc) const {
+        std::vector<Response> out;
+        const int sensitive = load == Load::aligned ? 2 : 1;
+        const int delay = (s.job == 0 || s.job == 9) ? 42 : s.job == sensitive && s.draw == 2 ? 60 : 0;
+        for (int i = 0; i < routes(s) && charge_node(cursor, cap, trunc); ++i)
+            out.push_back({s, base - std::max(0, delay - i), i});
+        return out;
+    }
+    // Staying on the current course is a free baseline. Extra routes
+    // carry a detour surcharge, so they do not change the required wait.
+    std::vector<Counter> options(Response r, int cap, int& cursor, bool* trunc) const {
+        std::vector<Counter> out{{r.state, r.score, 0}};
+        for (int i = 1; i <= diversions(r.state) && charge_node(cursor, cap, trunc); ++i)
+            out.push_back({r.state, r.score - i, i});
+        return out;
+    }
+    std::vector<Counter> counters(Response r, int cap, int& cursor) const {
+        return options(r, cap, cursor, nullptr);
+    }
+    Counter best(Response r, int cap, int& cursor, bool* trunc) const {
+        const auto out = options(r, cap, cursor, trunc);
+        return *std::max_element(out.begin(), out.end(), [](auto a, auto b) { return a.score < b.score; });
+    }
+    std::vector<Response> follow(Counter c, int cap, int& cursor, bool* trunc) const {
+        std::vector<Response> out;
+        for (int i = 0; i < routes(c.state) && charge_node(cursor, cap, trunc); ++i)
+            out.push_back({c.state, c.score + i, i});
+        return out;
+    }
+    static constexpr RiskAdjustment risk{.25, 0, 0, 0};
+    RiskScore score(const Job&, std::vector<int> vals) const { return summarize_risk(std::move(vals), risk); }
+    void rank(Job& j) const { j.total_score = risk(j.expected_belief_score, j.worst_belief_score); }
+    void begin(Job&) const {}
+    void screened(Job&) const {}
+    void bind(Job&, int, Response, Counter, int, Binding&) const {}
+    void note_reply(Job&, Response, Counter) const {}
+    void uncontested(Job&) const {}
+    int notes(Screen) const { return 0; }
+    void finish(Job&, Notes, Binding, bool) const {}
+    void finish_screen(Job&, Screen) const {}
+};
+
+void reconcile(const Report& report, int cap) {
+    int cursor = 0;
+    std::vector<int> costs(report.candidates.size());
+    for (const auto& t : report.trials) {
+        require(t.before == cursor && t.before <= t.after && t.after <= t.limit && t.limit <= cap, "cursor");
+        costs.at(t.candidate) += t.after - t.before;
+        cursor = t.after;
+    }
+    require(cursor == report.nodes_evaluated, "trial sum");
+    require(cursor == report.screen_nodes_spent + report.contender_nodes_spent + report.final_nodes_spent,
+            "stage sum");
+    for (std::size_t i = 0; i < costs.size(); ++i)
+        require(costs[i] == report.candidates[i].nodes_evaluated, "candidate sum");
+    for (auto p : report.panels) {
+        const int complete = static_cast<int>(std::count_if(report.trials.begin(), report.trials.end(),
+            [&](auto t) { return t.phase == p.phase && t.draw == p.draw && t.complete; }));
+        require(p.complete == (complete == p.size), "incomplete panel");
+    }
+}
+
+Report solve(Load load, int width, int prefix, int optional, int position, int cap = 96, int reverse = 0) {
+    Network model{load};
+    Limits limits{cap, 4, 8, 0, 25, 0, false, true, false, false};
+    Report r;
+    for (int i = 1; i <= width; ++i) {
+        const int benefit = i == 1 ? 120 : i == 2 ? (load == Load::aligned ? 122 : 118) : i <= 6 ? 70 - i : 9 - i;
+        r.candidates.emplace_back(i, benefit);
+    }
+    if (optional) {
+        r.candidates.insert(r.candidates.begin() + position, Job(optional < 0 ? 0 : 9, std::abs(optional), Role::optional));
+        ++prefix;
+    }
+    const auto split = r.candidates.begin() + prefix;
+    if (reverse & 1) std::reverse(r.candidates.begin(), split);
+    if (reverse & 2) std::reverse(split, r.candidates.end());
+    r.candidates.emplace_back(10, 9000, Role::excluded);
+    schedule_portfolio(limits, r.candidates, [](std::size_t, const Job& j) { return j.role; });
+    run(model, limits, prefix, r);
+    reconcile(r, cap);
+    require(!r.find(10).nodes_evaluated && r.winner() != 10, "excluded root");
+    return r;
+}
+
+void same(const Report& a, const Report& b) {
+    require(a.winner() == b.winner() && a.nodes_evaluated == b.nodes_evaluated, "winner or cost");
+    require(a.adjudication_mode == b.adjudication_mode &&
+            a.adjudication_panel_draws == b.adjudication_panel_draws, "adjudication");
+    for (const auto& job : a.candidates)
+        require(static_cast<const Assessment&>(job) == b.find(job.id), "assessment");
+    require(a.trials.size() == b.trials.size(), "length");
+    const auto signature = [](const Report& r, Trial t) {
+        return std::tuple{r.candidates[t.candidate].id, t.phase, t.draw, t.before, t.after, t.limit,
+                          t.reused_depth, t.value, t.complete};
+    };
+    for (std::size_t i = 0; i < a.trials.size(); ++i)
+        require(signature(a, a.trials[i]) == signature(b, b.trials[i]), "trial order");
+}
+
+void summary(const char* scenario, const Report& r, bool verbose) {
+    std::cout << scenario << " screen " << r.screen_nodes_spent << " contender " << r.contender_nodes_spent
+              << " final " << r.final_nodes_spent << " draws " << r.adjudication_panel_draws
+              << " winner " << r.winner() << " A " << r.find(1).total_score << " B " << r.find(2).total_score
+              << " visits " << r.find(7).root_visits << '\n';
+    if (!verbose) return;
+    for (const auto& t : r.trials)
+        std::cout << "trial " << scenario << ' ' << static_cast<int>(t.phase) << ' '
+                  << r.candidates.at(t.candidate).id << ' ' << t.draw << ' ' << t.before << ' ' << t.after
+                  << ' ' << t.limit << ' ' << t.reused_depth << ' ' << t.value << ' ' << t.complete << '\n';
+    for (const auto& p : r.panels)
+        std::cout << "panel " << scenario << ' ' << static_cast<int>(p.phase) << ' ' << p.draw << ' '
+                  << p.size << ' ' << p.complete << '\n';
+}
+
+void boundary(bool verbose) {
+    const auto a = solve(Load::boundary, 8, 8, 0, 0);
+    const auto b = solve(Load::boundary, 8, 8, 68, 1);
+    const auto cheap = solve(Load::boundary, 8, 8, 1, 0);
+    const auto partial = solve(Load::partial, 8, 8, 0, 0);
+    summary("ordinary", a, verbose);
+    summary("eligible", b, verbose);
+    summary("screened", cheap, verbose);
+    summary("partial", partial, verbose);
+    require(a.screen_nodes_spent == 8 && a.contender_nodes_spent == 35 && a.final_nodes_spent == 48, "cost A");
+    require(b.screen_nodes_spent == 9 && b.contender_nodes_spent == 36 && b.final_nodes_spent == 30, "cost B");
+    require(a.adjudication_panel_draws == 3 && b.adjudication_panel_draws == 2, "common samples");
+    require(a.winner() == 2 && b.winner() == 1 && b.find(9).allocator_stage_reached == 2, "reversal");
+    require(a.adjudication_finalists == 2 && b.adjudication_finalists == 2, "ordinary qualification");
+    for (int i = 1; i <= 8; ++i) {
+        require(a.find(i).allocator_stage_reached == b.find(i).allocator_stage_reached, "ordinary stage");
+        require(static_cast<const Assessment&>(a.find(i)) == cheap.find(i), "screen cross-talk");
+    }
+    require(partial.nodes_evaluated == 91 && partial.winner() == 1 && !partial.panels.back().complete, "truncation");
+    require(partial.adjudication_panel_draws == 2 && partial.find(1).total_score == b.find(1).total_score &&
+            partial.find(2).total_score == b.find(2).total_score, "partial comparison");
+}
+
+void ordering(bool verbose) {
+    int checks = 0;
+    for (int n : {4, 6, 7, 8}) for (int wide : {0, 1, 3}) for (int budget : {64, 78, 90, 95, 96, 97, 128})
+    for (int bid : {-68, 0, 1, 68, 180}) for (Load load : {Load::shuffled, Load::costless}) {
+        const int prefix = n - wide;
+        const auto a = solve(load, n, prefix, bid, 0, budget);
+        for (int change : {1, 2, 3}) {
+            same(a, solve(load, n, prefix, bid, prefix, budget, change));
+            ++checks;
+        }
+    }
+    const auto ordinary = solve(Load::narrow, 7, 7, 0, 0);
+    const auto early = solve(Load::narrow, 7, 7, -1, 0);
+    const auto late = solve(Load::narrow, 7, 7, 1, 0);
+    summary("narrow", ordinary, verbose);
+    summary("early", early, verbose);
+    summary("late", late, verbose);
+    const auto before = solve(Load::aligned, 7, 7, -1, 0);
+    const auto after = solve(Load::aligned, 7, 7, 1, 0);
+    summary("equal_early", before, verbose);
+    summary("equal_late", after, verbose);
+    for (int i = 1; i <= 7; ++i)
+        require(before.find(i).nodes_evaluated == 12 && after.find(i).nodes_evaluated == 12, "equal bills");
+    std::cout << "permutation comparisons " << checks << '\n';
+}
+
+} // namespace
+
+int main(int argc, char**) {
+    try {
+        boundary(argc > 1);
+        ordering(argc > 1);
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

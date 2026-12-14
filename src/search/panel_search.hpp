@@ -1,5 +1,7 @@
 #pragma once
 
+#include "results.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -163,6 +165,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         const int spent = std::max(1, cursor - trace.nodes_evaluated);
         trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
         c.nodes_evaluated += spent;
+        record_event(trace, Trial{Phase::screen, i, 0, cursor - 1, cursor, budget, 0, base, true});
         ++tk.total_visits;
     }
     trace.screen_nodes_spent = trace.nodes_evaluated - s1_before;
@@ -252,6 +255,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             int cursor = trace.nodes_evaluated;
             bool trunc = false;
 
+            const int reused = ce.has_ply1 ? 1 : 0;
             if (!ce.has_ply1) {
                 if (cursor >= budget) {
                     trunc = true;
@@ -297,6 +301,8 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
                 c.nodes_evaluated += spent;
             }
+            record_event(trace, Trial{Phase::contender, i, draw_idx, cursor - spent, cursor,
+                                      budget, reused, val, !trunc});
             if (trunc) {
                 all_ok = false;
                 break;
@@ -305,6 +311,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             trial_vals[idx] = val;
             trial_replies[idx] = rep_cnt;
         }
+        record_event(trace, Panel{Phase::contender, draw_idx, static_cast<int>(pool.size()), all_ok});
         if (all_ok) {
             for (std::size_t idx = 0; idx < pool.size(); ++idx) {
                 const int i = pool[idx];
@@ -396,6 +403,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 int cursor = trace.nodes_evaluated;
                 bool trunc = false;
 
+                const int reused = ce.has_ply3 ? 3 : ce.has_ply1 ? 1 : 0;
                 if (!ce.has_ply3) {
                     if (!ce.has_ply1) {
                         if (cursor >= budget) {
@@ -454,6 +462,8 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
                     c.nodes_evaluated += spent;
                 }
+                record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor - spent, cursor,
+                                          budget, reused, val, !trunc});
                 if (trunc) {
                     all_ok = false;
                     break;
@@ -462,6 +472,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 trial_vals[idx] = val;
                 trial_replies[idx] = rep_tot;
             }
+            record_event(trace, Panel{Phase::final_panel, draw_idx, static_cast<int>(finalists.size()), all_ok});
             if (all_ok) {
                 for (std::size_t idx = 0; idx < finalists.size(); ++idx) {
                     const int i = finalists[idx];
