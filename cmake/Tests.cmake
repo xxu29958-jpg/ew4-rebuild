@@ -169,6 +169,8 @@ if(BUILD_TESTING)
     add_executable(steady-battle-test tests/steady_battle_test.cpp)
     target_link_libraries(steady-battle-test PRIVATE ew4_persistence)
     add_test(NAME steady-attacks-and-recovery COMMAND steady-battle-test)
+    add_test(NAME observation-run-identity COMMAND "${Python3_EXECUTABLE}" -I -S -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/tests/observation_identity.py")
     add_test(NAME portable-research COMMAND "${Python3_EXECUTABLE}" -I -S -B
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_research.py")
     set(queue_fit "${CMAKE_CURRENT_BINARY_DIR}/queue_fit.hpp")

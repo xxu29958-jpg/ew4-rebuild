@@ -5,14 +5,13 @@ import itertools
 import json
 import math
 import random
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
-from dataclasses import asdict, dataclass
-import hashlib
 import warnings
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from .artifacts import atomic_json
+from .artifacts import atomic_json, fingerprint
 
 
 @dataclass(frozen=True)
@@ -223,7 +222,7 @@ class MapElitesArchive:
         data = self.to_dict()
         if self._resume is not None:
             data.update(schema_version=2, resume=self._resume, cell_order=list(self.cells))
-            data["sha256"] = _digest(data)
+            data["sha256"] = fingerprint(data)
         atomic_json(path, data)
 
     @classmethod
@@ -232,7 +231,7 @@ class MapElitesArchive:
         version = data.get("schema_version", 1)
         if version == 2:
             expected = data.pop("sha256", None)
-            if expected != _digest(data):
+            if expected != fingerprint(data):
                 raise ValueError("damaged MAP-Elites checkpoint")
         elif version != 1:
             raise ValueError("unsupported MAP-Elites checkpoint")
@@ -271,17 +270,13 @@ class MapElitesArchive:
                               RuntimeWarning, stacklevel=2)
             return random.Random(seed + len(self.history) * 997)
         state = self._resume
-        if state["seed"] != seed or state["space"] != _digest(asdict(space)) or self.experiment != experiment:
+        if state["seed"] != seed or state["space"] != fingerprint(asdict(space)) or self.experiment != experiment:
             raise ValueError("different seed, space or experiment")
         version, words, gaussian = state["rng"]
         rng = random.Random(0)
         rng.setstate((version, tuple(words), gaussian))
         return rng
 
-
-def _digest(data):
-    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":"),
-                                    allow_nan=False).encode()).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -385,7 +380,7 @@ def run_map_elites(
                 raise ValueError("invalid proposal, behavior descriptor or fitness")
         added = sum(archive.add(*result) for result in results)
         archive.record_generation(gen, added)
-        archive._resume = dict(rng=rng.getstate(), seed=seed, space=_digest(asdict(space)),
+        archive._resume = dict(rng=rng.getstate(), seed=seed, space=fingerprint(asdict(space)),
                                experiment=experiment, schedule=schedule)
         if checkpoint_path is not None:
             archive.save(checkpoint_path)

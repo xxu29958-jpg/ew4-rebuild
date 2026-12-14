@@ -23,7 +23,6 @@ import argparse
 import json
 import math
 import random
-import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -60,8 +59,10 @@ else:
     )
 
 if __package__:
+    from . import observation_runs as runs
     from .strategy_lab import diversity as _search
 else:
+    import observation_runs as runs
     from strategy_lab import diversity as _search
 
 # Order and starting points belong to the game, independent of archive and mutation mechanics.
@@ -175,14 +176,7 @@ def run_ew4_observe(
     rules: str = "steady",
     victory: str = "objectives",
 ) -> Dict[str, Any]:
-    if not (out_dir / "rounds.tsv").is_file():
-        cmd = [
-            str(exe), "observe", str(assets), scenario, str(seat), str(seed),
-            "enhanced", "enhanced", rules, victory, str(rounds), str(out_dir), tuning,
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        if proc.returncode != 0:
-            raise RuntimeError(f"ew4-playthrough observe failed ({proc.returncode}): {proc.stderr[-500:]}")
+    runs.observe(exe, assets, scenario, seat, seed, rounds, out_dir, tuning, rules, victory)
     return extract_run_metrics(out_dir, seat)
 
 
@@ -222,6 +216,8 @@ def run_heldout_validation(
     out_dir: Path,
     max_workers: int = 4,
 ) -> Dict[str, Any]:
+    identity = runs.training_id(exe, assets, scenario, seat, rounds, runs.checked_seeds(val_seeds))
+    runs.check_validation(archive, identity)
     extracted = extract_quadrant_archetypes(archive)
     val_runs = out_dir / "validation_runs"
     val_runs.mkdir(parents=True, exist_ok=True)
@@ -244,6 +240,8 @@ def run_heldout_validation(
 
     val_results: Dict[str, Any] = {
         "val_seeds": list(val_seeds),
+        "training": json.loads(archive.experiment),
+        "validation": json.loads(identity),
         "balanced_mean_score": sum(base_scores) / len(base_scores),
         "balanced_mean_bd": [sum(b[k] for b in base_bds) / len(base_bds) for k in range(3)],
         "archetypes": {},
@@ -430,7 +428,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--run", action="store_true", help="Run MAP-Elites illumination over ew4-playthrough.exe")
     parser.add_argument("--validate", action="store_true", help="Validate extracted archetypes on held-out seeds")
     parser.add_argument("--archive", type=Path, help="Existing archive.json for --validate or --resume")
-    parser.add_argument("--resume", action="store_true", help="Resume from <output-dir>/archive.json if present")
+    parser.add_argument("--resume", action="store_true", help="Continue a matching --archive or <output-dir>/archive.json checkpoint")
     parser.add_argument("--exe", type=Path, help="Path to ew4-playthrough.exe")
     parser.add_argument("--assets", type=Path, help="Path to EW4 assets directory")
     parser.add_argument("--scenario", default="world1805.btl")
@@ -476,6 +474,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         runs_root = args.output_dir / "runs"
         runs_root.mkdir(parents=True, exist_ok=True)
 
+        identity = runs.training_id(args.exe, args.assets, args.scenario, args.seat, args.rounds,
+                                    runs.checked_seeds(seeds))
+        source = args.archive or ckpt
+        if ckpt.exists() and (not args.resume or source.resolve() != ckpt.resolve()):
+            raise ValueError("existing archive would be overwritten. Resume it or select a new output directory")
+        if args.resume:
+            arch = MapElitesArchive.load(source)
+            if arch.experiment != identity:
+                raise ValueError("checkpoint lacks a matching training identity")
+            arch.resume_generator(SPACE, args.seed, identity)
+        else:
+            arch = MapElitesArchive(mode=args.archive_mode, grid_bins=args.grid_bins, cvt_k=args.cvt_k)
+
         # Evaluate neutral balanced baseline on identical Common Random Numbers seeds
         base_scores: List[float] = []
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
@@ -489,17 +500,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for fut in futs:
                 base_scores.append(fut.result()["score"])
 
-        if args.resume and ckpt.is_file():
-            arch = MapElitesArchive.load(ckpt)
-        else:
-            arch = MapElitesArchive(mode=args.archive_mode, grid_bins=args.grid_bins, cvt_k=args.cvt_k)
-
         evaluator = make_ew4_evaluator(
             args.exe, args.assets, args.scenario, args.seat, seeds, args.rounds, runs_root, base_scores
         )
         run_map_elites(
             evaluator, arch, n_init=args.n_init, n_generations=args.generations,
             batch_size=args.batch_size, seed=args.seed, checkpoint_path=ckpt, max_workers=args.workers,
+            experiment=identity,
         )
         extracted = extract_quadrant_archetypes(arch)
         (args.output_dir / "archetypes.json").write_text(json.dumps(extracted, indent=2), encoding="utf-8")

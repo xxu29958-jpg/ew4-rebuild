@@ -30,16 +30,17 @@ import csv
 import json
 import math
 import random
-import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 if __package__:
+    from . import observation_runs as observations
     from .strategy_lab.optimization import (banded_hinge, interval_loss, probability_targets,
                                              jacobi_eigh, SimpleCMAES)
 else:
+    import observation_runs as observations
     from strategy_lab.optimization import (banded_hinge, interval_loss, probability_targets,
                                            jacobi_eigh, SimpleCMAES)
 
@@ -191,35 +192,17 @@ def _parse_rounds_final_metrics(run_dir: Path) -> Dict[str, Dict[str, float]]:
     return metrics
 
 
-def _run_observe_once(
-    exe: Path,
-    assets: Path,
-    scenario: str,
-    seat: int,
-    seed: int,
-    rounds: int,
-    out_dir: Path,
-    tuning: str = "standard",
-    rules: str = "steady",
-    victory: str = "objectives",
-) -> Path:
-    if not (out_dir / "rounds.tsv").is_file():
-        cmd = [
-            str(exe), "observe", str(assets), scenario, str(seat), str(seed),
-            "enhanced", "enhanced", rules, victory, str(rounds), str(out_dir), tuning,
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        if proc.returncode != 0:
-            raise RuntimeError(f"ew4-playthrough observe failed ({proc.returncode}): {proc.stderr[-500:]}")
-    return out_dir
+_run_observe_once = observations.observe
 
 
 def cmd_harvest_doctrine_matrix(args: argparse.Namespace) -> int:
     doctrines = [d.strip() for d in args.doctrines.split(",") if d.strip()]
-    seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
+    seeds = observations.checked_seeds(int(s.strip()) for s in args.seeds.split(",") if s.strip())
     out_root = Path(args.output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
 
+    if not doctrines or len(set(doctrines)) != len(doctrines) or args.seat_a == args.seat_b:
+        raise ValueError("expected distinct strategies and two different seats")
     n = len(doctrines)
     per_seed_mats = [[[0.0] * n for _ in range(n)] for _ in range(len(seeds))]
     jobs = []
@@ -238,8 +221,10 @@ def cmd_harvest_doctrine_matrix(args: argparse.Namespace) -> int:
         for fut, s_idx, i, j in jobs:
             run_dir = fut.result()
             m = _parse_rounds_final_metrics(run_dir)
-            sa = m.get(args.country_a, {}).get("score", 0.0)
-            sb = m.get(args.country_b, {}).get("score", 0.0)
+            if args.country_a not in m or args.country_b not in m:
+                raise ValueError("requested matchup is missing from the recording")
+            sa = m[args.country_a]["score"]
+            sb = m[args.country_b]["score"]
             per_seed_mats[s_idx][i][j] = sa - sb
 
     mean_mat = _avg_nested(per_seed_mats)
@@ -250,6 +235,7 @@ def cmd_harvest_doctrine_matrix(args: argparse.Namespace) -> int:
 
     payload = {
         "mode": "doctrine_matrix",
+        "applied_doctrines": args.use_tuning,
         "doctrines": doctrines,
         "seeds": seeds,
         "mean_payoff": mean_mat,
@@ -266,7 +252,7 @@ def cmd_harvest_doctrine_matrix(args: argparse.Namespace) -> int:
 
 
 def cmd_harvest_9power_metagame(args: argparse.Namespace) -> int:
-    seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
+    seeds = observations.checked_seeds(int(s.strip()) for s in args.seeds.split(",") if s.strip())
     nations = ["fra", "gbr", "aus", "rus", "pru", "spa", "tur", "chi", "hai"]
     out_root = Path(args.output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
@@ -281,7 +267,7 @@ def cmd_harvest_9power_metagame(args: argparse.Namespace) -> int:
             )
             for seed in seeds
         ]
-        for fut in as_completed(futs):
+        for fut in futs:
             runs.append(_parse_rounds_final_metrics(fut.result()))
 
     nation_metrics: Dict[str, Dict[str, float]] = {}
