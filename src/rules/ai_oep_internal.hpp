@@ -115,6 +115,7 @@ struct BlitzOption {
     OepActionKind kind = OepActionKind::wait; // wait = none, move_only = occupy, attack_only = 2nd attack
     std::int8_t dest_idx = -1;                // landing_idx (move_only) or target_idx (attack_only)
     std::int8_t target_enemy_slot = -1;
+    std::int8_t via_tile_idx = -1; // Same route prerequisite as a primary move.
 };
 
 struct SimTile {

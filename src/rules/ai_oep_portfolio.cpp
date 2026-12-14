@@ -9,6 +9,7 @@
 #include "rules/damage_formula.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
+#include "rules/movement_access.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/unit_turn.hpp"
 
@@ -100,6 +101,38 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
     su.behavior = static_cast<std::int8_t>(std::clamp(u.behavior, 0, 10));
     (void)world_tile;
     return su;
+}
+
+// All other occupants stay in place. Opening one blocked destination cannot
+// change the ordered traversal before its first entry, so the existing march
+// already contains every possible predecessor with its final balance. A full
+// queue is the exception: the insertion order there also determines admission.
+static bool reachable_after_clear(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                  int country, std::span<const std::uint8_t> vis, const SimUnit& unit,
+                                  const MovementSearch& march, int target) {
+    if (march.nodes.empty()) return false;
+    const auto& root = march.nodes.front();
+    if (march.capacity_reached || march.nodes.size() == movement_detail::search_capacity) {
+        const MovementOccupancy cleared{target, std::nullopt};
+        const auto detour = query_movement(board, defs, root.tile,
+            {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible, {&cleared, 1}});
+        return std::ranges::find(detour.destinations, target) != detour.destinations.end();
+    }
+    const auto& tile = board.tiles[target];
+    const auto neighbors = board.grid.neighbors(target);
+    const int bridges = tile.bridge_edges[0] | tile.bridge_edges[1] | tile.bridge_edges[2];
+    for (int edge = 0; edge < 6; ++edge) {
+        const int before = neighbors[edge];
+        if (before < 0) continue;
+        const auto prev = std::ranges::find(march.nodes, before, &MovementNode::tile);
+        if (prev == march.nodes.end()) continue;
+        const int cost = movement_entry_cost(board, defs, target, edge, unit.category, unit.transported,
+                                             unit.geography, {country, false, -1, vis});
+        const bool shore = unit.transported && movement_detail::sea(board.tiles[before]) != movement_detail::sea(tile);
+        const movement_detail::MovementStep step{root.remaining, prev->remaining, before == root.tile};
+        if (step.enter(cost, edge, tile.river_edges, bridges, shore)) return true;
+    }
+    return false;
 }
 
 void build_unit_portfolio(ClusterContext& ctx, int u_slot,
@@ -304,6 +337,9 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                             via_idx = mid;
                         }
                     }
+                    if (ctx.theater_rollout && enemy_blockers == 1 &&
+                        reachable_after_clear(position, definitions, country, vis, su, reach, node.tile))
+                        via_idx = -1;
                     if (enemy_blockers <= 1) {
                         cand_landings.push_back({node.tile, li, via_idx, true, false, true});
                     }
@@ -668,7 +704,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             const auto& lt = st.tiles[static_cast<std::size_t>(cl.local_idx)];
             if (lt.city_value > 0 && lt.owner_side == 2 &&
                 ctx.grid.distance(src_world, cl.world_tile) <= 2) {
-                b_arr[static_cast<std::size_t>(b_cnt++)] = {OepActionKind::move_only, cl.local_idx, -1};
+                b_arr[static_cast<std::size_t>(b_cnt++)] = {OepActionKind::move_only, cl.local_idx, -1, cl.via_idx};
             }
         }
         // Also allow a second attack on another adjacent visible enemy!

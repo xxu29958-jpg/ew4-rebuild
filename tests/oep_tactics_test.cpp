@@ -1295,6 +1295,85 @@ void test_opponent_turn_order(const CombatDefinitions& defs) {
     }
 }
 
+void test_clear_then_blitz(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    const CandidateDecision active(0, true);
+    // The peer empties the town. The mover may then enter directly,
+    // or first defeat either of two neighbors to earn a follow-through.
+    enum class Route { strike_other, strike_blocker, primary };
+    enum class Bypass { absent, affordable, expensive, unseen };
+    for (auto bypass : {Bypass::absent, Bypass::affordable, Bypass::expensive, Bypass::unseen})
+    for (auto route : {Route::strike_other, Route::strike_blocker, Route::primary}) {
+        const bool clear = route == Route::strike_blocker, follow = route != Route::primary;
+        auto tb = make_board(7, 5, true);
+        auto& b = tb.pos;
+        constexpr int left = 15, mover = 16, blocker = 17, town = 18, peer = 19;
+        for (int i = 0; i < b.grid.tile_count(); ++i) {
+            auto& t = b.tiles[i];
+            t.active = (i >= left && i <= peer) || (bypass != Bypass::absent && i >= 8 && i <= 12);
+            if (i < left && bypass == Bypass::expensive) t.movement_cost = 3;
+        }
+        change_territory_owner(b, left, 1);
+        change_territory_owner(b, peer, 0);
+        b.tiles[mover].unit = make_unit(b, defs, 2, 100);
+        b.tiles[peer].unit = make_unit(b, defs, 1, 100);
+        for (int i : {left, blocker, town}) b.tiles[i].unit = make_unit(b, defs, 0, 1);
+        b.tiles[town].construction = ConstructionSnapshot{0, 1, -1, false, 0, 0, 100, 100};
+        auto vis = compute_theater_visibility(b, defs, 0);
+        if (bypass == Bypass::unseen) std::fill(vis.begin() + 8, vis.begin() + 13, std::uint8_t{0});
+        const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, mover, true, {}, ctx) &&
+              ctx.initial_state.friendly_count == 2 && ctx.initial_state.enemy_count == 3 &&
+              ctx.friendly_world_tiles[0] == mover && ctx.friendly_world_tiles[1] == peer,
+              "Missing participants in the clearance sequence");
+        const auto dst = ctx.tile_map.find(town);
+        const int strike = clear ? blocker : left;
+        OepGenome g{};
+        g.order[0] = 1;
+        g.order[1] = 0;
+        for (int u : {1, 0}) {
+            for (int a = 1; a < ctx.action_counts[u]; ++a) {
+                const auto& act = ctx.actions[u][a];
+                if (act.kind == OepActionKind::attack_only && act.target_idx == ctx.tile_map.find(u ? town : strike))
+                    g.action_idx[u] = static_cast<std::int8_t>(a);
+            }
+            check(g.action_idx[u] > 0, "Missing stationary strike");
+        }
+        for (int k = 1; k < ctx.blitz_counts[0]; ++k) {
+            const auto& opt = ctx.blitz_options[0][k];
+            if (opt.kind == OepActionKind::move_only && opt.dest_idx == dst)
+                g.blitz_idx[0] = static_cast<std::int8_t>(k);
+        }
+        check(g.blitz_idx[0] > 0, "Missing conditional follow-through");
+        if (!follow) {
+            g.action_idx[0] = g.blitz_idx[0] = 0;
+            for (int a = 1; a < ctx.action_counts[0]; ++a) {
+                const auto& action = ctx.actions[0][a];
+                if (action.kind == OepActionKind::move_only && action.landing_idx == dst && !action.surge_entry)
+                    g.action_idx[0] = static_cast<std::int8_t>(a);
+            }
+            check(g.action_idx[0] > 0, "Missing primary entry");
+        }
+        LocalClusterState result{};
+        const auto metrics = simulate_ply1_genome(ctx, g, result);
+        const bool forecast = result.friendlies[0].tile_idx == dst;
+        check(metrics.blitz_kills == static_cast<int>(follow) &&
+              (!follow || !result.tiles[ctx.tile_map.find(strike)].occupant_side) &&
+              result.tiles[dst].occupant_side != 2, "Missing simulated clearance");
+        apply_plan(tb, defs, 0, AiPlan{-1, peer, town, -1, AiPlanKind::attack});
+        if (follow) apply_plan(tb, defs, 0, AiPlan{-1, mover, strike, -1, AiPlanKind::attack});
+        check(!b.tiles[town].unit && (!follow || !b.tiles[strike].unit), "Expected settled clearances");
+        const auto move = execute_movement(b, defs, 0, mover, town, tb.battle,
+                                           tb.battle_rng, tb.platform_rng, true, &tb.hq, vis);
+        const bool applied = move.status == MovementStatus::applied;
+        check(applied == (clear || bypass == Bypass::affordable) &&
+              (applied || move.status == MovementStatus::unreachable), "Unexpected route on the reference board");
+        check(applied == forecast, "A vacant destination alone cannot authorize a follow-through");
+    }
+}
+
 void test_blitz_entry(const CombatDefinitions& defs) {
     using namespace oep_detail;
     // Same attack and board from both perspectives. The defeated holder
@@ -3299,6 +3378,7 @@ int main() {
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     if (CandidateDecision::built) run("test_guest_station_score", [&] { test_guest_station_score(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
+    if (CandidateDecision::built) run("test_clear_then_blitz", [&] { test_clear_then_blitz(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
     run("test_rebuild_local_view", [&] { test_rebuild_local_view(defs); });

@@ -101,9 +101,8 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             continue;
         }
 
-        auto check_via_clear = [&]() -> bool {
-            if (act.via_tile_idx < 0) return true;
-            return !out_state.tiles[static_cast<std::size_t>(act.via_tile_idx)].hostile_occupant();
+        const auto route_open = [&](std::int8_t via) {
+            return via < 0 || !out_state.tiles[via].hostile_occupant();
         };
 
         if (act.surge_entry && (retired || !opened_by_vanguard || !surge_path_open(ctx, out_state))) {
@@ -112,7 +111,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         }
 
         if (act.kind == OepActionKind::move_only) {
-            if (!check_via_clear() ||
+            if (!route_open(act.via_tile_idx) ||
                 !sim_execute_move(ctx, out_state, 1, u_slot, act.landing_idx)) {
                 ++m.illegal_wait_degrades;
             }
@@ -120,7 +119,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         }
 
         if (act.kind == OepActionKind::move_attack) {
-            if (!check_via_clear() ||
+            if (!route_open(act.via_tile_idx) ||
                 !sim_execute_move(ctx, out_state, 1, u_slot, act.landing_idx)) {
                 ++m.illegal_wait_degrades;
                 continue;
@@ -146,7 +145,8 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             if (b_cnt > 1) {
                 const int b_sel = std::clamp<int>(g.blitz_idx[static_cast<std::size_t>(u_slot)], 0, b_cnt - 1);
                 const auto& bopt = ctx.blitz_options[static_cast<std::size_t>(u_slot)][static_cast<std::size_t>(b_sel)];
-                if (bopt.kind == OepActionKind::move_only && u.movement > 0) {
+                if (bopt.kind == OepActionKind::move_only && u.movement > 0 &&
+                    (!ctx.theater_rollout || route_open(bopt.via_tile_idx))) {
                     (void)sim_execute_move(ctx, out_state, 1, u_slot, bopt.dest_idx);
                 } else if (bopt.kind == OepActionKind::attack_only && !u.attack_blocked) {
                     const auto bres = sim_execute_attack(ctx, out_state, 1, u_slot, bopt.dest_idx);
