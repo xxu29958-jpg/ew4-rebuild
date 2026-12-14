@@ -16,8 +16,11 @@ def atomic_json(path: Path, data) -> None:
 
 
 def file_sha256(path):
+    h = hashlib.sha256()
     with Path(path).open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def fingerprint(data):
@@ -71,3 +74,13 @@ def verified_run(folder, request, outputs, produce, validate):
         raise ValueError("inputs changed during evaluation")
     atomic_json(receipt, dict(version=1, identity=snapshot, request=request, outputs=inventory()))
     return True
+
+
+def seeded_case(series, index, roles, offset=0):
+    """A stable role rotation and independent 32-bit seed for a named sequence."""
+    if not isinstance(series, str) or not series or any(type(n) is not int for n in (index, roles, offset)):
+        raise ValueError("bad experiment series")
+    if index < 0 or roles <= 0:
+        raise ValueError("invalid index or role count")
+    digest = hashlib.sha256(f"{series}/{index}".encode()).digest()
+    return (index + offset) % roles, int.from_bytes(digest[:4], "big")

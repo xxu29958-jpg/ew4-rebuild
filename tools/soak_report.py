@@ -6,6 +6,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from strategy_lab.artifacts import file_sha256 as digest, seeded_case
 from world_endgame import endgame_report, experience_metrics
 from endgame_core.combat_and_endgame import _decode_ew4save_summary
 
@@ -14,11 +15,6 @@ SCENARIO = "world1805-theater.btl"
 ENTRY_COLUMNS = "step round seat phase sector city source landing role vanguard reserve unit".split()
 EXCHANGE_COLUMNS = ("step round seat source target defender actor victim applied "
                     "actor_hp victim_hp actor_loss victim_loss").split()
-
-
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def verify_activation(raw, build, observer, clients):
@@ -45,8 +41,7 @@ def rows(path):
 
 def schedule(index):
     # Preserve the existing natural/v2 seed series across revisions.
-    key = f"1805/Candidate/7cdcd2c/natural/v2/{index}".encode()
-    seat, seed = (index + 2) % 3, int(hashlib.sha256(key).hexdigest()[:8], 16)
+    seat, seed = seeded_case("1805/Candidate/7cdcd2c/natural/v2", index, 3, offset=2)
     return f"g{index:04d}-{seat}-{seed}", seat, seed
 
 

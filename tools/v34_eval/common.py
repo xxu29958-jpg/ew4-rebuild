@@ -11,14 +11,34 @@ import math
 import os
 from pathlib import Path
 import re
-import statistics
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-DEFAULT_REPO_TOOLS = Path(
-    r"C:\Users\Xy172\Documents\Codex\2026-11-10\4-c-v0-1-owner-2026-2\outputs\ew4-rebuild\tools"
-)
+if __package__ and __package__.startswith("tools."):
+    from ..strategy_lab import validation as _validation
+else:
+    from strategy_lab import validation as _validation
+
+# Preserve the established evaluator interface and its reporting precision.
+_fmt_int_safe = _validation.fmt_int_safe
+_safe_str_val = _validation.safe_str_val
+_safe_int_ratio = _validation.safe_int_ratio
+_sanitize_str = _validation.sanitize_str
+_sanitize_json_value = _validation.sanitize_json_value
+_raw_mean_or_none = _validation.raw_mean_or_none
+_raw_median_or_none = _validation.raw_median_or_none
+_mean_or_none = _validation.mean_or_none
+_median_or_none = _validation.median_or_none
+_parse_metric_num = _validation.parse_metric_num
+_num_gate = _validation.num_gate
+_gate = _validation.gate
+_rollup_status = _validation.rollup_status
+_strict_int = _validation.strict_int
+_strict_float = _validation.strict_float
+_gate_counts = _validation.gate_counts
+
+DEFAULT_REPO_TOOLS = Path(__file__).resolve().parents[1]
 
 # Default V3.4 Research & Gameplay Gates (overridable via --gates-json)
 DEFAULT_V34_GATES: Dict[str, Any] = {
@@ -135,76 +155,6 @@ def _round_display_floats(obj: Any, digits: int = 4) -> Any:
     if isinstance(obj, list):
         return [_round_display_floats(v, digits) for v in obj]
     return obj
-
-
-def _fmt_int_safe(val: int) -> str:
-    """Format integers safely without hitting Python's 4,300-digit str() conversion cap."""
-    if val.bit_length() > 200:
-        return f"<int:{val.bit_length()}b>"
-    return str(val)
-
-
-def _safe_str_val(val: Any, limit: int = 64) -> str:
-    """Safely stringify arbitrary values without overflowing int-to-str conversion."""
-    if isinstance(val, int) and not isinstance(val, bool) and val.bit_length() > 200:
-        return f"<int:{val.bit_length()}b>"
-    return _sanitize_str(str(val))[:limit]
-
-
-def _safe_int_ratio(num: int, den: int) -> Optional[float]:
-    """Compute num / den as finite float for arbitrary-precision ints without OverflowError."""
-    if den <= 0:
-        return None
-    if num == 0:
-        return 0.0
-    if num.bit_length() <= 1000 and den.bit_length() <= 1000:
-        try:
-            r = num / den
-            return r if math.isfinite(r) else None
-        except OverflowError:
-            pass
-    diff_bits = num.bit_length() - den.bit_length()
-    if diff_bits < -1080:
-        return 0.0
-    if diff_bits > 1020:
-        return None
-    shift = max(num.bit_length(), den.bit_length()) - 500
-    if shift > 0:
-        n_s = num >> shift
-        d_s = den >> shift
-        if d_s <= 0:
-            return None
-        r = n_s / d_s
-        return r if math.isfinite(r) else None
-    return None
-
-
-def _sanitize_str(text: str) -> str:
-    """Escape lone UTF-16 surrogates so UTF-8 JSON/Markdown writes never crash."""
-    if all(not (0xD800 <= ord(ch) <= 0xDFFF) for ch in text):
-        return text
-    return "".join(f"\\u{ord(ch):04x}" if (0xD800 <= ord(ch) <= 0xDFFF) else ch for ch in text)
-
-
-def _sanitize_json_value(obj: Any) -> Any:
-    """Recursively sanitize values for strict RFC 8259 JSON and valid UTF-8 output."""
-    if obj is None or isinstance(obj, bool):
-        return obj
-    if isinstance(obj, str):
-        return _sanitize_str(obj)
-    if isinstance(obj, int):
-        if obj.bit_length() > 200:
-            return f"<int:{obj.bit_length()}b>"
-        return obj
-    if isinstance(obj, float):
-        if math.isfinite(obj):
-            return obj
-        return f"non-finite:{obj}"
-    if isinstance(obj, dict):
-        return {_sanitize_str(str(k)): _sanitize_json_value(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_sanitize_json_value(item) for item in obj]
-    return _sanitize_str(str(obj))
 
 
 def _read_json_checked(path: Optional[Path]) -> Tuple[bool, Any, Optional[str]]:
@@ -356,139 +306,6 @@ def _discover_observation_dirs(root: Optional[Path], *, exclude_dir: Optional[Pa
         )
     ]
     return found
-
-
-def _raw_mean_or_none(vals: Sequence[Optional[float]]) -> Optional[float]:
-    clean = [float(v) for v in vals if v is not None and math.isfinite(float(v))]
-    return float(statistics.mean(clean)) if clean else None
-
-
-def _raw_median_or_none(vals: Sequence[Optional[float]]) -> Optional[float]:
-    clean = [float(v) for v in vals if v is not None and math.isfinite(float(v))]
-    return float(statistics.median(clean)) if clean else None
-
-
-def _mean_or_none(vals: Sequence[Optional[float]]) -> Optional[float]:
-    raw = _raw_mean_or_none(vals)
-    return round(raw, 4) if raw is not None else None
-
-
-def _median_or_none(vals: Sequence[Optional[float]]) -> Optional[float]:
-    raw = _raw_median_or_none(vals)
-    return round(raw, 4) if raw is not None else None
-
-
-def _parse_metric_num(
-    src: Dict[str, Any],
-    keys: Sequence[str],
-    *,
-    as_int: bool = False,
-    lo: Optional[float] = None,
-    hi: Optional[float] = None,
-) -> Tuple[str, Any, str]:
-    """Parse first non-None metric from src at full precision without rounding.
-
-    Returns ('MISSING', None, ''), ('INVALID', bad_disp, reason), or ('OK', raw_val, '').
-    """
-    for k in keys:
-        if k in src and src[k] is not None:
-            raw_v = src[k]
-            if as_int:
-                iv = _strict_int(raw_v)
-                if iv is None:
-                    return "INVALID", _safe_str_val(raw_v), f"non-integer {k}"
-                if (lo is not None and iv < lo) or (hi is not None and iv > hi):
-                    return "INVALID", _fmt_int_safe(iv) if iv.bit_length() > 200 else iv, f"{k} outside valid domain"
-                return "OK", iv, ""
-            fv = _strict_float(raw_v)
-            if fv is None:
-                return "INVALID", _safe_str_val(raw_v), f"non-numeric or non-finite {k}"
-            if (lo is not None and fv < lo - 1e-12) or (hi is not None and fv > hi + 1e-12):
-                return "INVALID", round(fv, 6), f"{k} outside valid domain"
-            if lo is not None and fv < lo:
-                fv = lo
-            if hi is not None and fv > hi:
-                fv = hi
-            return "OK", fv, ""
-    return "MISSING", None, ""
-
-
-def _num_gate(
-    gate_id: str,
-    dimension: str,
-    metric: str,
-    st: str,
-    raw_val: Any,
-    err: str,
-    threshold_str: str,
-    cmp_fn,
-    detail: str = "",
-    disp_override: Any = None,
-) -> Dict[str, Any]:
-    if st == "INVALID":
-        note = "; ".join(x for x in (err, detail) if x)
-        return _gate(gate_id, dimension, metric, raw_val, threshold_str, False, note)
-    if st == "MISSING" or raw_val is None:
-        return _gate(gate_id, dimension, metric, None, threshold_str, None, detail)
-    disp = disp_override if disp_override is not None else (round(raw_val, 4) if isinstance(raw_val, float) else raw_val)
-    return _gate(gate_id, dimension, metric, disp, threshold_str, bool(cmp_fn(raw_val)), detail)
-
-
-def _gate(
-    gate_id: str,
-    dimension: str,
-    metric: str,
-    observed: Any,
-    threshold_str: str,
-    passed: Optional[bool],
-    detail: str = "",
-) -> Dict[str, Any]:
-    if passed is None:
-        status = "PENDING"
-    elif passed:
-        status = "PASS"
-    else:
-        status = "FAIL"
-    return {
-        "gate_id": gate_id,
-        "dimension": dimension,
-        "metric": metric,
-        "observed": observed,
-        "threshold": threshold_str,
-        "status": status,
-        "detail": detail,
-    }
-
-
-def _rollup_status(gates: Sequence[Dict[str, Any]]) -> str:
-    statuses = [g["status"] for g in gates]
-    if not statuses or all(s == "PENDING" for s in statuses):
-        return "PENDING"
-    if any(s == "FAIL" for s in statuses):
-        return "FAIL"
-    if any(s == "PENDING" for s in statuses):
-        return "PARTIAL_PASS"
-    return "PASS"
-
-
-def _strict_int(val: Any) -> Optional[int]:
-    if isinstance(val, bool) or val is None:
-        return None
-    if isinstance(val, int):
-        return val
-    return None
-
-
-def _strict_float(val: Any) -> Optional[float]:
-    if isinstance(val, bool) or val is None:
-        return None
-    if isinstance(val, (int, float)):
-        try:
-            f = float(val)
-        except (TypeError, ValueError, OverflowError):
-            return None
-        return f if math.isfinite(f) else None
-    return None
 
 
 def _case_int(val: Any, default: Optional[int] = None) -> Optional[int]:

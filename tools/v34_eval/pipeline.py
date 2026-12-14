@@ -11,6 +11,7 @@ from .audit_map_elites import eval_audit_map_elites
 from .audits_and_report import eval_audit_calibration, eval_audit_fog, eval_audit_symmetry
 from .common import (
     _short_for_late_choke,
+    _gate_counts,
     DEFAULT_V34_GATES,
     _attach_ledger_flags,
     _discover_observation_dirs,
@@ -375,13 +376,11 @@ def evaluate_all(
 
     all_blocks = dimensions + audits
     all_gates = [g for blk in all_blocks for g in blk["gates"]]
-    n_pass = sum(1 for g in all_gates if g["status"] == "PASS")
-    n_fail = sum(1 for g in all_gates if g["status"] == "FAIL")
-    n_pend = sum(1 for g in all_gates if g["status"] == "PENDING")
+    counts = _gate_counts(all_gates)
 
-    if n_fail > 0:
+    if counts["fail"] > 0:
         verdict = "GATES_FAILED"
-    elif n_pend > 0:
+    elif not counts["total"] or counts["pending"] > 0:
         verdict = "INCOMPLETE_PENDING_WAVE5"
     else:
         verdict = "ALL_GATES_PASS"
@@ -391,12 +390,7 @@ def evaluate_all(
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "research_root": str(research_root) if research_root else None,
         "overall_verdict": verdict,
-        "gate_counts": {
-            "total": len(all_gates),
-            "pass": n_pass,
-            "fail": n_fail,
-            "pending": n_pend,
-        },
+        "gate_counts": counts,
         "gates_config": gates_cfg,
         "gameplay_dimensions": dimensions,
         "technical_audits": audits,
