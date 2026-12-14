@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <type_traits>
@@ -156,4 +157,23 @@ RefillCount refill_finalists(std::array<Candidate, Capacity>& finalists, int cou
     }
     return {kept, kept - unique};
 }
+// Optional proposals may use only matched, otherwise idle work, after
+// original admissions have finished. An invalid trial still spends its slot.
+// Keep the incumbent on ties and compare every trial to the same baseline.
+template<class Candidate, class Rank, class Next, class Rate>
+std::optional<Candidate> review_spares(unsigned saved_first, unsigned saved_extensions,
+                                       Rank rank, Next next, Rate rate) {
+    std::optional<Candidate> best;
+    const unsigned count = std::min(saved_first, saved_extensions);
+    for (unsigned i = 0; i < count; ++i) {
+        auto trial = next();
+        if (!trial) break;
+        if (const auto value = rate(*trial); value && *value > rank) {
+            rank = *value;
+            best = *trial;
+        }
+    }
+    return best;
+}
+
 } // namespace ew4::search

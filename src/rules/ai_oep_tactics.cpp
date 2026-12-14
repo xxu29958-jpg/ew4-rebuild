@@ -221,6 +221,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         if (diagnostics) ++diagnostics->reused_horizons;
         return true;
     };
+    unsigned saved_first = 0;
     auto eval_ply1 = [&](OepGenome& g) {
         OepEvaluationCache::Entry* slot = nullptr;
         OepEvaluationKey key{};
@@ -235,6 +236,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
             if (slot->result.ply1_score != std::numeric_limits<int>::min() && slot->key == key) {
                 OepEvaluationCache::copy_scores(g, slot->result);
+                ++saved_first;
                 if (diagnostics) ++diagnostics->reused_ply1;
                 return;
             }
@@ -615,6 +617,9 @@ std::optional<AiPlan> plan_oep_tactical_action(
         // Only compare after both sides have used the same horizon policy.
         // Keep the original finalist on ties, without taking a search slot.
         if (ctx.theater_rollout && earlier.rank_key > pop[0].rank_key) pop[0] = earlier;
+        // Old scores and parent identities are never consulted after this point.
+        if (reclaim && !selected_fixture_seed)
+            review_vacant_moves(ctx, vis, saved_first, previous.complete_reuses(), pop[0], scratch_s1, diagnostics);
     }
 
     const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];

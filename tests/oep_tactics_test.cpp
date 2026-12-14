@@ -1295,6 +1295,170 @@ void test_opponent_turn_order(const CombatDefinitions& defs) {
     }
 }
 
+void test_entry_bound() {
+    using namespace oep_detail;
+    ClusterContext ctx{};
+    auto& st = ctx.initial_state;
+    ctx.theater_rollout = ctx.dynamic_battlefield = true;
+    st.tile_count = 4;
+    st.enemy_count = 1;
+    st.friendly_count = 3;
+    auto& site = st.tiles[3];
+    site.occupant_side = 2;
+    site.occupant_slot = 0;
+    auto& enemy = st.enemies[0];
+    enemy.tile_idx = 3;
+    for (int f : {1, 2}) {
+        st.friendlies[f].tile_idx = static_cast<std::int8_t>(f);
+        ctx.action_counts[f] = 2;
+        ctx.actions[f][1] = {OepActionKind::attack_only, -1, 3};
+    }
+    OepAction entry{OepActionKind::move_only, 3};
+    entry.requires_vacant_landing = true;
+    std::uint32_t seed = 71237;
+    auto pick = [&](unsigned limit) {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        return static_cast<int>(seed % limit);
+    };
+    auto vary = [&](SimUnit& u) {
+        u.strength = static_cast<std::int16_t>(1 + pick(180));
+        u.max_strength = 180;
+        u.grade = static_cast<std::int8_t>(pick(3));
+        u.morale = static_cast<std::int8_t>(pick(5) - 3);
+        u.veteran_level = static_cast<std::int8_t>(pick(6));
+        u.category = static_cast<ArmyCategory>(pick(5));
+        u.army_type = static_cast<std::int8_t>(pick(2) ? 12 : 21);
+        u.weapon = static_cast<std::int8_t>(pick(6));
+        u.min_attack = static_cast<std::int16_t>(pick(16));
+        u.max_attack = static_cast<std::int16_t>(pick(2) ? u.min_attack : pick(24));
+        u.cmd_cat_ability = static_cast<std::int16_t>(pick(9) - 2);
+        u.equip_attack = static_cast<std::int16_t>(pick(12));
+        u.equip_defense = static_cast<std::int16_t>(pick(12));
+        u.equipment = static_cast<OrdnanceId>(pick(8));
+        u.has_skill_16 = pick(2) != 0;
+        u.has_skill_4 = pick(2) != 0;
+        u.has_skill_31 = pick(2) != 0;
+        u.has_skill_32 = pick(2) != 0;
+        u.use_full_strength_rolls = pick(2) != 0;
+    };
+    int cleared = 0, rejected = 0;
+    for (int k = 0; k < 65536; ++k) {
+        for (auto* u : {&st.friendlies[1], &st.friendlies[2], &enemy}) vary(*u);
+        site.construction_type = static_cast<std::int8_t>(pick(6) - 1);
+        site.terrain_id = static_cast<std::int8_t>(pick(2));
+        site.installation = static_cast<std::int8_t>(pick(4) - 1);
+        const bool excluded = impossible_entry(ctx, 0, entry);
+        rejected += excluded;
+        // Evaluate two actual forecast hits, including reduced rolls after
+        // the first. A conservative bound may only err toward retaining a move.
+        for (int f : {1, 2}) {
+            auto& actor = st.friendlies[f];
+            actor.strength = static_cast<std::int16_t>(1 + pick(actor.strength));
+            st.tiles[f].vegetation = static_cast<std::int8_t>(pick(2));
+            st.tiles[f].terrain_id = static_cast<std::int8_t>(pick(2));
+            if (f == 2) enemy.morale = -3;
+            const int harm = sim_expected_one_way_damage(ctx, st, f, 3, actor, enemy, 1, 2, false);
+            if (harm >= enemy.strength) {
+                check(!excluded, "A reachable clearance was rejected");
+                ++cleared;
+                break;
+            }
+            enemy.strength = static_cast<std::int16_t>(enemy.strength - harm);
+        }
+    }
+    check(cleared > 0 && rejected > 0, "Expected both outcomes of the clearance comparison");
+}
+
+void test_reserved_move(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    const CandidateDecision active(0, true);
+    auto tb = make_board(9, 7, true);
+    auto& b = tb.pos;
+    constexpr int mover = 30, town = 31, peer = 21;
+    b.tiles[mover].unit = make_unit(b, defs, 2, 100);
+    b.tiles[peer].unit = make_unit(b, defs, 1, 100);
+    b.tiles[town].unit = make_unit(b, defs, 0, 100);
+    b.tiles[town].construction = ConstructionSnapshot{0, 1, -1, false, 0, 0, 100, 100};
+    auto vis = compute_theater_visibility(b, defs, 0);
+    const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+    const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+    ClusterContext ctx{};
+    check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, mover, true, {}, ctx) &&
+          ctx.initial_state.friendly_count == 2 && ctx.action_counts[0] == kMaxUnitActions &&
+          ctx.friendly_world_tiles[0] == mover && ctx.friendly_world_tiles[1] == peer,
+          "Expected a full portfolio and a second actor");
+    const auto dst = ctx.tile_map.find(town);
+    int slot = -1;
+    for (int i = 1; i < kMaxUnitActions; ++i) {
+        const auto& a = ctx.actions[0][i];
+        if (a.kind == OepActionKind::move_only && a.landing_idx == dst) slot = i;
+    }
+    check(slot > 0, "Expected a conditional entry");
+    auto& entry = ctx.actions[0][slot];
+    check(impossible_entry(ctx, 0, entry), "One ordinary strike cannot empty the town");
+    const auto old = entry;
+    const auto incumbent = make_baseline_greedy_genome(ctx);
+    // Only the mover supplies new landings. The peer keeps all of its old actions.
+    ctx.legal_vacant_world_landings[1].clear();
+    int attempt = 0;
+    LocalClusterState scratch{};
+    auto trial = [&](unsigned first, unsigned deep, int minimum, int paid, bool swap) {
+        ++attempt;
+        auto leader = incumbent;
+        leader.rank_key = minimum;
+        OepClusterDiagnostics counts{};
+        review_vacant_moves(ctx, vis, first, deep, leader, scratch, &counts);
+        check(counts.total_ply1_evals == paid && counts.total_ply2_evals <= paid &&
+              counts.total_ply3_evals <= paid, "Paired credit mismatch at case " + std::to_string(attempt) +
+              ", used " + std::to_string(counts.total_ply1_evals));
+        if (swap) {
+            check(entry.is_filler && entry.landing_idx != dst && leader.rank_key > minimum &&
+                  !entry.requires_vacant_landing && leader.action_idx[0] == slot && !leader.blitz_idx[0] &&
+                  leader.action_idx[1] == incumbent.action_idx[1] && leader.order == incumbent.order &&
+                  action_to_live_plan(ctx, b, defs, 0, vis, 0, entry), "Expected a legal, single-slot improvement");
+            entry = old;
+        } else {
+            check(entry.landing_idx == dst && leader.action_idx == incumbent.action_idx &&
+                  leader.rank_key == minimum, "An unsuccessful trial must restore the portfolio");
+        }
+    };
+    // Synthetic rank sentinels exercise both branches without fixing a preferred move.
+    constexpr int low = -1000000000;
+    trial(0, 1, low, 0, false);
+    trial(1, 0, low, 0, false);
+    trial(1, 1, -low, 1, false);
+    trial(1, 1, low, 1, true);
+    ctx.directive_target = town;
+    trial(1, 1, low, 0, false);
+    ctx.directive_target = -1;
+    ctx.objective_idx = dst;
+    trial(1, 1, low, 0, false);
+    ctx.objective_idx = -1;
+    ctx.surge.entry_action = 1;
+    trial(1, 1, low, 0, false);
+    ctx.surge.entry_action = -1;
+    entry.is_city_relief = true;
+    trial(1, 1, low, 0, false);
+    entry = old;
+    ctx.support.any = true;
+    trial(1, 1, low, 0, false);
+    ctx.support.any = false;
+    const auto type = ctx.initial_state.friendlies[1].army_type;
+    ctx.initial_state.friendlies[1].army_type = 13;
+    trial(1, 1, low, 0, false);
+    ctx.initial_state.friendlies[1].army_type = type;
+    --ctx.action_counts[0];
+    trial(1, 1, low, 0, false);
+    ++ctx.action_counts[0];
+    ctx.theater_rollout = false;
+    trial(1, 1, low, 0, false);
+    ctx.theater_rollout = true;
+    ctx.legal_vacant_world_landings[0].clear();
+    trial(1, 1, low, 0, false);
+}
+
 void test_clear_then_blitz(const CombatDefinitions& defs) {
     using namespace oep_detail;
     const CandidateDecision active(0, true);
@@ -1355,6 +1519,36 @@ void test_clear_then_blitz(const CombatDefinitions& defs) {
                     g.action_idx[0] = static_cast<std::int8_t>(a);
             }
             check(g.action_idx[0] > 0, "Missing primary entry");
+            const auto& entry = ctx.actions[0][g.action_idx[0]];
+            check(impossible_entry(ctx, 0, entry) == (bypass != Bypass::affordable),
+                  "One strike can clear the town alone, never both required sites");
+            if (bypass == Bypass::absent) {
+                // Even offering two independent strikes as alternatives to the same
+                // actor cannot pay twice. A conditional second strike changes that.
+                auto& hit = ctx.actions[1][1];
+                const auto saved = hit;
+                ctx.actions[1][1] = ctx.actions[1][g.action_idx[1]];
+                const auto second = ctx.actions[1][2];
+                const int n = ctx.action_counts[1];
+                ctx.action_counts[1] = 3;
+                ctx.actions[1][2] = hit;
+                ctx.actions[1][2].target_idx = ctx.tile_map.find(blocker);
+                check(impossible_entry(ctx, 0, entry), "A peer cannot spend two alternatives");
+                auto& unit = ctx.initial_state.friendlies[1];
+                const auto kind = unit.category;
+                unit.category = ArmyCategory::cavalry;
+                const auto opt = ctx.blitz_options[1][1];
+                const int follow_count = ctx.blitz_counts[1];
+                ctx.blitz_counts[1] = 2;
+                ctx.blitz_options[1][1] = {OepActionKind::attack_only, ctx.tile_map.find(blocker)};
+                check(!impossible_entry(ctx, 0, entry), "A possible follow-through must survive");
+                unit.category = kind;
+                ctx.blitz_options[1][1] = opt;
+                ctx.blitz_counts[1] = follow_count;
+                ctx.action_counts[1] = n;
+                ctx.actions[1][2] = second;
+                hit = saved;
+            }
         }
         LocalClusterState result{};
         const auto metrics = simulate_ply1_genome(ctx, g, result);
@@ -3378,6 +3572,8 @@ int main() {
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     if (CandidateDecision::built) run("test_guest_station_score", [&] { test_guest_station_score(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
+    if (CandidateDecision::built) run("test_entry_bound", test_entry_bound);
+    if (CandidateDecision::built) run("test_reserved_move", [&] { test_reserved_move(defs); });
     if (CandidateDecision::built) run("test_clear_then_blitz", [&] { test_clear_then_blitz(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });

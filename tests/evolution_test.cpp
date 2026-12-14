@@ -141,6 +141,31 @@ void test_schedule() {
     check(rejected && jobs == saved && rng.used == 20, "Invalid limits must fail before selection");
 }
 
+void test_paired_spares() {
+    // Failed eligibility still consumes a slot. A tie with the incumbent
+    // or with the first improvement must not displace the earlier choice.
+    for (unsigned first = 0; first <= 7; ++first)
+    for (unsigned deep = 0; deep <= 7; ++deep) {
+        unsigned attempts = 0, requests = 0;
+        auto next = [&]() -> std::optional<unsigned> {
+            const unsigned id = requests++;
+            if (id == 5) return {};
+            return id;
+        };
+        auto rate = [&](unsigned id) -> std::optional<int> {
+            check(id == attempts++, "Reordered a trial");
+            if (id == 0) return {};
+            return id == 1 ? 9 : id < 4 ? 10 : 11;
+        };
+        const auto best = review_spares<unsigned>(first, deep, 9, next, rate);
+        const auto paid = std::min(first, deep);
+        check(attempts == std::min(paid, 5u) && requests == std::min(paid, 6u),
+              "Used an unmatched credit or read beyond exhaustion");
+        if (paid < 3) check(!best, "A tie must keep the incumbent");
+        else check(best == (paid < 5 ? 2u : 4u), "Wrong best improvement");
+    }
+}
+
 void test_refill() {
     std::array<Job, 6> selected{{{0, 9, 1}, {0, 5, 1}, {1, 3, 1}, {2, 7, 1}, {2, 6, 1}, {3, 0, 1}}};
     const std::array<Job, 3> ranked{{{1, 2, 1}, {4, 8, 1}, {5, 1, 1}}};
@@ -164,6 +189,7 @@ int main() try {
     test_feedback();
     test_schedule();
     test_refill();
+    test_paired_spares();
     std::cout << "39366 feedback cases, breeding, optional variants and finalist budgets passed\n";
     return 0;
 } catch (const std::exception& e) {

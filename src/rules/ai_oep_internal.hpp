@@ -745,6 +745,12 @@ bool build_cluster_context(const CombatSnapshot& position, const CombatDefinitio
                            const std::vector<UnitTierClassification>& tiers, int anchor_tile,
                            bool asymmetric_disabled, const OepClusterConfig& config, ClusterContext& ctx);
 
+// --- ai_oep_clearance.cpp ---
+bool impossible_entry(const ClusterContext& ctx, int mover, const OepAction& action) noexcept;
+void review_vacant_moves(ClusterContext& ctx, std::span<const std::uint8_t> visible,
+                         unsigned saved_first, unsigned saved_extensions, OepGenome& incumbent,
+                         LocalClusterState& scratch, OepClusterDiagnostics* diagnostics);
+
 // --- ai_oep_search.cpp ---
 void repair_genome_choreography(const ClusterContext& ctx, OepGenome& g, SplitMix64& rng) noexcept;
 OepGenome make_baseline_greedy_genome(const ClusterContext& ctx) noexcept;
