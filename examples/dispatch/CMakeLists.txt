@@ -64,6 +64,8 @@ if(NOT RELAY_COLLECT_ONLY)
     target_link_libraries(relay_predict PRIVATE relay_model)
     find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME relay_panel_bounds COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/portable_panels.py")
         add_test(NAME relay_archive COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/verify_archive.py")
         add_test(NAME relay_tamper COMMAND "${Python3_EXECUTABLE}" -B -I -S
