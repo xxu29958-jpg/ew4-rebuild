@@ -66,6 +66,16 @@ python -B -I -S examples/dispatch/witness.py my-match --exe build/relay.exe --re
 
 每次决策检查从零到装载上限以内的 21 对最低目标。输出中 `single_shortage` 表示一边的车全算上也不够，`shared_vehicle` 表示两边争用同一辆车，`residual_conflict` 表示额度够但完整报价仍拒绝，`bookable` 表示至少一张合法清单达标。可接单仍有迟到或被抢单的风险。命令行 `relay regions` 沿用 `relay witness` 的输入，末段按第一维、再按第二维递增，依次用 `.`、`!`、`?`、`+` 标出四类结果。
 
+### 从公开观测重建两天的拥堵分布
+
+```text
+python -B -I -S examples/dispatch/witness.py my-match --exe build/relay.exe --beliefs
+```
+
+可与 `--regions` 同用。对每次派单，[只读程序](traffic.cpp)只接收当时能检查的站点、看见的拥堵或未发现、公告和本方上次的概率表。[混合分配](../../src/algorithms/mixture.hpp)把每个可能的前一站作为一列，以转移概率和当前信号决定列内分配，再以这一列解释观测的可能性修正来源概率。首日或先验完全失去支持时，重新从当天可行站点出发，不虚构昨天的来源。线上选单只算原有的前向概率。
+
+[整数核验](traffic.py)用发车和到达记录重建两边的视野，再按路网度数的公倍数精确计算两天的联合质量。核对每张概率表、舍入和订单中的拥堵概率。输出的 `traffic_seen` 和 `traffic_unseen` 分别记录直接命中和没有看到拥堵。能追溯前一站计入 `origin_inferred`，其中仍有多个来源的计入 `multiple_origins`。两者均不等于查到了真实位置。
+
 ## 如何接入新规则
 
 在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。

@@ -10,26 +10,13 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from adapter import ROOT, NETWORKS, Request, decode, identity, inspect, require, run
+from adapter import ROOT, NETWORKS, Request, decode, geography, identity, inspect, require, run
 from strategy_lab import artifacts
 from verify_archive import saved
 
 RECORDS = ROOT / "evidence/ai-coordination-20261212"
 FIELDS = ("actions", "roots", "jobs", "receipts", "routes", "charges", "panels")
 OUTPUTS = [s + ".tsv" for s in FIELDS] + ["results.tsv", "turn5.relay", "final.relay", "review.html"]
-
-
-def geography(network):
-    for block in NETWORKS.read_text(encoding="utf8").strip().split("\n\n"):
-        first, top, bottom, *rows = block.splitlines()
-        _, name, lhs, rhs, count = first.split()
-        if name == network:
-            numbers = list(map(int, (top + " " + bottom).split()))
-            points = list(zip(numbers[::2], numbers[1::2]))
-            links = [list(map(int, row.split())) for row in rows]
-            require(len(points) == 10 and len(links) == int(count), "geography")
-            return dict(points=points, links=links, depots=[int(lhs), int(rhs)])
-    raise ValueError("unknown network")
 
 
 def details(folder, row):

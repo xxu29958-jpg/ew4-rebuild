@@ -36,6 +36,19 @@ class Request:
         return f"{self.network} {self.seed} {self.first} {profile(self.left)} {profile(self.right)}"
 
 
+def geography(network, networks=NETWORKS):
+    for block in networks.read_text(encoding="utf8").strip().split("\n\n"):
+        first, top, bottom, *rows = block.splitlines()
+        _, name, lhs, rhs, count = first.split()
+        if name == network:
+            numbers = list(map(int, (top + " " + bottom).split()))
+            points = list(zip(numbers[::2], numbers[1::2]))
+            links = [list(map(int, row.split())) for row in rows]
+            require(len(points) == 10 and len(links) == int(count), "geography")
+            return dict(points=points, links=links, depots=[int(lhs), int(rhs)])
+    raise ValueError("unknown network")
+
+
 def normalized_sha(path):
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 

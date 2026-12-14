@@ -112,6 +112,40 @@ void rules(const Network& g) {
     refuse(Status::over, idle);
 }
 
+void traffic(const Network& g) {
+    Market sample{};
+    for (auto& van : sample.firms[0].vans) van.at = g.depot[0];
+    const int depot = g.depot[0];
+    const Survey visible = survey(g, sample, depot, 0);
+    check(visible.sighted == depot && visible.contains(depot), "missing exact position");
+    Belief fixed;
+    fixed.weight[depot] = 1000;
+    const auto exact = trace_traffic(g, visible, 0, &fixed);
+    check(exact.current[depot] == 1. && !exact.recovered && exact.previous[depot] == 1., "bad exact mass");
+    int missed = 0;
+    for (int i = 0; i < stops; ++i) {
+        if (visible.contains(i)) continue;
+        ++missed;
+        const auto seen = survey(g, sample, i, 0);
+        check(seen.inspected == visible.inspected && seen.sighted < 0, "unseen traffic in report");
+        const auto x = trace_traffic(g, seen, 1, &fixed);
+        check(x.recovered && x.current[depot] == 0. && x.current[i] > 0. &&
+              std::accumulate(x.previous.begin(), x.previous.end(), 0.) == 0., "fabricated origin");
+        for (int j = 0; j < stops; ++j)
+            if (!seen.contains(j)) {
+                check(survey(g, sample, j, 0) == seen, "hidden value changed sensor mask");
+                check(observe(g, sample, fixed, i, 0) == observe(g, sample, fixed, j, 0), "hidden read");
+            }
+    }
+    check(missed > 0 || visible.inspected == (1u << stops) - 1, "missing traffic");
+    try {
+        trace_traffic(g, {(1u << stops) - 1, -1}, 0, nullptr);
+        check(false, "accepted impossible observation");
+    } catch (const std::logic_error& e) {
+        check(std::string_view(e.what()) == "no stop agrees with this survey", "wrong rejection");
+    }
+}
+
 void history(const Network& g, const Network& other) {
     constexpr Key cfg = 134;
     auto m = begin(g, 99001, 1);
@@ -160,6 +194,13 @@ void history(const Network& g, const Network& other) {
 
 int main(int argc, char** argv) try {
     using namespace dispatch;
+    const bool traffic_only = argc == 3 && std::string_view(argv[2]) == "--traffic-only";
+    if (traffic_only) {
+        const auto networks = read_networks(argv[1]);
+        for (const auto& g : networks) traffic(g);
+        std::cout << "survey checks " << networks.size() << '\n';
+        return 0;
+    }
     const bool routes_only = argc == 3 && std::string_view(argv[2]) == "--routes-only";
     if (argc != 2 && !routes_only) return 2;
     auto all = read_networks(argv[1]);
@@ -169,6 +210,7 @@ int main(int argc, char** argv) try {
     for (std::size_t i = 0; i < all.size(); ++i) {
         routes(all[i]);
         if (routes_only) continue;
+        traffic(all[i]);
         rules(all[i]);
         history(all[i], all[(i + 1) % all.size()]);
     }

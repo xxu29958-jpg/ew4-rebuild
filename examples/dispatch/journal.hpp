@@ -27,6 +27,6 @@ Match begin(const Network& g, Key seed, int first);
 Status apply(const Network& g, Match& match, const Command& command);
 std::string save(const Network& g, const Match& match, Key configuration);
 Match restore(const Network& g, std::string_view data, Key configuration,
-              std::vector<View>* observations = nullptr);
+              std::vector<View>* observations = nullptr, std::vector<Survey>* surveys = nullptr);
 
 } // namespace dispatch

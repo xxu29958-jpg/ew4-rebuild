@@ -92,15 +92,40 @@ def check_schedule(folder):
         print(len(tests), "schedule mutations rejected")
 
 
+def check_traffic_evidence():
+    from traffic import check_traffic
+
+    roads = [[(i + 1) % 10] for i in range(10)]
+    one = [1000] + [0] * 9
+    # From stop zero the next stop is either zero or one.
+    prior = [1.] + [0.] * 9
+    point = [0., 1.] + [0.] * 8
+    recorded = [0, 1000] + [0] * 8
+    unseen = dict(roads=roads, previous=one, mask=1, found=-1, bulletin=0, recovered=0,
+                  stored=recorded, today=point, yesterday=prior)
+    require(check_traffic(**unseen)["origin_inferred"] == 1, "missing previous traffic")
+    reset = dict(unseen, mask=1023 ^ 4, today=[0., 0., 1.] + [0.] * 7,
+                 stored=[0, 0, 1000] + [0] * 7, recovered=1, yesterday=[0.] * 10)
+    require(check_traffic(**reset)["traffic_recovered"] == 1, "missing uniform reset")
+    for updates in (dict(found=1), dict(bulletin=2), dict(mask=1024), dict(recovered=1), dict(stored=one),
+                    dict(today=prior), dict(yesterday=point), dict(yesterday=[float("nan")] + [0.] * 9),
+                    dict(today=[1e-19, 1.] + [0.] * 8), dict(today=point[:-1])):
+        refused(lambda: check_traffic(**dict(unseen, **updates)))
+    refused(lambda: check_traffic(**dict(reset, yesterday=prior)))
+
+
 def check_witness(folder, exe, archived=None):
+    check_traffic_evidence()
     row, _ = read_match(folder)
     programs = {row["model"]: exe}
 
-    def check(path):
-        return verify([path], programs, NETWORKS, archived)
+    def check(path, beliefs=False):
+        return verify([path], programs, NETWORKS, archived, beliefs=beliefs)
 
     require(check(folder)["totals"]["actions"] == 1, "one checkpoint")
-    counts = verify([folder], programs, NETWORKS, archived, regions=True)["totals"]
+    counts = verify([folder], programs, NETWORKS, archived, regions=True, beliefs=True)["totals"]
+    require(counts["traffic_seen"] + counts["traffic_unseen"] == 16 and counts["job_observations"] == 80,
+            "belief audit")
     require(counts["markets"] == 16 and counts["targets"] == 336, "regional checks")
     require(sum(counts[k] for k in ("bookable", "residual_conflict", "shared_vehicle", "single_shortage")) == 336,
             "regional summary")
@@ -132,6 +157,15 @@ def check_witness(folder, exe, archived=None):
                 (dest / name).write_bytes(altered)
                 refused(lambda: check(dest))
                 (dest / name).write_bytes(raw)
+        for name, field in (("jobs.tsv", b"local_jam_permille"), ("receipts.tsv", b"to")):
+            lines = pristine[name].splitlines()
+            index = lines[0].split(b"\t").index(field)
+            cells = lines[1].split(b"\t")
+            cells[index] = str(int(cells[index]) + 1).encode("ascii")
+            lines[1] = b"\t".join(cells)
+            (dest / name).write_bytes(b"\n".join(lines) + b"\n")
+            refused(lambda: check(dest, beliefs=True))
+            (dest / name).write_bytes(pristine[name])
         # Preserve the stage and total bill. A modified forecast must
         # still disagree with the authoritative checkpoint decision.
         for name, field in (("roots.tsv", b"forecast"), ("actions.tsv", b"traffic")):

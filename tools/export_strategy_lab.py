@@ -12,7 +12,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = "evidence/ai-coordination-20261212/"
 FIXTURES = ("bounded_search", "group_selection", "evolution", "portfolio",
-            "risk_random", "probability", "spatial", "allocation", "forecast", "methods", "itinerary", "cover")
+            "risk_random", "probability", "spatial", "allocation", "forecast", "methods", "itinerary", "cover", "mixture")
 INCLUDE = {"cmake/StrategyLab.cmake", "tools/export_strategy_lab.py", "tests/portable_panels.py",
            "examples/dispatch/CMakeLists.txt", "examples/dispatch/README.md",
            "examples/dispatch/events.tsv", "examples/dispatch/networks.txt",

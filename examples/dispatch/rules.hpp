@@ -86,6 +86,22 @@ struct Invoice {
     std::array<int, fleet> bills{};
 };
 
+// Public information at a day boundary. A negative position records a
+// missed sighting, never the hidden stop. Bulletin is already public.
+struct Survey {
+    unsigned inspected{};
+    int sighted = -1;
+    bool contains(int i) const { return (inspected & (1u << i)) != 0; }
+    bool operator==(const Survey&) const = default;
+};
+struct TrafficEstimate {
+    std::array<double, stops> current{}, previous{};
+    double unseen = 0;
+    bool recovered = false;
+};
+Survey survey(const Network& g, const Market& b, int jam, int side);
+TrafficEstimate trace_traffic(const Network& g, const Survey& seen, int bulletin, const Belief* previous);
+
 World start(const Network& g, Key seed, int first);
 Belief observe(const Network& g, const Market& b, const Belief& prior, int jam, int side);
 View view(const Network& g, const World& s);

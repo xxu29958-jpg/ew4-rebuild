@@ -1,16 +1,15 @@
 #include "rules.hpp"
 
 #include "graph.hpp"
-#include "probability.hpp"
+#include "mixture.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <stdexcept>
 
 namespace dispatch {
 
-Belief observe(const Network& g, const Market& b, const Belief& prior, int jam, int side) {
+static math::Marks covered(const Network& g, const Market& b, int side) {
     // Inspect the depot and each idle van's immediate neighborhood.
     math::Marks mask;
     mask.reset(stops);
@@ -18,6 +17,20 @@ Belief observe(const Network& g, const Market& b, const Belief& prior, int jam, 
     std::vector<int> origins{g.depot[side]};
     for (auto& van : b.firms[side].vans) if (!van.busy()) origins.push_back(van.at);
     math::mark_radius(mask, scratch, origins, 1, [&](int u, auto next) { g.neighbors(u, next); });
+    return mask;
+}
+
+Survey survey(const Network& g, const Market& b, int jam, int side) {
+    const auto mask = covered(g, b, side);
+    Survey out;
+    for (int i = 0; i < stops; ++i)
+        if (mask.contains(i)) out.inspected |= 1u << i;
+    if (mask.contains(jam)) out.sighted = jam;
+    return out;
+}
+
+Belief observe(const Network& g, const Market& b, const Belief& prior, int jam, int side) {
+    const auto mask = covered(g, b, side);
     if (mask.contains(jam)) {
         Belief exact;
         exact.weight[jam] = 1000;
@@ -36,8 +49,9 @@ Belief observe(const Network& g, const Market& b, const Belief& prior, int jam, 
     for (int i = 0; i < stops; ++i) {
         const double p = negative.remaining > 0. ? predicted[i] : double(!mask.contains(i));
         const double likelihood = (i < stops / 2) == bool(b.bulletin) ? .8 : .2;
-        log_mass[i] = p > 0. ? std::log(p) + math::categorical_log_evidence(1., likelihood)
-                              : -std::numeric_limits<double>::infinity();
+        math::mixture::LogMass posterior(p);
+        posterior.categorical(1., likelihood);
+        log_mass[i] = posterior.value();
     }
     const auto post = math::discrete_posterior(log_mass, std::log2(stops));
     if (!post.valid) throw std::logic_error("impossible observation");

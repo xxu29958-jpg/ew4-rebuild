@@ -1,10 +1,12 @@
 #include "rules/theater_belief_internal.hpp"
+#include "algorithms/mixture.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_tactics.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <tuple>
 #include <unordered_set>
 
@@ -18,6 +20,10 @@ struct FrontierObservation {
     int cities = 0;
     int ports = 0;
     int unseen_anchor = -1;
+    bool contested = false;
+    // Snapshot the observed prior in its original units, without a new
+    // allocation or any dependency on the lifetime of a country's state.
+    std::array<std::int16_t, 5> prior{200, 200, 200, 200, 200};
     std::vector<int> unseen_sites{};
     double seen = 0;
     double fortified = 0;
@@ -25,21 +31,23 @@ struct FrontierObservation {
     double retreating = 0;
     double advancing = 0;
     double remembered = 0;
-    bool contested = false;
 };
 
 using FrontierEvidence = std::map<int, std::map<int, FrontierObservation>>;
 
 // The v26 save holds sector marginals. Project them onto the current country's fronts
 // before the persistence transition; sector IDs can be shared by several hostile powers.
-NationalStrategyBelief infer_strategy(int owner, const std::map<int, FrontierObservation>& evidence,
-                                      const CombatCountrySnapshot& observer) {
+NationalStrategyBelief infer_strategy(int owner, const std::map<int, FrontierObservation>& evidence) {
     NationalStrategyBelief result;
     result.owner = owner;
     std::vector<std::pair<int, double>> ranked;
     int cities = 0;
     double seen = 0, remembered = 0;
     for (const auto& [sector, o] : evidence) {
+        auto& front = result.fronts[sector];
+        front.sector = sector;
+        front.unseen_anchor = o.unseen_anchor;
+        front.unseen_sites = o.unseen_sites;
         if (o.contested) {
             const double stakes = o.cities * 2.0 + std::min(4.0, (o.seen + o.remembered) / 120.0)
                                   + std::min(1.0, o.territory / 10.0);
@@ -56,50 +64,45 @@ NationalStrategyBelief infer_strategy(int owner, const std::map<int, FrontierObs
                           NationalStrategy::general_redeployment})
         result.hypotheses.push_back({strategy});
     const double mobile_budget = std::max(0.0, cities * 42.0 - seen * 0.12 - remembered * 0.25);
-    std::array<double, 6> log_weights{};
-    for (size_t h = 0; h < result.hypotheses.size(); ++h) {
-        const auto [strategy, push, unused] = result.hypotheses[h];
-        double prior = 0, total_weight = 0;
-        for (const auto& [sector, o] : evidence) {
-            auto& front = result.fronts[sector];
-            front.sector = sector;
-            front.unseen_anchor = o.unseen_anchor;
-            if (h == 0) front.unseen_sites = o.unseen_sites;
-            const int local = strategy == NationalStrategy::main_push ? (sector == push ? 0 : 4)
-                             : static_cast<int>(strategy);
-            const auto saved = observer.sector_posture_prior.find(sector);
-            prior += saved == observer.sector_posture_prior.end() ? 0.2 : saved->second[local] / 1000.0;
-            double weight = 1.0;
-            if (strategy == NationalStrategy::main_push) weight = sector == push ? 6.0 : 0.65;
-            if (strategy == NationalStrategy::defensive_consolidation) weight += std::min(3, o.cities);
-            if (strategy == NationalStrategy::maritime_projection) weight += 4 * o.ports;
-            front.allocation[h] = weight;
-            total_weight += weight;
-        }
-        log_weights[h] = std::log(0.05 + 0.75 * prior / static_cast<double>(evidence.size()));
-        for (const auto& [sector, o] : evidence) {
-            auto& f = result.fronts.at(sector);
-            const double share = f.allocation[h] /= total_weight;
-            const double coverage = o.territory ? static_cast<double>(o.inspected) / o.territory : 0.0;
-            f.hidden_strength[h] = mobile_budget * share * (1.0 - coverage);
-            // Poisson sightings under a thinned national force process. A swept empty front
-            // contributes exp(-rate * coverage); an unsurveyed empty front contributes one.
-            const double rate = 0.20 + (3.0 + std::min(6, cities)) * share;
-            log_weights[h] += algorithms::poisson_log_evidence(std::min(8.0, o.seen / 100.0), rate, coverage);
-            // Categorical likelihoods for identified formations' posture and last-sighting velocity.
-            for (const auto& [mass, matches] : {std::pair{o.fortified, strategy == NationalStrategy::defensive_consolidation},
-                    {o.maritime, strategy == NationalStrategy::maritime_projection},
-                    {o.retreating, strategy == NationalStrategy::general_redeployment},
-                    {o.advancing, sector == push}})
-                log_weights[h] += algorithms::categorical_log_evidence(std::min(3.0, mass / 140.0), matches ? 0.65 : 0.25);
-        }
-    }
-    const size_t n = result.hypotheses.size();
-    algorithms::normalize_log_masses(std::span(log_weights).first(n));
-    for (size_t i = 0; i < n; ++i) {
-        result.hypotheses[i].probability = log_weights[i];
-        for (auto& [sector, f] : result.fronts) f.marginal_allocation += result.hypotheses[i].probability * f.allocation[i];
-    }
+    // Project the observation once. The inference routine only sees public
+    // aggregates, relative weights and the current observer's saved priors.
+    namespace mix = algorithms::mixture;
+    const auto project = [&](const auto& item) {
+        const auto& [sector, o] = item;
+        auto& f = result.fronts.at(sector);
+        const double coverage = o.territory ? static_cast<double>(o.inspected) / o.territory : 0.0;
+        return mix::Row<6>{f.allocation, f.hidden_strength, f.marginal_allocation, coverage};
+    };
+    const auto component = [&](const auto& item, std::size_t h) {
+        const auto& [sector, o] = item;
+        const auto& [strategy, push, unused] = result.hypotheses[h];
+        const int local = strategy == NationalStrategy::main_push ? (sector == push ? 0 : 4)
+                         : static_cast<int>(strategy);
+        double weight = 1.0;
+        if (strategy == NationalStrategy::main_push) weight = sector == push ? 6.0 : 0.65;
+        if (strategy == NationalStrategy::defensive_consolidation) weight += std::min(3, o.cities);
+        if (strategy == NationalStrategy::maritime_projection) weight += 4 * o.ports;
+        return mix::Component{weight, o.prior[local] / 1000.0};
+    };
+    const auto prior = [](std::size_t, const mix::Totals& total) {
+        return 0.05 + 0.75 * total.prior / static_cast<double>(total.rows);
+    };
+    const auto observe = [&](const auto& item, std::size_t h, double share, double coverage, mix::LogMass& log) {
+        const auto& [sector, o] = item;
+        const auto& [strategy, push, unused] = result.hypotheses[h];
+        const double rate = 0.20 + (3.0 + std::min(6, cities)) * share;
+        log.poisson(std::min(8.0, o.seen / 100.0), rate, coverage);
+        for (const auto& [mass, matches] : {std::pair{o.fortified, strategy == NationalStrategy::defensive_consolidation},
+                {o.maritime, strategy == NationalStrategy::maritime_projection},
+                {o.retreating, strategy == NationalStrategy::general_redeployment},
+                {o.advancing, sector == push}})
+            log.categorical(std::min(3.0, mass / 140.0), matches ? 0.65 : 0.25);
+    };
+    const auto posterior = mix::infer<6>(result.hypotheses.size(), mobile_budget, evidence,
+                                         project, component, prior, observe);
+    if (!posterior) throw std::logic_error("Invalid national observation model");
+    for (std::size_t h = 0; h < result.hypotheses.size(); ++h)
+        result.hypotheses[h].probability = (*posterior)[h];
     return result;
 }
 
@@ -378,10 +381,12 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
     std::vector<double> national_variance(sector_count);
     for (auto& [owner, fronts] : evidence) {
         for (auto& [sector, front] : fronts) {
+            const auto saved = nation.sector_posture_prior.find(sector);
+            if (saved != nation.sector_posture_prior.end()) front.prior = saved->second;
             front.contested = obs[sector].has_friendly_land || obs[sector].has_own_presence || front.seen > 0 || front.remembered > 0 ||
                               front.inspected > 0;
         }
-        auto national = infer_strategy(owner, fronts, nation);
+        auto national = infer_strategy(owner, fronts);
         for (const auto& [sec, f] : national.fronts) {
             algorithms::MixtureMoments moments;
             for (size_t h = 0; h < national.hypotheses.size(); ++h) {
