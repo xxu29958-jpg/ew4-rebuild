@@ -38,13 +38,18 @@ def study(root, mode):
                                    cvt_centroids=qd.build_cvt_centroids_3d(8, 1, 60, 2)
                                    if mode == "cvt3d" else None)
 
+    proposals = {}
+
     def evaluate(g, eid):
+        proposals[eid] = tuple(g)
         # Competing ways to allocate finite hours to four service lines.
         value = sum(min(x, cap) for x, cap in zip(g, (3, 9, 8, 5))) - max(0, sum(g) - 27)
         return [g[0] / 20, g[1] / 20, g[2] / 20], value, {"eid": eid}
 
     golden = archive()
     qd.run_map_elites(evaluate, golden, space, n_generations=3, **settings)
+    original = proposals.copy()
+    proposals.clear()
     ckpt = root / (mode + ".json")
     other = archive()
     qd.run_map_elites(evaluate, other, space, n_generations=1, max_workers=3,
@@ -61,6 +66,7 @@ def study(root, mode):
     reject(lambda: qd.run_map_elites(lambda g, i: ([0., 0., 0.], float("nan"), {}), resumed, space, **settings))
     require(resumed.to_dict() == other.to_dict())
     qd.run_map_elites(evaluate, resumed, space, n_generations=2, max_workers=2, **settings)
+    require(len(proposals) == 34 and proposals == original)
     require(resumed.total_evaluations == 34 and resumed.to_dict() == golden.to_dict())
     require(list(resumed.cells) == list(golden.cells))
     loaded["total_evaluations"] += 1
