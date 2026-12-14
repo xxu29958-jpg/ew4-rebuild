@@ -648,6 +648,43 @@ void test_oep_shared_refill_budget(const CombatDefinitions& defs) {
           "A middle and a final replacement spent the same saved comparison twice");
 }
 
+void test_movement_without_a_strike(const CombatDefinitions& defs) {
+    const CandidateDecision active(0, true);
+    auto run = [&](bool support, int defender, int round) {
+        auto tb = make_board(9, 5, true);
+        tb.battle.round = round;
+        auto& b = tb.pos;
+        if (support) b.tiles[22].construction = ConstructionSnapshot{0, 2, -1, false, 0, 125, 30, 45};
+        b.tiles[22].unit = make_unit(b, defs, 0, defender);
+        b.tiles[14].unit = make_unit(b, defs, 2, 88);
+        b.tiles[21].unit = make_unit(b, defs, 2, 20);
+        if (support) b.tiles[12].unit = make_unit(b, defs, 0, 80);
+        FrontOrder order;
+        order.target = 22;
+        order.sector = 0;
+        const AiUnitRequest lead{21, {AiCategory::attack, AiCategory::tactical_move, AiCategory::wait}};
+        const auto vis = compute_theater_visibility(b, defs, 0);
+        const auto before = b;
+        OepClusterDiagnostics d{};
+        const auto plan = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, lead, &order, vis, nullptr, &d);
+        check(plan && d.ran_oep && d.cluster_friendly_count == 1 + int(support) &&
+              d.cluster_enemy_count == 2 && b == before, "Expected an isolated cavalry decision");
+        apply_plan(tb, defs, 0, *plan);
+        return d;
+    };
+    // One redundant move can make room for a new reply. If that same
+    // move occurs in both rounds, the saving may still be spent only once.
+    const auto open = run(false, 50, 2);
+    const auto shared = run(true, 100, 2);
+    const auto unused = run(true, 10, 4);
+    check(open.ply1_replays == 4 && open.selected_rank == -33,
+          "A move was deepened twice solely because of an unused cavalry follow-up");
+    check(shared.ply1_replays <= 6 && shared.selected_rank == -46,
+          "Both the mid round and the final used a single inactive follow-up saving");
+    check(unused.ply1_replays <= 7 && unused.selected_rank > 356,
+          "An unused middle-round comparison should still reach the eligible alternative");
+}
+
 void test_oep_evaluation_identity() {
     using namespace ew4::rules::oep_detail;
     ClusterContext ctx{};
@@ -666,35 +703,81 @@ void test_oep_evaluation_identity() {
     b.order = {3, 0, 2, 1};
     b.blitz_idx[1] = 1;
     b.signature = compute_genome_signature(b, 4);
-    check(evaluation_key(ctx, a, false) != evaluation_key(ctx, b, false) &&
-          evaluation_key(ctx, a, true) == evaluation_key(ctx, b, true),
+    check(evaluation_key(ctx, a, OepIdentity::genome) != evaluation_key(ctx, b, OepIdentity::genome) &&
+          evaluation_key(ctx, a, OepIdentity::active_orders) == evaluation_key(ctx, b, OepIdentity::active_orders),
           "Idle ordering is inert for execution but distinct for mutation");
     for (int i = 0; i < 3; ++i) {
         auto other = b;
         if (i == 0) std::swap(other.order[1], other.order[2]);
         if (i == 1) other.action_idx[0] = 2;
         if (i == 2) other.blitz_idx[2] = 1;
-        check(evaluation_key(ctx, other, true) != evaluation_key(ctx, a, true),
+        check(evaluation_key(ctx, other, OepIdentity::active_orders) != evaluation_key(ctx, a, OepIdentity::active_orders),
               "Preserve active order, selected action and blitz");
     }
+    auto march = a;
+    march.blitz_idx[0] = 1;
+    check(evaluation_key(ctx, a, OepIdentity::active_orders) != evaluation_key(ctx, march, OepIdentity::active_orders) &&
+          evaluation_key(ctx, a, OepIdentity::genome) != evaluation_key(ctx, march, OepIdentity::genome) &&
+          evaluation_key(ctx, a, OepIdentity::simulation) == evaluation_key(ctx, march, OepIdentity::simulation),
+          "Only a simulation may ignore a pure move's follow-up");
+    auto& order = ctx.actions[0][1];
+    ctx.initial_state.friendlies[0].tile_idx = 1;
+    order.target_idx = 3;
+    order.landing_idx = 2;
+    ctx.blitz_counts[0] = 2;
+    const auto separate = [&]() {
+        return evaluation_key(ctx, a, OepIdentity::simulation) != evaluation_key(ctx, march, OepIdentity::simulation);
+    };
+    for (const auto kind : {OepActionKind::attack_only, OepActionKind::move_attack}) {
+        order.kind = kind;
+        ctx.blitz_options[0][1] = {OepActionKind::attack_only, 4, 1};
+        check(separate(), "An attack may still strike a different defender");
+        ctx.blitz_options[0][1] = {OepActionKind::attack_only, 3, 0};
+        check(!separate(), "A blitz cannot hit the defender whose defeat enabled it");
+        ctx.blitz_options[0][1] = {OepActionKind::move_only, 3, -1};
+        check(separate() == (kind == OepActionKind::attack_only),
+              "Only a stationary strike can preserve a move into the vacated site");
+    }
+    order.landing_idx = 1;
+    check(separate(), "A zero-length move must not be assumed to consume movement");
+    order.kind = OepActionKind::move_only;
+    // A score found through the second address must still be copied into
+    // the original slot. Overwriting the hinted entry cannot create a hit.
+    OepEvaluationCache indexed{};
+    const auto first = evaluation_key(ctx, a, OepIdentity::active_orders);
+    const auto alternate = evaluation_key(ctx, march, OepIdentity::active_orders);
+    const auto identity = evaluation_key(ctx, a, OepIdentity::simulation);
+    auto& original = indexed.shallow_slot(identity, &first);
+    original = {identity, a};
+    original.result.ply1_score = -19;
+    auto& copy = indexed.shallow_slot(identity, &alternate);
+    check(&original != &copy && copy.result.ply1_score == -19,
+          "Equivalent moves in different slots must share only their simulated score");
+    copy = {alternate, march};
+    copy.result.ply1_score = 8;
+    original = {alternate, march};
+    original.result.ply1_score = 7;
+    check(indexed.shallow_slot(identity, &first).key != identity,
+          "A stale hint produced a false hit");
+
     auto inverse = a;
     std::swap(inverse.order[0], inverse.order[2]);
     a.signature = 50;
     inverse.signature = 30;
     b.signature = 10;
     std::array<OepGenome, 8> admitted{a, inverse, b};
-    check(refill_oep_finalists(ctx, admitted, 3, 3, {}) == 2 && admitted[0].signature == 10,
+    check(refill_oep_finalists(ctx, admitted, 3, 3, {}, OepIdentity::simulation).kept == 2 && admitted[0].signature == 10,
           "Preserve the original tie winner even if a shallow copy was ranked later");
     auto extra = a;
     extra.action_idx[0] = 2;
     extra.signature = 1;
     const std::array candidates{a, b, extra};
     admitted = {a, b, inverse};
-    check(refill_oep_finalists(ctx, admitted, 3, 2, candidates) == 3 &&
+    check(refill_oep_finalists(ctx, admitted, 3, 2, candidates, OepIdentity::simulation).kept == 3 &&
           admitted[1].signature == 30 && admitted[2].signature == 1,
           "Keep the protected entry and fill one released ordinary slot");
     admitted = {a, inverse, b};
-    check(refill_oep_finalists(ctx, admitted, 3, 2, candidates) == 2,
+    check(refill_oep_finalists(ctx, admitted, 3, 2, candidates, OepIdentity::simulation).kept == 2,
           "A redundant protection slot is not a new ordinary search slot");
     OepEvaluationCache cache{};
     a.ply1_score = 0;
@@ -706,19 +789,19 @@ void test_oep_evaluation_identity() {
     auto duplicate = a;
     duplicate.rank_key = 0;
     duplicate.has_ply2 = false;
-    cache.remember(evaluation_key(ctx, a, false), a);
-    check(cache.restore(evaluation_key(ctx, duplicate, false), duplicate) &&
+    cache.remember(evaluation_key(ctx, a, OepIdentity::genome), a);
+    check(cache.restore(evaluation_key(ctx, duplicate, OepIdentity::genome), duplicate) &&
           duplicate.rank_key == -42 && duplicate.has_ply2 && duplicate.potential_delta == -2,
           "A shallow copy cannot evade a completed negative evaluation");
-    check(!cache.restore(evaluation_key(ctx, b, false), b), "No cross-genotype deep feedback");
+    check(!cache.restore(evaluation_key(ctx, b, OepIdentity::genome), b), "No cross-genotype deep feedback");
     OepEvaluationCache flat{};
     a.has_ply2 = false;
     a.ply2_delta = a.total_score = a.ply1_score = 0;
     a.rank_key = 0;
     a.potential_delta = 0;
-    flat.remember(evaluation_key(ctx, a, true), a);
+    flat.remember(evaluation_key(ctx, a, OepIdentity::active_orders), a);
     const auto before = b;
-    check(flat.restore(evaluation_key(ctx, b, true), b) && !b.has_ply2 && !b.has_ply3 &&
+    check(flat.restore(evaluation_key(ctx, b, OepIdentity::active_orders), b) && !b.has_ply2 && !b.has_ply3 &&
           b.rank_key == 0 && b.order == before.order && b.blitz_idx == before.blitz_idx &&
           b.signature == before.signature, "A horizon with no reply is complete and preserves genes");
 }
@@ -2561,6 +2644,7 @@ int main() {
     if (CandidateDecision::built) run("test_shared_retreat_landing", [&] { test_shared_retreat_landing(defs); });
     if (CandidateDecision::built) run("test_rollout_movement_order", [&] { test_rollout_movement_order(defs); });
     if (CandidateDecision::built) run("test_single_unit_budget", [&] { test_single_unit_budget(defs); });
+    if (CandidateDecision::built) run("test_movement_without_a_strike", [&] { test_movement_without_a_strike(defs); });
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });

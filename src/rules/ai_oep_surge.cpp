@@ -300,16 +300,16 @@ int place_surge_seed(const ClusterContext& ctx, std::span<OepGenome> population)
     // to store the proposal only after seeing the full initial population.
     auto proposal = population[first_diverse];
     if (!make_surge_seed(ctx, proposal)) return -1;
-    const auto wanted = evaluation_key(ctx, proposal, false);
+    const auto wanted = evaluation_key(ctx, proposal, OepIdentity::genome);
     std::size_t replace = population.size();
     for (std::size_t i = 0; i < population.size(); ++i) {
-        const auto key = evaluation_key(ctx, population[i], false);
+        const auto key = evaluation_key(ctx, population[i], OepIdentity::genome);
         if (key == wanted) return static_cast<int>(i);
         if (i < first_diverse || replace < population.size()) continue;
         // Exact identity includes wait positions, order and blitz choices.
         // Prefer a spare diversity slot before compacting opening profiles.
         for (std::size_t j = 0; j < i; ++j) {
-            if (evaluation_key(ctx, population[j], false) == key) {
+            if (evaluation_key(ctx, population[j], OepIdentity::genome) == key) {
                 replace = i;
                 break;
             }
@@ -321,10 +321,10 @@ int place_surge_seed(const ClusterContext& ctx, std::span<OepGenome> population)
     if (replace == population.size()) {
         replace = first_diverse;
         for (std::size_t i = 1; i <= 5; ++i) {
-            const auto key = evaluation_key(ctx, population[i], false);
+            const auto key = evaluation_key(ctx, population[i], OepIdentity::genome);
             const auto opening = population.first(first_diverse);
             if (std::any_of(opening.begin(), opening.end(), [&](const OepGenome& other) {
-                    return &other != &population[i] && evaluation_key(ctx, other, false) == key;
+                    return &other != &population[i] && evaluation_key(ctx, other, OepIdentity::genome) == key;
                 })) {
                 population[i] = population[first_diverse];
                 break;

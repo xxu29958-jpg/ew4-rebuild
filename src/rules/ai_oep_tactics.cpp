@@ -210,11 +210,15 @@ std::optional<AiPlan> plan_oep_tactical_action(
     const bool reclaim = ctx.theater_rollout && !trial.has_value();
     const bool propagate = trial == 2 || trial == 4;
     const bool diverse_final = reclaim || trial == 3 || trial == 4;
+    const bool merge_followups = reclaim && std::any_of(ctx.blitz_counts.begin(), ctx.blitz_counts.begin() + n_units,
+                                                   [](int count) { return count > 1; });
+    const auto action_identity = merge_followups ? OepIdentity::simulation : OepIdentity::active_orders;
+    const auto reply_identity = propagate ? OepIdentity::genome : action_identity;
     std::optional<OepEvaluationCache> scores;
     if (reclaim || trial.value_or(0) > 0) scores.emplace();
     const auto reuse_deep = [&](OepGenome& g) {
         // In propagation modes, share feedback only between exact genotypes.
-        if (!scores || !scores->restore(evaluation_key(ctx, g, !propagate), g)) return false;
+        if (!scores || !scores->restore(evaluation_key(ctx, g, reply_identity), g)) return false;
         if (diagnostics) ++diagnostics->reused_horizons;
         return true;
     };
@@ -223,8 +227,13 @@ std::optional<AiPlan> plan_oep_tactical_action(
         OepEvaluationKey key{};
         if (scores) {
             if (propagate && reuse_deep(g)) return;
-            key = evaluation_key(ctx, g, true);
-            slot = &scores->shallow_slot(key);
+            key = evaluation_key(ctx, g, action_identity);
+            if (merge_followups) {
+                const auto orders = evaluation_key(ctx, g, OepIdentity::active_orders);
+                slot = &scores->shallow_slot(key, &orders);
+            } else {
+                slot = &scores->shallow_slot(key);
+            }
             if (slot->result.ply1_score != std::numeric_limits<int>::min() && slot->key == key) {
                 OepEvaluationCache::copy_scores(g, slot->result);
                 if (diagnostics) ++diagnostics->reused_ply1;
@@ -252,7 +261,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     // Evaluate baseline with flexible horizon too so baseline_score is on the exact same scale!
     if (!flex_disabled) {
         evaluate_flexible_horizon(ctx, pop[0], baseline_s1, true, diagnostics);
-        if (scores) scores->remember(evaluation_key(ctx, pop[0], !propagate), pop[0]);
+        if (scores) scores->remember(evaluation_key(ctx, pop[0], reply_identity), pop[0]);
     }
     const int baseline_total_score = pop[0].total_score;
     // Retain a copy independently of the breeding population. A later
@@ -347,26 +356,27 @@ std::optional<AiPlan> plan_oep_tactical_action(
         (void)simulate_ply1_genome(ctx, g, scratch_s1);
         if (diagnostics) ++diagnostics->ply1_replays;
         evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
-        if (scores) scores->remember(evaluation_key(ctx, g, !propagate), g);
+        if (scores) scores->remember(evaluation_key(ctx, g, reply_identity), g);
     };
     // Keep the original breeding pool and its mid-generation feedback.
     // Deferred alternatives compete only after all finalists have been scored.
     std::optional<decltype(pop)> deferred;
     int original_calls = 1; // greedy baseline
     int saved_mid = 0;
+    int merged_followups_mid = 0;
     const auto needs_reply = [](const OepGenome& g) { return !g.has_ply2 && !g.has_ply3; };
     auto eval_unique_elites_flex = [&](int k_limit) {
         if (flex_disabled || k_limit <= 0) return;
-        std::array<std::uint64_t, 24> evaluated_sigs{};
+        std::array<const OepGenome*, 24> evaluated{};
         int eval_cnt = 0;
         for (int i = 0; i < pop_size && eval_cnt < k_limit; ++i) {
             auto& g = pop[static_cast<std::size_t>(i)];
             bool dup = false;
             for (int s = 0; s < eval_cnt; ++s) {
-                if (evaluated_sigs[static_cast<std::size_t>(s)] == g.signature) { dup = true; break; }
+                if (evaluated[static_cast<std::size_t>(s)]->signature == g.signature) { dup = true; break; }
             }
             if (dup) continue;
-            evaluated_sigs[static_cast<std::size_t>(eval_cnt++)] = g.signature;
+            evaluated[static_cast<std::size_t>(eval_cnt++)] = &g;
             if (needs_reply(g)) ++original_calls;
             deepen(g);
             if (better(g, earlier)) earlier = g;
@@ -374,6 +384,19 @@ std::optional<AiPlan> plan_oep_tactical_action(
         if (reclaim) {
             saved_mid = original_calls - scores->count;
             if (saved_mid > 0) deferred = pop;
+            if (merge_followups && saved_mid > 0) {
+                // Separate savings from idle order (already budgeted) from
+                // distinct requests that differ only by an unused follow-up.
+                std::array<OepEvaluationKey, 25> actions{};
+                actions[0] = evaluation_key(ctx, scores->deep[0].result, OepIdentity::active_orders);
+                int count = 1;
+                for (int i = 0; i < eval_cnt; ++i) {
+                    const auto key = evaluation_key(ctx, *evaluated[i], OepIdentity::active_orders);
+                    if (std::find(actions.begin(), actions.begin() + count, key) == actions.begin() + count)
+                        actions[count++] = key;
+                }
+                merged_followups_mid = count - scores->count;
+            }
         }
         if (propagate) {
             for (int i = 0; i < pop_size; ++i) {
@@ -562,8 +585,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
             // Preserve all original admissions (including relief and small-group
             // safeguards) before filling redundant ordinary slots. Equal actions
             // have equal deep scores, so keep the original lowest-signature tie.
-            fin_count = refill_oep_finalists(ctx, finalists, fin_count, ordinary_finalists,
-                                             std::span<const OepGenome>(pop.data(), pop_size));
+            const auto filled = refill_oep_finalists(ctx, finalists, fin_count, ordinary_finalists,
+                                                       std::span<const OepGenome>(pop.data(), pop_size), action_identity);
+            fin_count = filled.kept;
+            // A choice merged here may be the same pair paid for at mid-round.
+            // Reserve the new savings for final admissions before any leftovers.
+            saved_mid -= std::min(merged_followups_mid, filled.added);
         }
         for (int i = 0; i < fin_count; ++i) {
             auto& fg = finalists[static_cast<std::size_t>(i)];

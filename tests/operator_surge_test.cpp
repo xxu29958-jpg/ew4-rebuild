@@ -363,7 +363,7 @@ void surge_selection_receipt() {
         std::array<OepGenome, 10> pool;
         pool.fill(hold);
         pool[8] = shot;
-        const auto key = [&](const auto& row) { return evaluation_key(ctx, row, false); };
+        const auto key = [&](const auto& row) { return evaluation_key(ctx, row, OepIdentity::genome); };
         expect(place_surge_seed(ctx, std::span(pool).first(8)) < 0 &&
                    std::all_of(pool.begin(), pool.begin() + 8, [&](const auto& r) { return key(r) == key(hold); }),
                "small populations must not sacrifice protected seeds");

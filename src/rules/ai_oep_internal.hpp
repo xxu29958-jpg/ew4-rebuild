@@ -437,26 +437,52 @@ struct OepGenome {
 // Preserve the original genome (including idle slots) for crossover, U and ties.
 using OepEvaluationKey = std::array<std::uint16_t, kMaxClusterFriendly>;
 
+enum class OepIdentity { genome, active_orders, simulation };
+
+// Mirror only unconditional control flow in simulate_ply1_genome. Leave
+// conditional choices distinct even when a particular forecast misses a kill.
+inline bool blitz_can_change_rollout(const OepAction& first, const BlitzOption& next, int origin) noexcept {
+    if (first.kind == OepActionKind::move_only) return false;
+    // A blitz runs immediately after the original defender was removed.
+    if (next.kind == OepActionKind::attack_only) return next.dest_idx != first.target_idx;
+    // A successful relocation spends movement. It can still permit a strike.
+    return next.kind != OepActionKind::move_only || first.kind != OepActionKind::move_attack ||
+           first.landing_idx == origin;
+}
+
 inline OepEvaluationKey evaluation_key(const ClusterContext& ctx, const OepGenome& g,
-                                       bool skip_wait) noexcept {
+                                       OepIdentity identity) noexcept {
     static_assert(kMaxClusterFriendly <= 8 && kMaxUnitActions <= 16 && kMaxBlitzOptions <= 16);
     OepEvaluationKey key{};
     int length = 0;
     for (int i = 0; i < ctx.initial_state.friendly_count; ++i) {
         const int u = g.order[i];
         const int a = g.action_idx[u];
-        if (skip_wait && ctx.actions[u][a].kind == OepActionKind::wait) continue;
-        key[length++] = static_cast<std::uint16_t>(((u + 1) << 8) | (a << 4) | g.blitz_idx[u]);
+        int follow = g.blitz_idx[u];
+        if (identity != OepIdentity::genome) {
+            const auto& action = ctx.actions[u][a];
+            if (action.kind == OepActionKind::wait) continue;
+            if (identity == OepIdentity::simulation && follow > 0 &&
+                !blitz_can_change_rollout(action, ctx.blitz_options[u][follow], ctx.initial_state.friendlies[u].tile_idx))
+                follow = 0;
+        }
+        key[length++] = static_cast<std::uint16_t>(((u + 1) << 8) | (a << 4) | follow);
     }
     return key;
 }
 
-inline int refill_oep_finalists(const ClusterContext& ctx, std::array<OepGenome, 8>& finalists,
-                                int count, int ordinary, std::span<const OepGenome> candidates) noexcept {
+struct OepFinalistCount {
+    int kept;
+    int added;
+};
+
+inline OepFinalistCount refill_oep_finalists(const ClusterContext& ctx, std::array<OepGenome, 8>& finalists,
+                                             int count, int ordinary, std::span<const OepGenome> candidates,
+                                             OepIdentity identity) noexcept {
     std::array<OepEvaluationKey, 8> keys{};
     int kept = 0, released = 0;
     for (int i = 0; i < count; ++i) {
-        const auto key = evaluation_key(ctx, finalists[i], true);
+        const auto key = evaluation_key(ctx, finalists[i], identity);
         const auto found = std::find(keys.begin(), keys.begin() + kept, key);
         if (found != keys.begin() + kept) {
             auto& previous = finalists[found - keys.begin()];
@@ -467,20 +493,21 @@ inline int refill_oep_finalists(const ClusterContext& ctx, std::array<OepGenome,
         keys[kept] = key;
         finalists[kept++] = finalists[i];
     }
+    const int unique = kept;
     for (const auto& g : candidates) {
         if (!released || kept >= count) break;
-        const auto key = evaluation_key(ctx, g, true);
+        const auto key = evaluation_key(ctx, g, identity);
         if (std::find(keys.begin(), keys.begin() + kept, key) != keys.begin() + kept) continue;
         keys[kept] = key;
         finalists[kept++] = g;
         --released;
     }
-    return kept;
+    return {kept, kept - unique};
 }
 
 struct OepEvaluationCache {
     struct Entry {
-        OepEvaluationKey key;
+        OepEvaluationKey key{};
         OepGenome result;
     };
     // One baseline, at most 24 mid-generation elites, and at most 8 finalists.
@@ -488,6 +515,7 @@ struct OepEvaluationCache {
     int count = 0;
     // Direct-mapped shallow cache. A collision only causes recomputation.
     std::array<Entry, 32> shallow;
+    std::array<std::uint8_t, 32> recent{};
 
     static void copy_scores(OepGenome& dst, const OepGenome& src) noexcept {
         dst.ply1_score = src.ply1_score;
@@ -509,10 +537,23 @@ struct OepEvaluationCache {
         return false;
     }
 
-    Entry& shallow_slot(const OepEvaluationKey& key) noexcept {
-        unsigned hash = 0;
-        for (auto x : key) hash = (hash ^ x) * 16777619u;
-        return shallow[(hash ^ (hash >> 16)) % shallow.size()];
+    Entry& shallow_slot(const OepEvaluationKey& key, const OepEvaluationKey* orders = nullptr) noexcept {
+        const auto index = [&](const OepEvaluationKey& k) {
+            unsigned hash = 0;
+            for (auto x : k) hash = (hash ^ x) * 16777619u;
+            return (hash ^ (hash >> 16)) % shallow.size();
+        };
+        if (!orders) return shallow[index(key)];
+
+        // Write to the original address so merging moves cannot evict an
+        // unrelated result sooner. The hint may be stale. Verify the full key.
+        const auto home = index(*orders);
+        auto& slot = shallow[home];
+        auto& hint = recent[index(key)];
+        const auto& other = shallow[hint];
+        if (slot.key != key && other.key == key) slot = other;
+        hint = static_cast<std::uint8_t>(home);
+        return slot;
     }
 
     void remember(const OepEvaluationKey& key, const OepGenome& g) noexcept {
