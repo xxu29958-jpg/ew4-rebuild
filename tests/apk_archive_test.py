@@ -7,7 +7,7 @@ import warnings
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from apk_archive import assemble_apk
+from apk_archive import assemble_apk, native_inputs
 
 
 class ApkArchiveTests(unittest.TestCase):
@@ -76,6 +76,16 @@ class ApkArchiveTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 assemble_apk(Path(directory) / "unused.apk", output, [])
             self.assertEqual(output.read_bytes(), b"protected")
+
+    def test_native_receipt_includes_compiled_model(self):
+        root = Path(__file__).resolve().parents[1]
+        files = native_inputs(root)
+        self.assertEqual(len(files), len(set(files)))
+        self.assertTrue(all(p.is_file() for p in files))
+        self.assertIn(root / "src/rules/calibrated_combat_weights.inl", files)
+        self.assertIn(root / "src/rules/calibrated_combat_model.cpp", files)
+        self.assertIn(root / "src/algorithms/bayesian.hpp", files)
+        self.assertFalse(any(p.is_relative_to(root / "tests") for p in files))
 
     def test_repository_android_builder_requests_16kib_page_alignment(self):
         builder = (Path(__file__).resolve().parents[1] / "tools" / "build_android.py").read_text(encoding="utf-8")

@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-15 · Android 构建清单包含校准模型
+
+[#118](https://github.com/xxu29958-jpg/ew4-rebuild/issues/118) 对照 84ace85 的两种架构。各有 203 个仓库文件出现在编译依赖记录，旧清单各漏记了同一份 `calibrated_combat_weights.inl`。现按[统一枚举](../tools/apk_archive.py)生成指纹输入，两套依赖中遗漏均为零。[归档测试](../tests/apk_archive_test.py) 5 项通过。没有改动模型或旧产物，本项只验证清单覆盖，实际新包另验。
+
 ## 2026-12-15 · 先移动再行动的资格与后续调度
 
 [问题 #117](https://github.com/xxu29958-jpg/ew4-rebuild/issues/117) 已在研究分支修正。排序、对方回应、己方续步和首令检查读取实际推演到达后的状态。439 份原输入有 6 份首步变化，其中 2 份主动等待。五个窗口观察到玩家接手，双方损耗、换序和资源取舍见[行为回执](../evidence/ai-coordination-20261212/arrival99.md)。没有证明胜率提高。尚待双端候选更新。

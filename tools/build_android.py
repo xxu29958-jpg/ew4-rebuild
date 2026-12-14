@@ -12,7 +12,7 @@ from presentation_assets import stage_presentation
 from classic_scenarios import classic_scenario_paths
 from art_assets import stage_artwork
 from campaign_print_assets import compile_towns, verify_print
-from apk_archive import APK_ENTRY_TIME, assemble_apk
+from apk_archive import APK_ENTRY_TIME, assemble_apk, native_inputs
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--assets', type=Path, required=True)
@@ -268,7 +268,7 @@ with zipfile.ZipFile(apk) as archive:
     if challenge and hashlib.sha256(archive.read('assets/challenge.ew4save')).hexdigest() != challenge:
         raise ValueError('Packaged challenge checksum mismatch')
     assert archive.testzip() is None
-source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'android').glob('*.hpp')),*sorted((repo/'cmake').glob('*.cmake')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
+source_files=[*native_inputs(repo),*sources,repo/'android/AndroidManifest.xml',Path(__file__),repo/'tools/presentation_assets.py']
 receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':profile_assets,'assets':copied,'presentation':presentation,
          'candidate_1805':args.candidate_1805, 'challenge_sha256':challenge,
          'enhanced_theater_operators':'11' if args.candidate_1805 else '00',

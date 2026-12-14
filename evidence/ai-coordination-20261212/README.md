@@ -30,6 +30,8 @@
 
 [移动后再行动](arrival99.md)核对资格、三层分离、真实首令和五个玩家接手窗口。
 
+2026-12-15　[#118](https://github.com/xxu29958-jpg/ew4-rebuild/issues/118) 补上直接编入的校准权重。旧两种架构各 203 项仓库依赖，清单覆盖从 202 到 203。见[清单测试](../../tests/apk_archive_test.py)。
+
 当前试玩见 [84ace85 规则适配选择算法](release63.md)和[离线核验](verify-release63.py)。启用版双端走到第 3 回合，94 条事件与 7 对存档状态一致。普通手机和最终版 24 小时未签收。
 
 [96 节点配对重算](competition70.md)与[核验入口](verify-competition70.py)按完整指令识别同一普通方案，分开统计降级、改令与共同轮次。

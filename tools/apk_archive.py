@@ -5,6 +5,15 @@ import zipfile
 APK_ENTRY_TIME = (1980, 1, 1, 0, 0, 0)
 
 
+def native_inputs(repo):
+    """Files hashed by the Android receipt, including directly compiled model data."""
+    files = [repo / "CMakeLists.txt", *sorted((repo / "cmake").glob("*.cmake"))]
+    for tree in ("android", "src"):
+        for extension in ("cpp", "hpp", "inl"):
+            files.extend(sorted((repo / tree).rglob("*." + extension)))
+    return files
+
+
 def assemble_apk(resource_apk, destination, additions):
     """Merge AAPT output with compiled files; reject ambiguous duplicate names."""
     destination = Path(destination)
