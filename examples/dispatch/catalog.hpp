@@ -3,6 +3,7 @@
 #include "planner.hpp"
 
 #include <array>
+#include <string>
 #include <vector>
 
 namespace dispatch {
@@ -28,6 +29,14 @@ struct Catalog {
     Manifest assemble(Manifest order, Manifest primary, Manifest fallback) const;
     std::vector<Manifest> reactions() const;
 };
+
+// Offline capacity audit. Each cell is a minimum pair of regional loads.
+struct RegionalReport {
+    int legal = 0;
+    unsigned peak = 0;
+    std::string cells;
+};
+RegionalReport audit_regions(const Catalog& book);
 
 std::vector<Offer> generate(const Catalog& book, Cost& cost);
 Offer proposal(const Catalog& book, Manifest loads, bool extra);

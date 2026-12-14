@@ -56,6 +56,16 @@ python -B -I -S examples/dispatch/witness.py my-match --exe build/relay.exe
 
 默认要求记录来源与当前源码一致。比较已核对的不同版本时，显式指定 `--archive-source` 加旧版 results.tsv 中的 64 位 source 摘要。该参数仅供只读核验，`audit` 续玩仍使用当前程序自己的完整身份。替代图用 `--networks 文件`，替代模型用 `--replacement 模型头文件 对应程序`。程序路径必须由调用方提供，数据中不含可执行指令。
 
+**六　查两区能否同时装车**
+
+```text
+python -B -I -S examples/dispatch/witness.py my-match --exe build/relay.exe --regions
+```
+
+[两区核验](regions.cpp)用当时可见的单车报价，给每辆车各取两个配送区中能装的最大件数。一辆车只能接其中一单。[联合上界](../../src/algorithms/cover.hpp)先排除确实不够的目标，再穷举本次可报的所有清单，与权威报价对照。只在离线核验时执行，求解器选单与计费不变。
+
+每次决策检查从零到装载上限以内的 21 对最低目标。输出中 `single_shortage` 表示一边的车全算上也不够，`shared_vehicle` 表示两边争用同一辆车，`residual_conflict` 表示额度够但完整报价仍拒绝，`bookable` 表示至少一张合法清单达标。可接单仍有迟到或被抢单的风险。命令行 `relay regions` 沿用 `relay witness` 的输入，末段按第一维、再按第二维递增，依次用 `.`、`!`、`?`、`+` 标出四类结果。
+
 ## 如何接入新规则
 
 在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。

@@ -1,5 +1,5 @@
 #include "journal.hpp"
-#include "planner.hpp"
+#include "catalog.hpp"
 
 #include <algorithm>
 #include <array>
@@ -150,24 +150,25 @@ void header() {
         "right_cost", "right_revenue", "right_profit", "right_cash", "traffic", "demand", "day");
 }
 
-Match load_journal(const Network& g, const fs::path& path, Key cfg) {
+Match load_journal(const Network& g, const fs::path& path, Key cfg, std::vector<View>* views = nullptr) {
     if (fs::file_size(path) >= 8192) throw std::runtime_error("oversized journal");
     std::ifstream file(path, std::ios::binary);
     std::ostringstream in;
     in << file.rdbuf();
     if (file.bad()) throw std::runtime_error("journal read error");
-    return restore(g, in.str(), cfg);
+    return restore(g, in.str(), cfg, views);
 }
 
 // Read-only. Replay historical commands through the rules and ask the current
 // solver for one decision at the checkpoint. No file output, resume or roll-out.
-void witness(const Request& r, const fs::path& folder, const std::string& source) {
+void witness(const Request& r, const fs::path& folder, const std::string& source, bool regions) {
     if (source.size() != 64 || source.find_first_not_of("0123456789abcdef") != std::string::npos)
         throw std::invalid_argument("invalid archived source identity");
     const auto& g = *r.g;
     const auto cfg = r.configuration(source);
     auto m = load_journal(g, folder / "turn5.relay", cfg);
-    const auto full = load_journal(g, folder / "final.relay", cfg);
+    std::vector<View> history;
+    const auto full = load_journal(g, folder / "final.relay", cfg, regions ? &history : nullptr);
     if (m.seed != r.seed || m.first != r.first || m.seed != full.seed || m.first != full.first ||
         m.log.size() != 5 || full.log.size() != 2 * days || !full.world.market.finished() ||
         !std::equal(m.log.begin(), m.log.end(), full.log.begin()))
@@ -188,6 +189,14 @@ void witness(const Request& r, const fs::path& folder, const std::string& source
     for (auto* f : {&tables.actions, &tables.roots, &tables.charges, &tables.groups,
                     &tables.jobs, &tables.trips, &tables.shapes})
         std::cout << f->str() << '\n';
+    if (regions) {
+        for (const auto& seen : history) {
+            Cost work{};
+            const auto result = audit_regions(Catalog(g, seen, r.policies[seen.market.actor()], work));
+            row(std::cout, seen.market.turn, seen.market.actor(), seen.key, result.legal, result.peak, result.cells);
+        }
+        std::cout << '\n';
+    }
     if (!std::cout) throw std::runtime_error("witness output");
 }
 
@@ -248,9 +257,10 @@ int main(int argc, char** argv) try {
     using namespace dispatch;
     if (argc < 3 || argc > 5) throw std::invalid_argument(
         "relay batch networks.txt | relay audit networks.txt new_folder [checkpoint] | "
-        "relay witness networks.txt archive source_hash");
+        "relay witness|regions networks.txt archive source_hash");
     const bool audit_mode = std::string_view(argv[1]) == "audit";
-    const bool read_only = std::string_view(argv[1]) == "witness";
+    const bool regions = std::string_view(argv[1]) == "regions";
+    const bool read_only = regions || std::string_view(argv[1]) == "witness";
     if (read_only ? argc != 5 : audit_mode ? argc < 4 : (argc != 3 || std::string_view(argv[1]) != "batch"))
         throw std::invalid_argument("bad command");
     auto networks = read_networks(argv[2]);
@@ -258,7 +268,7 @@ int main(int argc, char** argv) try {
     if (read_only) {
         if (!std::getline(std::cin, line) || std::cin.peek() != std::char_traits<char>::eof())
             throw std::invalid_argument("expected exactly one archived request");
-        witness(read(networks, line), argv[3], argv[4]);
+        witness(read(networks, line), argv[3], argv[4], regions);
         return 0;
     }
     std::set<std::tuple<Key, Key, int, Key>> ids;

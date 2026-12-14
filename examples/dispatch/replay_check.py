@@ -9,7 +9,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from adapter import (DEFAULT, NETWORKS, PANEL_COLUMNS, Request, decode, identity,  # noqa: E402
                      inspect, require, run, source_sha)
-from witness import verify  # noqa: E402
+from witness import regional_totals, verify  # noqa: E402
 from panel_audit import audit, read_match  # noqa: E402
 from strategy_lab import competition, replay  # noqa: E402
 
@@ -100,6 +100,16 @@ def check_witness(folder, exe, archived=None):
         return verify([path], programs, NETWORKS, archived)
 
     require(check(folder)["totals"]["actions"] == 1, "one checkpoint")
+    counts = verify([folder], programs, NETWORKS, archived, regions=True)["totals"]
+    require(counts["markets"] == 16 and counts["targets"] == 336, "regional checks")
+    require(sum(counts[k] for k in ("bookable", "residual_conflict", "shared_vehicle", "single_shortage")) == 336,
+            "regional summary")
+    sample = b"0\t1\t55\t2\t5\t+" + b"." * 20
+    seen = [dict(turn="0", side="1", view="55")]
+    require(regional_totals(sample, seen)["single_shortage"] == 20, "regional fixture")
+    for invalid in (sample[:-1], sample + b"x", sample.replace(b"55", b"58"), sample.replace(b"5\t+", b"64\t+"),
+                    sample + b"\n" + sample):
+        refused(lambda: regional_totals(invalid, seen))
     refused(lambda: verify([folder], programs, NETWORKS, "0" * 64))
     refused(lambda: verify([folder], {}, NETWORKS, archived))
     refused(lambda: verify([folder, folder], programs, NETWORKS, archived))
