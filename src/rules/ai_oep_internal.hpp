@@ -437,7 +437,8 @@ struct OepGenome {
 // Preserve the original genome (including idle slots) for crossover, U and ties.
 using OepEvaluationKey = std::array<std::uint16_t, kMaxClusterFriendly>;
 
-enum class OepIdentity { genome, active_orders, simulation };
+enum class OepIdentity { genome, active_orders, simulation, reply };
+constexpr std::uint16_t kBlockedOpener = 0x8000;
 
 // Mirror only unconditional control flow in simulate_ply1_genome. Leave
 // conditional choices distinct even when a particular forecast misses a kill.
@@ -462,9 +463,23 @@ inline OepEvaluationKey evaluation_key(const ClusterContext& ctx, const OepGenom
         if (identity != OepIdentity::genome) {
             const auto& action = ctx.actions[u][a];
             if (action.kind == OepActionKind::wait) continue;
-            if (identity == OepIdentity::simulation && follow > 0 &&
-                !blitz_can_change_rollout(action, ctx.blitz_options[u][follow], ctx.initial_state.friendlies[u].tile_idx))
-                follow = 0;
+            if (identity == OepIdentity::simulation || identity == OepIdentity::reply) {
+                // Only an initial run of blocked moves is known to leave
+                // the board untouched. One marker per penalty, never a wait.
+                const auto& root = ctx.initial_state;
+                const auto& unit = root.friendlies[u];
+                const int dst = action.landing_idx;
+                if (identity == OepIdentity::reply && action.requires_vacant_landing && !action.surge_entry &&
+                    (length == 0 || key[length - 1] == kBlockedOpener) &&
+                    (action.kind == OepActionKind::move_only || action.kind == OepActionKind::move_attack) &&
+                    unit.alive && unit.tile_idx >= 0 && dst != unit.tile_idx && dst >= 0 && dst < root.tile_count &&
+                    root.tiles[dst].occupant_side != 0) {
+                    key[length++] = kBlockedOpener;
+                    continue;
+                }
+                if (follow > 0 && !blitz_can_change_rollout(action, ctx.blitz_options[u][follow], unit.tile_idx))
+                    follow = 0;
+            }
         }
         key[length++] = static_cast<std::uint16_t>(((u + 1) << 8) | (a << 4) | follow);
     }
@@ -540,6 +555,31 @@ struct OepEvaluationCache {
         if (!result) return false;
         copy_scores(g, *result);
         return true;
+    }
+
+    // Two different blocked leaders can leave exactly the same position
+    // and incur the same penalty. Share their reply only when requested.
+    bool restore_blocked_reply(const ClusterContext& ctx, OepGenome& g) const noexcept {
+        const auto key = evaluation_key(ctx, g, OepIdentity::reply);
+        if (key[0] != kBlockedOpener) return false;
+        for (int i = 0; i < count; ++i) {
+            if (evaluation_key(ctx, deep[i].result, OepIdentity::reply) != key) continue;
+            copy_scores(g, deep[i].result);
+            return true;
+        }
+        return false;
+    }
+
+    // Called once, after the original parent, finalist and deferred requests.
+    // Each removed record frees exactly one slot, even across multiple stages.
+    void fold_blocked_replies(const ClusterContext& ctx) noexcept {
+        const int requests = count;
+        count = 0;
+        for (int i = 0; i < requests; ++i) {
+            const auto key = evaluation_key(ctx, deep[i].result, OepIdentity::reply);
+            if (lookup(key)) continue;
+            deep[count++] = {key, deep[i].result};
+        }
     }
 
     Entry& shallow_slot(const OepEvaluationKey& key, const OepEvaluationKey* orders = nullptr) noexcept {

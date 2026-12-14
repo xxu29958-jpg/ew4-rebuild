@@ -679,6 +679,88 @@ void test_parent_feedback(const CombatDefinitions& defs) {
     apply_plan(tb, defs, 0, *plan);
 }
 
+void test_blocked_openers() {
+    using namespace ew4::rules::oep_detail;
+    ClusterContext ctx{};
+    auto& initial = ctx.initial_state;
+    initial.friendly_count = 4;
+    initial.tile_count = 8;
+    for (int u = 0; u < 4; ++u) {
+        initial.friendlies[u].alive = true;
+        initial.friendlies[u].tile_idx = static_cast<std::int8_t>(u);
+        initial.friendlies[u].start_tile_idx = static_cast<std::int8_t>(u);
+        initial.tiles[u].occupant_side = 1;
+        initial.tiles[u].occupant_slot = static_cast<std::int8_t>(u);
+        ctx.action_counts[u] = 2;
+        ctx.actions[u][1].kind = OepActionKind::move_only;
+        ctx.actions[u][1].landing_idx = static_cast<std::int8_t>(u + 1);
+        ctx.actions[u][1].requires_vacant_landing = u < 3;
+    }
+    // Two alternative openers target occupied tiles. The same other unit
+    // can still go. Neither failed opener moves or triggers a strike.
+    ctx.actions[1][1].kind = OepActionKind::move_attack;
+    ctx.actions[1][1].target_idx = 5;
+    initial.tiles[5].occupant_side = 2;
+    OepGenome a{};
+    a.order = {0, 1, 2, 3};
+    a.action_idx = {1, 0, 0, 1};
+    auto b = a;
+    b.action_idx = {0, 1, 0, 1};
+    auto idle = a;
+    idle.action_idx[0] = 0;
+    auto twice = b;
+    twice.action_idx[0] = 1;
+    const auto key = [&](const OepGenome& g) { return evaluation_key(ctx, g, OepIdentity::reply); };
+    check(key(a) == key(b), "Two equally blocked openers spent separate reply slots");
+    check(key(idle) != key(a) && key(a) != key(twice),
+          "A failed move and a voluntary wait have different costs");
+    check(evaluation_key(ctx, a, OepIdentity::active_orders) != evaluation_key(ctx, b, OepIdentity::active_orders),
+          "Retain the original orders for explicit ablation and accounting");
+    auto c = b;
+    c.action_idx[1] = 0;
+    c.action_idx[2] = 1;
+    check(key(a) == key(c), "The common suffix must not move before a blocked opener");
+    c.order = {3, 2, 0, 1}; // The first live move can now vacate the landing.
+    check(key(a) != key(c) && key(idle) != key(c) &&
+          key(c) == evaluation_key(ctx, c, OepIdentity::active_orders),
+          "Do not discard a conditional follow-up that could now succeed");
+    LocalClusterState state{};
+    const auto single = simulate_ply1_genome(ctx, a, state);
+    const auto strike = simulate_ply1_genome(ctx, b, state);
+    const auto doubled = simulate_ply1_genome(ctx, twice, state);
+    const auto wait = simulate_ply1_genome(ctx, idle, state);
+    const auto exchange = simulate_ply1_genome(ctx, c, state);
+    check(single.score == strike.score && single.score == wait.score - 6 && doubled.score == wait.score - 12 &&
+          exchange.illegal_wait_degrades == 0 && state.friendlies[2].tile_idx == 3 && state.friendlies[3].tile_idx == 4,
+          "Only the initial blocked moves incur penalties, subsequent exchanges remain executable");
+    initial.tiles[2].occupant_side = 0;
+    check(key(a) != key(b), "A visible vacancy must restore the move and strike");
+    ctx.actions[1][1].landing_idx = 5;
+    check(key(a) == key(b), "An occupied enemy landing blocks a first move too");
+    ctx.actions[1][1].surge_entry = true;
+    check(key(a) != key(b), "Keep a contingent surge entry distinct");
+    ctx.actions[1][1].surge_entry = false;
+    OepEvaluationCache scores{};
+    const auto order = [&](const OepGenome& g) { return evaluation_key(ctx, g, OepIdentity::simulation); };
+    a.rank_key = -37;
+    a.has_ply2 = true;
+    scores.remember(order(a), a);
+    const auto original = b.action_idx;
+    check(!scores.lookup(order(b)) && scores.restore_blocked_reply(ctx, b) && b.rank_key == -37 &&
+          b.action_idx == original && !scores.restore_blocked_reply(ctx, idle) &&
+          !scores.restore_blocked_reply(ctx, twice) && !scores.restore_blocked_reply(ctx, c),
+          "Borrow only the requested reply without rebinding orders or changing parent feedback");
+    scores.remember(order(b), b);
+    scores.remember(order(c), c);
+    check(scores.count == 3 && scores.lookup(order(a)) && scores.lookup(order(b)),
+          "Account for both requests until ordinary admissions finish");
+    scores.fold_blocked_replies(ctx);
+    check(scores.count == 2 && scores.lookup(key(a)) && scores.lookup(key(b)) && scores.lookup(key(c)),
+          "Each duplicate must free only one slot and preserve every prior outcome");
+    scores.remember(key(idle), idle);
+    check(scores.count == 3 && scores.lookup(key(idle)), "The released slot can compare an alternative");
+}
+
 void test_parent_coverage() {
     using namespace ew4::rules::oep_detail;
     ClusterContext ctx{};
@@ -2790,6 +2872,7 @@ int main() {
     if (CandidateDecision::built) run("test_single_unit_budget", [&] { test_single_unit_budget(defs); });
     if (CandidateDecision::built) run("test_movement_without_a_strike", [&] { test_movement_without_a_strike(defs); });
     if (CandidateDecision::built) run("test_parent_feedback", [&] { test_parent_feedback(defs); });
+    run("test_blocked_openers", [&] { test_blocked_openers(); });
     run("test_parent_coverage", [&] { test_parent_coverage(); });
     run("test_parent_ranking_is_local", [&] { test_parent_ranking_is_local(); });
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });

@@ -349,12 +349,24 @@ std::optional<AiPlan> plan_oep_tactical_action(
         std::sort(pop.begin(), pop.begin() + count, better);
     };
 
-    auto deepen = [&](OepGenome& g) {
-        if (g.has_ply2 || g.has_ply3 || reuse_deep(g)) return;
+    const auto evaluate_reply = [&](OepGenome& g, OepIdentity identity) {
         (void)simulate_ply1_genome(ctx, g, scratch_s1);
         if (diagnostics) ++diagnostics->ply1_replays;
         evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
-        if (scores) scores->remember(evaluation_key(ctx, g, reply_identity), g);
+        if (scores) scores->remember(evaluation_key(ctx, g, identity), g);
+    };
+    bool shared_blocked_reply = false;
+    auto deepen = [&](OepGenome& g) {
+        if (g.has_ply2 || g.has_ply3 || reuse_deep(g)) return;
+        if (reclaim && scores->restore_blocked_reply(ctx, g)) {
+            // Keep the requested order in the parent and admission records.
+            // Its genes can still lead to a successful exchange after crossover.
+            scores->remember(evaluation_key(ctx, g, reply_identity), g);
+            shared_blocked_reply = true;
+            if (diagnostics) ++diagnostics->reused_horizons;
+            return;
+        }
+        evaluate_reply(g, reply_identity);
     };
     // Deferred alternatives compete only after all finalists have been scored.
     std::optional<decltype(pop)> deferred;
@@ -607,6 +619,19 @@ std::optional<AiPlan> plan_oep_tactical_action(
                 const int used = scores->count;
                 deepen(extra);
                 if (scores->count > used && extra.rank_key > earlier.rank_key) earlier = extra;
+            }
+        }
+        if (shared_blocked_reply) {
+            const int limit = scores->count;
+            scores->fold_blocked_replies(ctx);
+            // All original requests have had their turn. Only a distinct,
+            // strictly better alternative can change the outcome.
+            for (int i = 0; i < pop_size && scores->count < limit; ++i) {
+                // Checking availability is not a request for a cached score.
+                if (!needs_reply(pop[i]) || scores->lookup(evaluation_key(ctx, pop[i], OepIdentity::reply))) continue;
+                auto extra = pop[i];
+                evaluate_reply(extra, OepIdentity::reply);
+                if (extra.rank_key > earlier.rank_key) earlier = extra;
             }
         }
         // Only the winner is consumed. Avoid sorting the rest of the fixed buffer.
