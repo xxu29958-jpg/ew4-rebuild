@@ -1,4 +1,5 @@
 #pragma once
+#include "algorithms/random.hpp"
 #include "rules/ai_oep_tactics.hpp"
 #include "search/evolution.hpp"
 
@@ -34,34 +35,7 @@ inline constexpr std::array<std::array<float, 5>, 6> kWeaponFactors{{
 }};
 
 // Local fog-safe SplitMix64 PRNG — never touches BattleRandom / PlatformRandom / StrategyRandom.
-struct SplitMix64 {
-    std::uint64_t state = UINT64_C(0x243f6a8885a308d3);
-
-    void mix(std::uint64_t x) noexcept {
-        state ^= x + UINT64_C(0x9e3779b97f4a7c15) + (state << 6) + (state >> 2);
-        std::uint64_t z = state;
-        z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
-        z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
-        state = z ^ (z >> 31);
-    }
-
-    std::uint64_t next() noexcept {
-        state += UINT64_C(0x9e3779b97f4a7c15);
-        std::uint64_t z = state;
-        z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
-        z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
-        return z ^ (z >> 31);
-    }
-
-    int next_int(int bound) noexcept {
-        if (bound <= 1) return 0;
-        return static_cast<int>(next() % static_cast<std::uint64_t>(bound));
-    }
-
-    bool chance(int percent) noexcept {
-        return next_int(100) < percent;
-    }
-};
+using algorithms::SplitMix64;
 
 
 struct ScannedEnemySummary {

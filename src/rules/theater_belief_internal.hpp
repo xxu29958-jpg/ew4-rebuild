@@ -1,4 +1,5 @@
 #pragma once
+#include "algorithms/probability.hpp"
 #include "rules/theater_belief.hpp"
 
 #include <algorithm>
@@ -28,42 +29,9 @@ inline ContactObservation contact_observation(const TheaterContact& c) {
             c.prev_tile, c.prev_strength, c.prev_seen_round, c.min_range, c.max_range};
 }
 
-inline constexpr std::array<std::int16_t, 101> kBinaryEntropyMilli{
-    0,    81,   141,  194,  242,  286,  327,  366,  402,  436,
-    469,  500,  529,  557,  584,  610,  634,  658,  680,  701,
-    722,  741,  760,  778,  795,  811,  827,  841,  855,  869,
-    881,  893,  904,  915,  925,  934,  943,  951,  958,  965,
-    971,  977,  981,  986,  990,  993,  995,  997,  999,  1000,
-    1000, 1000, 999,  997,  995,  993,  990,  986,  981,  977,
-    971,  965,  958,  951,  943,  934,  925,  915,  904,  893,
-    881,  869,  855,  841,  827,  811,  795,  778,  760,  741,
-    722,  701,  680,  658,  634,  610,  584,  557,  529,  500,
-    469,  436,  402,  366,  327,  286,  242,  194,  141,  81,   0
-};
-
-inline int binary_entropy_milli(int prob_permille) {
-    const int idx = std::clamp((prob_permille + 5) / 10, 0, 100);
-    return kBinaryEntropyMilli[static_cast<std::size_t>(idx)];
-}
-
-inline std::uint64_t splitmix64_mix(std::uint64_t& state, std::uint64_t x) {
-    state ^= x + UINT64_C(0x9e3779b97f4a7c15) + (state << 6) + (state >> 2);
-    std::uint64_t z = state;
-    z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
-    z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
-    return z ^ (z >> 31);
-}
-
 inline int sat_add_int(int a, std::int64_t b) noexcept {
     const std::int64_t sum = static_cast<std::int64_t>(a) + b;
     return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
-}
-
-inline int isqrt_u64(std::uint64_t n) {
-    if (n == 0) return 0;
-    const double r = std::sqrt(static_cast<double>(n));
-    if (r >= static_cast<double>(std::numeric_limits<int>::max())) return std::numeric_limits<int>::max();
-    return static_cast<int>(std::llround(r));
 }
 
 inline int default_min_range(ArmyCategory cat) {
@@ -107,9 +75,7 @@ inline bool is_coastal_land(const CombatSnapshot& board, int tile) {
 }
 
 inline double gentle_age_decay(int age) {
-    double factor = 1.0;
-    for (int i = 0; i < age; ++i) factor *= 0.92;
-    return factor;
+    return algorithms::decay(age, 0.92);
 }
 
 inline bool observed_tile(std::span<const std::uint8_t> visible, int tile) {

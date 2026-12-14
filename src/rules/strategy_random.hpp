@@ -1,4 +1,5 @@
 #pragma once
+#include "algorithms/random.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -20,11 +21,7 @@ class StrategyRandom {
     // Returns 0 without advancing state when bound <= 0.
     [[nodiscard]] std::int32_t draw(std::int32_t bound) noexcept;
 
-    struct BoundedFloorOption {
-        int id = 0;
-        int weight = 0;
-        bool feasible = true;
-    };
+    using BoundedFloorOption = algorithms::WeightedOption;
 
     // Bounded-floor dice (§5.2): filters strictly to feasible options with weight > 0,
     // guarantees every feasible candidate at least floor_permille/1000 of the base

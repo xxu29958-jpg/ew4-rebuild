@@ -1,6 +1,7 @@
 #pragma once
 
 #include "panel_search.hpp"
+#include "risk.hpp"
 #include <array>
 #include <cstddef>
 
@@ -32,14 +33,12 @@ inline void backpropagate(IsNode &node, int value, std::vector<ReturnSample> &sa
 }
 
 inline int lower_quartile(const IsNode &node, const std::vector<ReturnSample> &samples) {
-    // Integrate the empirical quantile over [0, .25], including a fractional boundary observation.
-    std::int64_t sum = 0;
     int index = node.first_sample;
-    for (int weight = node.visits; weight > 0; weight -= 4) {
-        sum += static_cast<std::int64_t>(std::min(4, weight)) * samples[index].value;
-        index = samples[index].next;
-    }
-    return static_cast<int>(sum / node.visits);
+    return lower_tail_quarter(node.visits, [&]() {
+        const auto& sample = samples[index];
+        index = sample.next;
+        return sample.value;
+    });
 }
 
 // All compatible existing children get one availability event, including when expanding a sibling.

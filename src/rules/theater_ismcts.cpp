@@ -1,3 +1,4 @@
+#include "algorithms/random.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/ai_candidate.hpp"
@@ -16,13 +17,6 @@ namespace {
 int sat_add_int(int a, std::int64_t b) noexcept {
     const std::int64_t sum = static_cast<std::int64_t>(a) + b;
     return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
-}
-
-std::uint64_t splitmix64_next(std::uint64_t &state) {
-    std::uint64_t z = (state += 0x9e3779b97f4a7c15ULL);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    return z ^ (z >> 31);
 }
 
 // Authoritative game city classification for projected-city telemetry only
@@ -339,27 +333,20 @@ AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &bo
     auto world = observed;
     world.sampled = true;
     const auto seed = CandidateDecision::active(belief.country) ? belief.enemy_sample_seed : belief.info_set_hash;
-    std::uint64_t rng = seed + UINT64_C(0x9e3779b97f4a7c15) * iteration;
-    auto uniform = [&]() { return static_cast<double>(splitmix64_next(rng) >> 11) * 0x1p-53; };
+    algorithms::SplitMix64 rng{seed + algorithms::splitmix_stride * iteration};
+    auto uniform = [&]() { return rng.uniform(); };
     std::map<int, size_t> national_draw;
     std::set<int> occupied;
     for (const auto &[owner, national] : belief.hostile_strategies) {
-        size_t h = 0;
-        if (iteration == 0) {
-            for (size_t i = 1; i < national.hypotheses.size(); ++i)
-                if (national.hypotheses[i].probability > national.hypotheses[h].probability) h = i;
-        } else {
-            double u = uniform();
-            while (h + 1 < national.hypotheses.size() && (u -= national.hypotheses[h].probability) >= 0)
-                ++h;
-        }
+        const auto h = algorithms::categorical(national.hypotheses.size(), iteration == 0,
+            [&](size_t i) { return national.hypotheses[i].probability; }, uniform);
         national_draw.emplace(owner, h);
     }
     for (const auto &vc : belief.vanished_contacts) {
         if (vc.distribution.empty()) continue;
         if (iteration && uniform() >= vc.present_prob_permille / 1000.0) continue;
         int tile = -1;
-        double best = -1, total = 0;
+        algorithms::WeightedReservoir reservoir;
         const auto n = belief.hostile_strategies.find(vc.owner);
         // Reweight the marginal envelope to the conditional allocation and exclude occupied hexes.
         for (const auto &m : vc.distribution) {
@@ -370,13 +357,9 @@ AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &bo
                 if (f != n->second.fronts.end())
                     w *= f->second.allocation[national_draw.at(vc.owner)] / f->second.marginal_allocation;
             }
-            total += w;
-            if (iteration ? uniform() * total < w : w > best) {
-                tile = m.tile;
-                best = w;
-            }
+            if (reservoir.offer(w, iteration == 0, uniform)) tile = m.tile;
         }
-        if (!iteration && (total <= 0 || best / total * vc.present_prob_permille < 1000 - vc.present_prob_permille))
+        if (!iteration && !reservoir.mode_at_least_absence(vc.present_prob_permille, 1000))
             continue;
         if (tile >= 0) {
             occupied.insert(tile);
@@ -481,26 +464,7 @@ CanonicalCandidateKey make_canonical_key(const JointCandidate &c) {
     return {std::move(dkeys), std::move(skey)};
 }
 
-int lower_quartile_vec(std::vector<int> vals) {
-    if (vals.empty()) return 0;
-    std::sort(vals.begin(), vals.end());
-    const int n = static_cast<int>(vals.size());
-    std::int64_t sum = 0;
-    int idx = 0;
-    for (int weight = n; weight > 0; weight -= 4) {
-        sum += static_cast<std::int64_t>(std::min(4, weight)) * vals[static_cast<std::size_t>(idx++)];
-    }
-    return static_cast<int>(sum / n);
-}
-
-struct RiskScoreSummary {
-    int expected_val = 0;
-    int worst_val = 0;
-    int total_score = 0;
-};
-
-
-int adjusted_score(const AbstractTheaterWorld &initial, const JointCandidate &c, int expected, int worst) {
+search::RiskAdjustment risk_adjustment(const AbstractTheaterWorld &initial, const JointCandidate &c) {
     int voi = 0, risk = 0, commanders = 0;
     for (const auto &d : c.directives) {
         const auto *st = initial.find(d.sector);
@@ -512,23 +476,8 @@ int adjusted_score(const AbstractTheaterWorld &initial, const JointCandidate &c,
             ++commanders;
         }
     }
-    const double lambda = std::clamp(0.25 - 0.045 * risk / std::max(1, commanders), 0.15, 0.4);
-    return
-        static_cast<int>(std::lround(std::lerp(static_cast<double>(expected),
-                                               static_cast<double>(worst), lambda))) -
-        c.switch_penalty + std::min(18, voi);
-}
-
-RiskScoreSummary compute_unchanged_risk_score(const AbstractTheaterWorld &initial, const JointCandidate &c,
-                                              const std::vector<int> &vals) {
-    RiskScoreSummary out;
-    if (vals.empty()) return out;
-    std::int64_t sum = 0;
-    for (int v : vals) sum += v;
-    out.expected_val = static_cast<int>(sum / static_cast<std::int64_t>(vals.size()));
-    out.worst_val = lower_quartile_vec(vals);
-    out.total_score = adjusted_score(initial, c, out.expected_val, out.worst_val);
-    return out;
+    constexpr search::TailPreference preference{0.25, 0.045, 0.15, 0.4};
+    return {preference.weight(risk, commanders), c.switch_penalty, voi, 18};
 }
 
 void update_candidate_binding_snapshot(const CombatSnapshot &board, int country, JointCandidate &c, int base,
@@ -664,10 +613,10 @@ class TheaterModel {
         finish(c, s.commander_notes, {}, !initial.legacy_eval);
     }
     auto score(const JointCandidate& c, const std::vector<int>& values) const {
-        return compute_unchanged_risk_score(initial, c, values);
+        return search::summarize_risk(values, risk_adjustment(initial, c));
     }
     void rank(JointCandidate& c) const {
-        c.total_score = adjusted_score(initial, c, c.expected_belief_score, c.worst_belief_score);
+        c.total_score = risk_adjustment(initial, c)(c.expected_belief_score, c.worst_belief_score);
     }
 };
 

@@ -1,3 +1,4 @@
+#include "algorithms/random.hpp"
 #include "rules/theater_belief_internal.hpp"
 #include "rules/theater_sight_sources.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -57,8 +58,8 @@ ObservationHashes belief_detail::observation_hashes(const CombatSnapshot& board,
     std::uint64_t h = UINT64_C(0x243f6a8885a308d3);
     std::uint64_t sample = h;
     const auto mix = [&](std::uint64_t value) {
-        splitmix64_mix(h, value);
-        splitmix64_mix(sample, value);
+        h = algorithms::combine64(h, value);
+        sample = algorithms::combine64(sample, value);
     };
     mix(static_cast<std::uint64_t>(country + 1));
     mix(static_cast<std::uint64_t>(round + 1));
@@ -92,8 +93,8 @@ ObservationHashes belief_detail::observation_hashes(const CombatSnapshot& board,
             const auto formation = (static_cast<std::uint64_t>(tile) << 32) |
                                    static_cast<std::uint64_t>(cell.unit->strength & 0xFFFF) |
                                    (static_cast<std::uint64_t>(cell.unit->movement & 0xFF) << 16);
-            splitmix64_mix(h, formation);
-            if (fc == country) splitmix64_mix(sample, formation);
+            h = algorithms::combine64(h, formation);
+            if (fc == country) sample = algorithms::combine64(sample, formation);
         }
         if (fc < 0 || static_cast<std::size_t>(fc) >= hostile_lut.size() || !hostile_lut[static_cast<std::size_t>(fc)]) {
             continue;

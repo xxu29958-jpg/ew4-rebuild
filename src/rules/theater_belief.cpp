@@ -85,21 +85,19 @@ NationalStrategyBelief infer_strategy(int owner, const std::map<int, FrontierObs
             // Poisson sightings under a thinned national force process. A swept empty front
             // contributes exp(-rate * coverage); an unsurveyed empty front contributes one.
             const double rate = 0.20 + (3.0 + std::min(6, cities)) * share;
-            log_weights[h] += std::min(8.0, o.seen / 100.0) * std::log(rate) - rate * coverage;
+            log_weights[h] += algorithms::poisson_log_evidence(std::min(8.0, o.seen / 100.0), rate, coverage);
             // Categorical likelihoods for identified formations' posture and last-sighting velocity.
             for (const auto& [mass, matches] : {std::pair{o.fortified, strategy == NationalStrategy::defensive_consolidation},
                     {o.maritime, strategy == NationalStrategy::maritime_projection},
                     {o.retreating, strategy == NationalStrategy::general_redeployment},
                     {o.advancing, sector == push}})
-                log_weights[h] += std::min(3.0, mass / 140.0) * std::log(matches ? 0.65 : 0.25);
+                log_weights[h] += algorithms::categorical_log_evidence(std::min(3.0, mass / 140.0), matches ? 0.65 : 0.25);
         }
     }
     const size_t n = result.hypotheses.size();
-    const double peak = *std::max_element(log_weights.begin(), log_weights.begin() + n);
-    double norm = 0;
-    for (size_t i = 0; i < n; ++i) norm += (log_weights[i] = std::exp(log_weights[i] - peak));
+    algorithms::normalize_log_masses(std::span(log_weights).first(n));
     for (size_t i = 0; i < n; ++i) {
-        result.hypotheses[i].probability = log_weights[i] / norm;
+        result.hypotheses[i].probability = log_weights[i];
         for (auto& [sector, f] : result.fronts) f.marginal_allocation += result.hypotheses[i].probability * f.allocation[i];
     }
     return result;
@@ -385,19 +383,18 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         }
         auto national = infer_strategy(owner, fronts, nation);
         for (const auto& [sec, f] : national.fronts) {
-            double mean = 0, second = 0;
+            algorithms::MixtureMoments moments;
             for (size_t h = 0; h < national.hypotheses.size(); ++h) {
                 const auto& hypothesis = national.hypotheses[h];
                 const int posture = hypothesis.strategy == NationalStrategy::main_push ?
                     (hypothesis.push_sector == sec ? 0 : 4) : static_cast<int>(hypothesis.strategy);
                 national_postures[sec][posture] += hypothesis.probability;
-                mean += hypothesis.probability * f.hidden_strength[h];
-                second += hypothesis.probability * f.hidden_strength[h] * f.hidden_strength[h];
+                moments.add(hypothesis.probability, f.hidden_strength[h]);
             }
             auto& sector = out.sector_beliefs[sec];
-            sector.untracked_mobile_strength += static_cast<int>(std::lround(mean));
+            sector.untracked_mobile_strength += static_cast<int>(std::lround(moments.mean));
             sector.expected_hidden_strength = sector.untracked_mobile_strength;
-            national_variance[sec] += std::max(0.0, second - mean * mean);
+            national_variance[sec] += moments.variance();
         }
         out.hostile_strategies.emplace(owner, std::move(national));
     }
@@ -424,14 +421,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         std::array<double, 5> pred{0.20, 0.20, 0.18, 0.17, 0.25};
         if (const auto prior_it = nation.sector_posture_prior.find(s);
             prior_it != nation.sector_posture_prior.end()) {
-            pred.fill(0.0);
-            for (int prev_k = 0; prev_k < 5; ++prev_k) {
-                const double p_prev = static_cast<double>(prior_it->second[static_cast<std::size_t>(prev_k)]) / 1000.0;
-                for (int next_k = 0; next_k < 5; ++next_k) {
-                    pred[static_cast<std::size_t>(next_k)] +=
-                        p_prev * kPostureTransition[static_cast<std::size_t>(prev_k)][static_cast<std::size_t>(next_k)];
-                }
-            }
+            pred = algorithms::predict_markov(prior_it->second, kPostureTransition, 1000.0);
         } else if (acc.has_hostile_port) {
             pred = {0.19, 0.19, 0.24, 0.15, 0.23};
         } else if (!acc.has_hostile_settlement && !acc.has_own_presence) {
@@ -463,33 +453,11 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         log_post[3] = safe_log(pred[3]) + 1.8 * phi_retreat + 0.7 * std::max(0.0, -phi_growth) - 1.0 * phi_fwd;
         log_post[4] = safe_log(pred[4]) + 1.8 * phi_quiet - 1.5 * phi_fwd - 1.2 * phi_amphib;
 
-        double national_sum = 0;
-        for (double p : national_postures[s]) national_sum += p;
-        if (national_sum > 0) {
-            for (size_t k = 0; k < log_post.size(); ++k)
-                log_post[k] += std::log(0.8 + national_postures[s][k] / national_sum);
-        }
-        const double max_lp = *std::max_element(log_post.begin(), log_post.end());
-        std::array<double, 5> probs{};
-        double sum_p = 0.0;
-        for (int k = 0; k < 5; ++k) {
-            probs[static_cast<std::size_t>(k)] = std::exp(log_post[static_cast<std::size_t>(k)] - max_lp);
-            sum_p += probs[static_cast<std::size_t>(k)];
-        }
-        int sum_pm = 0;
-        int argmax = 0;
-        double h_bits = 0.0;
-        for (int k = 0; k < 5; ++k) {
-            const double p = probs[static_cast<std::size_t>(k)] / std::max(1e-12, sum_p);
-            const int pm = static_cast<int>(std::lround(p * 1000.0));
-            sb.posture.prob_permille[static_cast<std::size_t>(k)] = pm;
-            sum_pm += pm;
-            if (pm > sb.posture.prob_permille[static_cast<std::size_t>(argmax)]) argmax = k;
-            if (p > 1e-9) h_bits -= p * std::log2(p);
-        }
-        sb.posture.prob_permille[static_cast<std::size_t>(argmax)] += (1000 - sum_pm);
-        sb.posture.map_posture = static_cast<EnemyPosture>(argmax);
-        sb.posture.entropy_milli = std::clamp(static_cast<int>(std::lround((h_bits / kLog2Of5) * 1000.0)), 0, 1000);
+        algorithms::add_marginal_evidence(log_post, national_postures[s], 0.8);
+        const auto posterior = algorithms::discrete_posterior(log_post, kLog2Of5);
+        sb.posture.prob_permille = posterior.permille;
+        sb.posture.map_posture = static_cast<EnemyPosture>(posterior.mode);
+        sb.posture.entropy_milli = posterior.entropy_milli;
 
         std::array<std::int16_t, 5> persisted{};
         for (int k = 0; k < 5; ++k) {

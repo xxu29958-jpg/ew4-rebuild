@@ -265,7 +265,7 @@ void run_belief_propagation_and_recon(
 
         // Transition kernel weights w(y) + exact negative-observation Bayes update.
         const double sigma = 0.65 * static_cast<double>(age);
-        const double inv_2sig2 = 1.0 / (2.0 * sigma * sigma);
+        const algorithms::GaussianKernel travel_weight(sigma);
         const double inv_move = 1.0 / static_cast<double>(std::max(1, move_budget));
         const int prev_dist_ref =
             (c.prev_tile >= 0 && c.prev_tile < tile_count && c.prev_tile != x0)
@@ -280,14 +280,13 @@ void run_belief_propagation_and_recon(
         };
         std::vector<ScoredMass> unseen_masses;
         unseen_masses.reserve(expanded.size());
-        double total_prior_w = 0.0;
-        double unseen_w_sum = 0.0;
+        algorithms::NegativeEvidence evidence;
 
         const auto strategy = out.hostile_strategies.find(c.owner);
         for (const auto& [y, cost] : expanded) {
             const auto& yt = board.tiles[static_cast<std::size_t>(y)];
             const double tau = static_cast<double>(cost) * inv_move;
-            double w = std::exp(-(tau * tau) * inv_2sig2);
+            double w = travel_weight(tau);
 
             if (y == x0) {
                 const bool fortified_origin =
@@ -325,17 +324,12 @@ void run_belief_propagation_and_recon(
                 }
             }
 
-            total_prior_w += w;
-            // Exact negative-observation Bayes conditioning: any visible empty tile gets w_post = 0!
-            if (observed_tile(visible, y)) continue;
-            unseen_w_sum += w;
+            if (!evidence.retain(w, observed_tile(visible, y))) continue;
             const int turn_dist = (cost + std::max(1, move_budget) - 1) / std::max(1, move_budget);
             unseen_masses.push_back({y, y_sec, turn_dist, w});
         }
 
-        const double w_escape = (0.14 * static_cast<double>(age)) * total_prior_w;
-        const double z_norm = w_escape + unseen_w_sum;
-        const double present_prob = (z_norm > 1e-12 && unseen_w_sum > 1e-12) ? (1.0 - w_escape / z_norm) : 0.0;
+        const double present_prob = evidence.presence(0.14 * static_cast<double>(age));
 
         // Pruning Rule (preserves theater_joint_tree_test.cpp:447): swept empty -> prune contact!
         if (present_prob < 0.15 || unseen_masses.empty()) {
@@ -343,15 +337,9 @@ void run_belief_propagation_and_recon(
             continue;
         }
 
-        std::sort(unseen_masses.begin(), unseen_masses.end(), [](const ScoredMass& a, const ScoredMass& b) {
-            if (a.weight != b.weight) return a.weight > b.weight;
-            return a.tile < b.tile;
-        });
-        if (unseen_masses.size() > 32) unseen_masses.resize(32);
-
         const int present_pm = std::clamp(static_cast<int>(std::lround(present_prob * 1000.0)), 150, 1000);
-        double kept_sum = 0.0;
-        for (const auto& m : unseen_masses) kept_sum += m.weight;
+        const auto allocation = algorithms::quantize_top<32>(unseen_masses, present_pm,
+            [](const ScoredMass& m) { return m.weight; }, [](const ScoredMass& m) { return m.tile; });
         const int disc_str = std::max(1, static_cast<int>(std::lround(static_cast<double>(c.strength) * gentle_age_decay(age))));
 
         PropagatedContact pc{};
@@ -370,16 +358,12 @@ void run_belief_propagation_and_recon(
         pc.present_prob_permille = present_pm;
         pc.distribution.reserve(unseen_masses.size());
 
-        int assigned_pm = 0;
-        for (const auto& m : unseen_masses) {
-            const int pm = static_cast<int>(std::lround((m.weight / std::max(1e-12, kept_sum)) * present_pm));
-            if (pm <= 0 && !pc.distribution.empty()) continue;
-            pc.distribution.push_back({m.tile, m.sector, std::max(1, pm), m.turns});
-            assigned_pm += pc.distribution.back().prob_permille;
+        for (std::size_t i = 0; i < unseen_masses.size(); ++i) {
+            const auto& m = unseen_masses[i];
+            if (allocation.units[i] > 0)
+                pc.distribution.push_back({m.tile, m.sector, allocation.units[i], m.turns});
         }
         if (!pc.distribution.empty()) {
-            pc.distribution.front().prob_permille =
-                std::max(1, pc.distribution.front().prob_permille + (present_pm - assigned_pm));
             pc.map_tile = pc.distribution.front().tile;
             pc.map_sector = pc.distribution.front().sector;
         }
@@ -430,7 +414,7 @@ void run_belief_propagation_and_recon(
     for (auto& [tile, tb] : out.tile_beliefs) {
         const double absent = tile_absent_prod.contains(tile) ? tile_absent_prod.at(tile) : 1.0;
         tb.presence_prob_permille = std::clamp(static_cast<int>(std::lround((1.0 - absent) * 1000.0)), 0, 1000);
-        tb.entropy_milli = binary_entropy_milli(tb.presence_prob_permille);
+        tb.entropy_milli = algorithms::binary_entropy_milli(tb.presence_prob_permille);
         // Normalize full 64-bit dominant contact weight back to HP scale for callers.
         const std::int64_t best_hp = tile_best_sig.contains(tile) ? (tile_best_sig.at(tile) / 1000LL) : 0LL;
         tb.max_contact_strength = std::max(
@@ -451,12 +435,7 @@ void run_belief_propagation_and_recon(
 
     for (int s = 0; s < sector_count; ++s) {
         auto& sb = out.sector_beliefs[static_cast<std::size_t>(s)];
-        const double var = std::max(0.0, sector_var[static_cast<std::size_t>(s)]);
-        const double max_var = static_cast<double>(std::numeric_limits<int>::max()) *
-                               static_cast<double>(std::numeric_limits<int>::max());
-        sb.stddev_hidden_strength = var >= max_var
-            ? std::numeric_limits<int>::max()
-            : isqrt_u64(static_cast<std::uint64_t>(var));
+        sb.stddev_hidden_strength = algorithms::rounded_stddev(sector_var[static_cast<std::size_t>(s)]);
         const std::int64_t upper_add = (128LL * static_cast<std::int64_t>(sb.stddev_hidden_strength)) / 100LL;
         sb.upper_90_hidden_strength = sat_add_int(sb.expected_hidden_strength, upper_add);
 
