@@ -1,0 +1,5 @@
+cut	seat	tick	round	unit	src	dst	command	via	planner	anchor	target	sector	mission	assigned	guard	legal	closer	oep	src_hp
+old-256	14	256	2	100	7017	7448	1	joint_tree	oep_tactics	7017	7448	6	0	1	0	13	4	oep_accepted	140
+old-258	14	258	2	101	7018	7019	1	joint_tree	oep_tactics	7018	7448	6	0	1	0	7	2	oep_accepted	90
+new-245	14	245	2	100	7017	7017	0	joint_tree	oep_tactics	7017	7448	6	0	1	0	13	4	oep_explicit_wait	140
+new-246	14	246	2	101	7018	7018	0	joint_tree	oep_tactics	7018	7448	6	0	1	0	6	1	oep_explicit_wait	90
