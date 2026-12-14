@@ -1,0 +1,239 @@
+{
+  "payer": [
+    {
+      "sector": 4,
+      "national": 130,
+      "cash": 36,
+      "industry": 81,
+      "price": 40,
+      "price_industry": 0,
+      "place": 1,
+      "playable": 0,
+      "availability": 3
+    }
+  ],
+  "same": [
+    {
+      "board": 0,
+      "visible_strength": 0,
+      "diplomacy": 1,
+      "turn": 1,
+      "battle": 1,
+      "strategy": 1,
+      "platform": 1
+    }
+  ],
+  "tile": [
+    {
+      "tile": 12071,
+      "visible_before": 4,
+      "visible_after": 6,
+      "owner_before": 11,
+      "owner_after": 11,
+      "unit_before": 0,
+      "unit_after": 82,
+      "only_unit_diff": 1
+    },
+    {
+      "tile": 12073,
+      "visible_before": 6,
+      "visible_after": 4,
+      "owner_before": 11,
+      "owner_after": 11,
+      "unit_before": 82,
+      "unit_after": 0,
+      "only_unit_diff": 1
+    }
+  ],
+  "same_if_units_equal": [
+    {
+      "board": 1,
+      "game_state": 1
+    }
+  ],
+  "end": [
+    {
+      "after": 0,
+      "tile": 7015,
+      "owner": 0,
+      "guest": -1,
+      "unit": 0,
+      "hp": 0
+    },
+    {
+      "after": 0,
+      "tile": 6797,
+      "owner": 14,
+      "guest": -1,
+      "unit": 102,
+      "hp": 118
+    },
+    {
+      "after": 0,
+      "tile": 7230,
+      "owner": 2,
+      "guest": -1,
+      "unit": 23,
+      "hp": 246
+    },
+    {
+      "after": 0,
+      "tile": 7229,
+      "owner": 0,
+      "guest": -1,
+      "unit": 11,
+      "hp": 141
+    },
+    {
+      "after": 0,
+      "tile": 7231,
+      "owner": 14,
+      "guest": 0,
+      "unit": 5,
+      "hp": 128
+    },
+    {
+      "after": 1,
+      "tile": 7015,
+      "owner": 2,
+      "guest": -1,
+      "unit": 0,
+      "hp": 0
+    },
+    {
+      "after": 1,
+      "tile": 6797,
+      "owner": 14,
+      "guest": -1,
+      "unit": 102,
+      "hp": 118
+    },
+    {
+      "after": 1,
+      "tile": 7230,
+      "owner": 2,
+      "guest": -1,
+      "unit": 23,
+      "hp": 241
+    },
+    {
+      "after": 1,
+      "tile": 7229,
+      "owner": 0,
+      "guest": -1,
+      "unit": 11,
+      "hp": 137
+    },
+    {
+      "after": 1,
+      "tile": 7231,
+      "owner": 14,
+      "guest": 0,
+      "unit": 5,
+      "hp": 114
+    }
+  ],
+  "old_input": "c737351cbae5e24c613dc888b2bbc9e40b0d3445bae282c6e3f72a1b458f5990",
+  "new_input": "72ee2c7dbeae7c67f35a7abe22618cf831a300512a273fea7bdc41e05f4d3af2",
+  "input_matches": [
+    {
+      "before_match": 1,
+      "prompt": 0,
+      "v": 29,
+      "R": 2,
+      "seat": 2,
+      "all": 1,
+      "pos": 1,
+      "turn": 1,
+      "battle": 1,
+      "platform": 1,
+      "strategy": 1
+    }
+  ],
+  "old_state_match": [
+    {
+      "before_match": 0,
+      "prompt": 1,
+      "v": 29,
+      "R": 3,
+      "seat": 2,
+      "all": 1,
+      "pos": 1,
+      "turn": 1,
+      "battle": 1,
+      "platform": 1,
+      "strategy": 1
+    },
+    {
+      "before_match": 1,
+      "prompt": 0,
+      "v": 29,
+      "R": 3,
+      "seat": 2,
+      "all": 1,
+      "pos": 1,
+      "turn": 1,
+      "battle": 1,
+      "platform": 1,
+      "strategy": 1
+    }
+  ],
+  "new_state_match": [
+    {
+      "before_match": 0,
+      "prompt": 1,
+      "v": 29,
+      "R": 3,
+      "seat": 2,
+      "all": 1,
+      "pos": 1,
+      "turn": 1,
+      "battle": 1,
+      "platform": 1,
+      "strategy": 1
+    },
+    {
+      "before_match": 1,
+      "prompt": 0,
+      "v": 29,
+      "R": 3,
+      "seat": 2,
+      "all": 1,
+      "pos": 1,
+      "turn": 1,
+      "battle": 1,
+      "platform": 1,
+      "strategy": 1
+    }
+  ],
+  "windows_r2": [
+    {
+      "before_match": 1,
+      "prompt": 0,
+      "v": 29,
+      "R": 2,
+      "seat": 2,
+      "all": 1,
+      "pos": 1,
+      "turn": 1,
+      "battle": 1,
+      "platform": 1,
+      "strategy": 1
+    }
+  ],
+  "windows_r3": [
+    {
+      "before_match": 0,
+      "prompt": 0,
+      "v": 29,
+      "R": 3,
+      "seat": 2,
+      "all": 0,
+      "pos": 0,
+      "turn": 1,
+      "battle": 0,
+      "platform": 1,
+      "strategy": 1
+    }
+  ]
+}
