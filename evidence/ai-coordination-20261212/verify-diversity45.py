@@ -70,6 +70,33 @@ def compare(rows, name, modes, expected):
     return grouped
 
 
+def check_refill(groups, expected):
+    # Use the original ordinary prefix. The post-compaction prefix may include
+    # a protected representative, so only the final union is comparable.
+    totals = Counter()
+    for a, b in groups.values():
+        duplicates = int(a['finals']) - int(a['effective'])
+        possible = min(duplicates, int(a['eligible']))
+        gained = int(b['union']) - int(a['union'])
+        assert b['kept_final'] == b['kept_pool'] == '1'
+        assert 0 <= possible == gained, (a['round'], a['tick'], possible, gained)
+        # Some last-generation keys may already have received an earlier reply.
+        # pooled - distinct is a conservative lower bound on those that did not.
+        outside = max(0, int(b['pooled']) - int(b['distinct']))
+        unspent = int(a['physical']) - int(b['physical'])
+        assert unspent >= 0
+        totals.update(
+            slots=int(a['finals']), effective=int(a['effective']), duplicates=duplicates,
+            replaceable=possible, replaced=gained, no_alternative=duplicates - possible,
+            decisions_with_replacements=int(possible > 0),
+            remaining_cases=int(outside > 0 and unspent > 0),
+            remaining_floor=min(outside, unspent),
+        )
+    keys = ('slots', 'effective', 'duplicates', 'replaceable', 'replaced', 'no_alternative',
+            'decisions_with_replacements', 'remaining_cases', 'remaining_floor')
+    assert tuple(totals[k] for k in keys) == expected, totals
+
+
 def check_samples():
     decisions = read('decisions')
     cuts = read('cuts')
@@ -86,6 +113,10 @@ def check_samples():
                        (31, 86, 165, 193, 165, 1784, 829, 55, 119, 14, 18, 0))
     focus = compare(cuts, 'focal', ['before', 'after'],
                     (7, 27, 42, 51, 42, 412, 207, 17, 27, 3, 3, 0))
+    check_refill(focus, (26, 13, 13, 10, 10, 3, 5, 0, 0))
+    check_refill(selected, (123, 48, 75, 64, 64, 11, 30, 3, 3))
+    check_refill(reserved, (4793, 2237, 2556, 1579, 1579, 977, 825, 47, 49))
+    print('OK all 10 + 64 + 1579 fillable ordinary slots, with the original pools fixed')
     targets = set()
     for key, (a, memo, refill, early) in dx.items():
         if (int(early['physical']) > int(a['physical']) or early['kept_draws'] == '0' or
