@@ -107,7 +107,10 @@ void schedule_portfolio(Limits& config, const Candidates& candidates, Classify c
         }
     }
     schedule_crowded_pool(config, width);
-    if (probes == 1 && config.staged && config.screen_mode == 1 && !config.diverse)
+    const bool fixed_screen = config.staged && config.screen_mode == 1 && !config.diverse;
+    const bool automatic_tree = !config.staged && config.use_tree && !config.single_ply &&
+                                config.min_canonical_root_visits == 0 && config.max_node_budget >= 64;
+    if (probes == 1 && (fixed_screen || automatic_tree))
         config.probe_index = probe;
 }
 
@@ -219,6 +222,12 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         auto transitions = config;
         transitions.max_node_budget = budget;
         int iterations = 0;
+        // A single optional prefix entry participates in the ordinary UCB
+        // comparison but cannot advance another proposal's sample series.
+        const bool paired = config.probe_index >= 0 && canonical > 1 &&
+                            static_cast<std::size_t>(config.probe_index) < canonical_count &&
+                            std::find(legal.begin(), legal.end(), config.probe_index) != legal.end();
+        int ordinary_draw = 0;
         while (trace.nodes_evaluated < budget && iterations < 512) {
             int remaining_canon_visits = 0;
             if (min_canon_visits > 0) {
@@ -238,11 +247,34 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             }
             const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * deep_visit_estimate);
 
-            auto det = model.draw(observed, iterations);
             const int width = std::min(static_cast<int>(legal.size()),
                                        std::max(1, canonical) + static_cast<int>(std::sqrt(iterations) / 2));
+            if (paired && !in_min_visit_pass) {
+                // Leave room for a first simulation and response work for
+                // each other currently open, unvisited root. Never open a
+                // slot early or guarantee that a response actually exists.
+                int open = 0;
+                for (int k = 0; k < width; ++k) open += roots[legal[k]] < 0;
+                if (open >= 2 && rem_budget / open >= 2) {
+                    const int share = rem_budget / open;
+                    const int reserve = 1 + std::clamp(config.max_adversary_responses, 1, share - 1);
+                    transitions.max_node_budget = budget - (open - 1) * reserve;
+                }
+            }
             const auto [action, root] = select_child(arena, 0, width, [&](int j) { return legal[j]; }, true);
             const int i = legal[action];
+            int draw = iterations;
+            if (paired && i != config.probe_index) {
+                if (roots[i] < 0 && action >= canonical) {
+                    // Inverse of floor(sqrt(iterations) / 2). A newly
+                    // exposed root cannot use a sample from before it
+                    // became eligible. Keep widening on the real clock.
+                    const int extension = action - canonical + 1;
+                    ordinary_draw = std::max(ordinary_draw, 4 * extension * extension);
+                }
+                draw = ordinary_draw++;
+            }
+            auto det = model.draw(observed, draw);
             auto &c = candidates[i];
             roots[i] = root;
             std::array<int, 4> path{root};
@@ -287,7 +319,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                     }
                     if (value < worst_binding[i]) {
                         worst_binding[i] = value;
-                        model.bind(c, base, rx, counter, iterations, actors[i]);
+                        model.bind(c, base, rx, counter, draw, actors[i]);
                     }
                     model.note_reply(c, rx, counter);
                 } else {
@@ -306,7 +338,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             trace.max_search_depth = std::max(trace.max_search_depth, depth);
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
-            record_event(trace, Trial{Phase::tree, i, iterations, trace.nodes_evaluated - spent,
+            record_event(trace, Trial{Phase::tree, i, draw, trace.nodes_evaluated - spent,
                                       trace.nodes_evaluated, transitions.max_node_budget, 0, value, true});
             ++iterations;
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;

@@ -242,6 +242,31 @@ void ordering(bool verbose) {
     summary("equal_late", after, verbose);
     for (int i = 1; i <= 7; ++i)
         require(before.find(i).nodes_evaluated == 12 && after.find(i).nodes_evaluated == 12, "equal bills");
+    require(before.winner() == 2 && after.winner() == 2, "sample shift");
+    require(ordinary.find(7).root_visits && early.find(7).root_visits && late.find(7).root_visits,
+            "first eligible visit displaced");
+    for (int i = 1; i <= 7; ++i)
+        require(static_cast<const Assessment&>(before.find(i)) == after.find(i), "unaligned contributions");
+
+    // The first widened job opens at iteration four, even with an
+    // additional eligible offer in the prefix. Check the sample itself.
+    for (int prefix : {2, 3, 4, 5}) {
+        auto run = [&](int extra) {
+            const auto r = solve(Load::shuffled, 7, prefix, extra, 0);
+            std::array<int, 8> first{};
+            first.fill(-1);
+            for (const auto& trial : r.trials) {
+                const int id = r.candidates[trial.candidate].id;
+                if (trial.phase == Phase::tree && id > 0 && id <= 7 && first[id] == -1)
+                    first[id] = trial.draw;
+            }
+            return first;
+        };
+        const auto base = run(0);
+        const auto extra = run(-1);
+        require(base[prefix + 1] == std::max(4, prefix) && extra[prefix + 1] == base[prefix + 1],
+                "widening sample");
+    }
     std::cout << "permutation comparisons " << checks << '\n';
 }
 
