@@ -45,8 +45,11 @@ bool continue_order(const CombatSnapshot& position, const CombatDefinitions& def
                     bool enhanced, std::optional<AiFollowup>& pending) {
     const auto& follow = *pending;
     if (follow.kind == AiCommandKind::card) {
-        if (!enhanced && !follow.expected_unit) return true;
-        const bool same_mover = !follow.expected_unit || identity_at(position, follow.target) == follow.expected_unit;
+        // Only theater orders bind a card to the mover. A classic saved
+        // pointer can be nonzero even when the card is submitted unconditionally.
+        const bool bound = position.city_industry && follow.expected_unit != 0;
+        if (!enhanced && !bound) return true;
+        const bool same_mover = !bound || identity_at(position, follow.target) == follow.expected_unit;
         if (same_mover && can_play_card(position, definitions, country, follow.card, follow.target)) return true;
     } else if (enhanced && definitions.ai_ablation.operator_trial.followup_check(country)) {
         const auto visible = position.city_industry ? compute_theater_visibility(position, definitions, country)

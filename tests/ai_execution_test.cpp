@@ -345,6 +345,34 @@ void embedded() {
     BattleRandom rng(71);
     PlatformRandom platform(17);
     AiExecutionState state;
+    for (int card = 37; card < 46; ++card)
+        defs.cards[card] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    // The classic queue can contain a nonzero pointer field even for a
+    // card. It submits first. An unfunded purchase fails at settlement.
+    for (bool instant : {false, true}) {
+        auto legacy = p;
+        legacy.countries.at(0).resources.money = 0;
+        auto context = battle;
+        auto turn = cursor;
+        auto headquarters = hq;
+        auto random = rng;
+        auto draws = platform;
+        AiExecutionState pending;
+        pending.followup = AiFollowup{AiCommandKind::card, 46, 0, 0, legacy.tiles[0].unit->identity};
+        const auto tick = advance_ai_tick(legacy, defs, context, turn, headquarters, pending,
+                                          {0, 0, 3, 1}, random, draws, instant);
+        require(!tick.plan && !pending.followup && tick.continue_ai &&
+                    (instant ? tick.status == AiTickStatus::executed && tick.action && !pending.submitted
+                             : tick.status == AiTickStatus::submitted && !tick.action && pending.submitted),
+                "Classic card continuation must not replan before settlement");
+        const auto settled = instant ? *tick.action : settle_ai_command(legacy, defs, context, turn, headquarters,
+                                                                        pending, random, draws);
+        require(settled.command.kind == AiCommandKind::card && settled.command.card == 46 &&
+                    !std::get<CardPurchaseResult>(settled.action).purchased && !pending.submitted &&
+                    !legacy.tiles[0].unit->transported && legacy.countries.at(0).resources.money == 0 &&
+                    turn == cursor && random.state() == rng.state() && draws.state() == platform.state(),
+                "Failed classic purchase changed resources, turn or random streams");
+    }
     state.followup = AiFollowup{AiCommandKind::card, 46, 0, 0, 0};
     auto first = advance_ai_tick(p, defs, battle, cursor, hq, state, {0, 0, 3, 1}, rng, platform, false);
     require(first.status == AiTickStatus::submitted && state.submitted && !state.followup &&

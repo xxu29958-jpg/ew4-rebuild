@@ -965,14 +965,18 @@ void test_delegated_coastal_march() {
                queued.position.tiles[37].unit && queued.position.tiles[37].unit->identity == mover &&
                queued.position.countries.at(0).resources == country.resources, "Charged before transport settlement");
     queued = resume(queued);
-    for (bool replace : {false, true}) {
-        auto stale = queued;
-        auto& b = stale.position;
-        if (replace) b.tiles[37].unit->identity = allocate_unit_identity(b);
-        else b.countries.at(0).sector_budgets[1].money = 0;
-        const auto next = step(stale);
-        expect(!stale.ai.followup && (!stale.ai.submitted || stale.ai.submitted->card != 46 || next.plan) &&
-                   b.countries.at(0).resources == country.resources, "Stale transport order survived revalidation");
+    // Switching policy after a save must not turn a bound theater order
+    // into a classic unbound card submission.
+    for (const auto policy : {AiPolicy::enhanced, AiPolicy::classic}) {
+        for (bool replace : {false, true}) {
+            auto stale = queued;
+            auto& b = stale.position;
+            if (replace) b.tiles[37].unit->identity = allocate_unit_identity(b);
+            else b.countries.at(0).sector_budgets[1].money = 0;
+            const auto next = runtime::advance_computer_play(stale, defs, policy);
+            expect(!stale.ai.followup && (!stale.ai.submitted || stale.ai.submitted->card != 46 || next.plan) &&
+                       b.countries.at(0).resources == country.resources, "Stale transport order survived revalidation");
+        }
     }
     step(queued);
     expect(queued.ai.submitted && queued.ai.submitted->kind == AiCommandKind::card &&
