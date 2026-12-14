@@ -1,0 +1,4 @@
+check	variant	failure	candidate
+two-by-two	854f034	A shallow copy bypassed the known reply in the breeding pool	parent_feedback
+promoted copies	ranking alone	A better score for a copy crowded out a distinct parent	parent_coverage
+overlap	no incumbent tie rule	[FAIL] test_oep_shared_refill_budget: A middle and a final replacement spent the same saved comparison twice	oep_shared_refill_budget

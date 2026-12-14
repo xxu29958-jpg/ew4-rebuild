@@ -1,0 +1,17 @@
+arm	offset	tick	seat	unit	src	dst	command	accepted	anchor	target	mission	oep	via	planner	legal	closer	opp_id	cities
+0	0	245	14	100	7017	7017	0	-1	7017	7448	0	oep_explicit_wait	joint_tree	oep_tactics	13	4	100	0
+0	1	246	14	101	7018	7018	0	-1	7018	7448	0	oep_explicit_wait	joint_tree	oep_tactics	6	1	101	0
+0	2	247	14	182	8095	8096	1	-1	8095	7448	0	oep_accepted	joint_tree	oep_tactics	17	6	0	0
+0	3	248	14	182	8095	8096	1	1	8095	7448	0	oep_accepted	joint_tree	oep_tactics	17	6	0	0
+0	5	250	14	182	8096	8096	0	-1	8096	7448	0	no_non_wait	joint_tree	strategic_unit	0	0	182	0
+0	296	541	0	5	6799	7448	1	-1	6794	7448	0	oep_accepted	joint_tree	oep_tactics	0	0	0	0
+0	297	542	0	5	6799	7448	1	1	6794	7448	0	oep_accepted	joint_tree	oep_tactics	0	0	0	1
+0	316	561	0	5	7448	7448	0	-1	7448	7448	0	no_non_wait	joint_tree	strategic_unit	0	0	5	0
+1	0	1	14	100	7017	7017	0	-1	7017	7448	0	oep_explicit_wait	joint_tree	oep_tactics	13	4	100	0
+1	1	2	14	182	8095	7880	1	-1	7018	7448	0	oep_accepted	joint_tree	oep_tactics	0	0	0	0
+1	2	3	14	182	8095	7880	1	1	7018	7448	0	oep_accepted	joint_tree	oep_tactics	0	0	0	0
+1	3	4	14	101	7018	7018	0	-1	7018	7448	0	oep_explicit_wait	joint_tree	oep_tactics	6	1	101	0
+1	5	6	14	182	7880	7880	0	-1	7880	7448	0	no_non_wait	joint_tree	strategic_unit	0	0	182	0
+1	300	20	0	5	6799	7448	1	-1	8088	7448	0	oep_accepted	joint_tree	oep_tactics	0	0	0	0
+1	301	21	0	5	6799	7448	1	1	8088	7448	0	oep_accepted	joint_tree	oep_tactics	0	0	0	1
+1	317	37	0	5	7448	7448	0	-1	7448	7448	0	no_non_wait	joint_tree	strategic_unit	0	0	5	0
