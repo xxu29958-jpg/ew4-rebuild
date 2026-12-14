@@ -7,7 +7,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from adapter import DEFAULT, PANEL_COLUMNS, Request, decode, identity, inspect, require, run  # noqa: E402
+from adapter import (DEFAULT, NETWORKS, PANEL_COLUMNS, Request, decode, identity,  # noqa: E402
+                     inspect, require, run, source_sha)
+from witness import verify  # noqa: E402
 from panel_audit import audit, read_match  # noqa: E402
 from strategy_lab import competition, replay  # noqa: E402
 
@@ -90,6 +92,53 @@ def check_schedule(folder):
         print(len(tests), "schedule mutations rejected")
 
 
+def check_witness(folder, exe, archived=None):
+    row, _ = read_match(folder)
+    programs = {row["model"]: exe}
+
+    def check(path):
+        return verify([path], programs, NETWORKS, archived)
+
+    require(check(folder)["totals"]["actions"] == 1, "one checkpoint")
+    refused(lambda: verify([folder], programs, NETWORKS, "0" * 64))
+    refused(lambda: verify([folder], {}, NETWORKS, archived))
+    refused(lambda: verify([folder, folder], programs, NETWORKS, archived))
+    if archived and archived != source_sha():
+        refused(lambda: verify([folder], programs, NETWORKS))
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / "two words"
+        dest.mkdir()
+        for path in folder.iterdir():
+            if path.suffix in (".tsv", ".relay"):
+                (dest / path.name).write_bytes(path.read_bytes())
+
+        def snapshot():
+            return {p.name: p.read_bytes() for p in dest.iterdir()}
+
+        pristine = snapshot()
+        for name in ("turn5.relay", "final.relay"):
+            raw = pristine[name]
+            for altered in (raw[:-1], raw + b" ", b"x" * 8192):
+                (dest / name).write_bytes(altered)
+                refused(lambda: check(dest))
+                (dest / name).write_bytes(raw)
+        # Preserve the stage and total bill. A modified forecast must
+        # still disagree with the authoritative checkpoint decision.
+        for name, field in (("roots.tsv", b"forecast"), ("actions.tsv", b"traffic")):
+            lines = pristine[name].splitlines()
+            column = lines[0].split(b"\t").index(field)
+            i = next(i for i, line in enumerate(lines) if line.startswith(b"5\t"))
+            cells = lines[i].split(b"\t")
+            cells[column] = str(int(cells[column]) + 1).encode("ascii")
+            lines[i] = b"\t".join(cells)
+            (dest / name).write_bytes(b"\n".join(lines) + b"\n")
+            refused(lambda: check(dest))
+            (dest / name).write_bytes(pristine[name])
+        check(dest)
+        require(snapshot() == pristine, "witness wrote into archive")
+    print("immutable checkpoint, source, executable, journals, valuation and random stream checked")
+
+
 def check(exe, folder, model):
     build = identity(exe, model)
     r = Request("canal", 4215, 0)
@@ -98,6 +147,7 @@ def check(exe, folder, model):
     [row] = decode(raw, [r], build)
     (full / "results.tsv").write_bytes(raw)
     check_schedule(full)
+    check_witness(full, exe)
     logs, on = inspect(full, row)
     checkpoint = full / "turn5.relay"
     data = run(exe, [r], audit=resume, resume=checkpoint)

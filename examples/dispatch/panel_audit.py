@@ -62,20 +62,24 @@ def audit(folders):
     return dict(totals=dict(totals), suffixes=results)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folders", nargs="+", type=Path, help="match directory or parent of match directories")
-    parser.add_argument("--json", action="store_true", help="include every observed suffix and hypothetical debit")
-    args = parser.parse_args()
+def match_paths(folders):
     paths = []
-    for folder in args.folders:
+    for folder in folders:
         if (folder / "results.tsv").is_file():
             paths.append(folder)
         else:
             sub = sorted(p for p in folder.iterdir() if p.is_dir())
             require(sub, "no match directories")
             paths.extend(sub)
-    data = audit(paths)
+    return paths
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folders", nargs="+", type=Path, help="match directory or parent of match directories")
+    parser.add_argument("--json", action="store_true", help="include every observed suffix and hypothetical debit")
+    args = parser.parse_args()
+    data = audit(match_paths(args.folders))
     if args.json:
         print(json.dumps(data, allow_nan=False, separators=(",", ":")))
     else:

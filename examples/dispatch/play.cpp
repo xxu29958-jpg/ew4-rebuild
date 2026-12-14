@@ -21,8 +21,8 @@ struct Request {
     Key seed{};
     int first{};
     std::array<Policy, 2> policies;
-    Key configuration() const {
-        return checksum(std::string(rules_id) + "/" + RELAY_SOURCE_SHA256 + "/" + std::string(model_sha256) + "/" +
+    Key configuration(const std::string& source = RELAY_SOURCE_SHA256) const {
+        return checksum(std::string(rules_id) + "/" + source + "/" + std::string(model_sha256) + "/" +
                         profile(policies[0]) + "/" + profile(policies[1]) + "/" + std::to_string(limit));
     }
 };
@@ -67,18 +67,10 @@ void write(const fs::path& file, std::string_view content) {
     out.close();
 }
 
-struct Audit {
-    fs::path dir;
-    std::ofstream actions, roots, charges, groups, jobs, trips, shapes;
-    explicit Audit(const fs::path& folder) : dir(folder) {
-        if (!fs::create_directory(dir)) throw std::runtime_error("audit needs a fresh directory");
-        actions = create(dir / "actions.tsv");
-        roots = create(dir / "roots.tsv");
-        charges = create(dir / "charges.tsv");
-        groups = create(dir / "panels.tsv");
-        jobs = create(dir / "jobs.tsv");
-        trips = create(dir / "receipts.tsv");
-        shapes = create(dir / "routes.tsv");
+template<class Stream>
+struct Tables {
+    Stream actions, roots, charges, groups, jobs, trips, shapes;
+    void columns() {
         row(actions, "turn", "day", "side", "before", "view", "mode", "loads", "winner", "bill",
             "screen", "contender", "final", "nodes", "preparations", "reuses", "predictions", "genomes",
             "reviews", "refills", "extra_offered", "extra_won", "depth", "finalists", "draws", "replies", "cash0_before",
@@ -130,6 +122,21 @@ struct Audit {
                 t.bill, int(event.result), event.result == Outcome::delivered ? j.fare : 0);
         }
     }
+};
+
+struct Audit : Tables<std::ofstream> {
+    fs::path dir;
+    explicit Audit(const fs::path& folder) : dir(folder) {
+        if (!fs::create_directory(dir)) throw std::runtime_error("audit needs a fresh directory");
+        actions = create(dir / "actions.tsv");
+        roots = create(dir / "roots.tsv");
+        charges = create(dir / "charges.tsv");
+        groups = create(dir / "panels.tsv");
+        jobs = create(dir / "jobs.tsv");
+        trips = create(dir / "receipts.tsv");
+        shapes = create(dir / "routes.tsv");
+        columns();
+    }
     void close() {
         for (auto* f : {&actions, &roots, &charges, &groups, &jobs, &trips, &shapes}) f->close();
     }
@@ -143,18 +150,54 @@ void header() {
         "right_cost", "right_revenue", "right_profit", "right_cash", "traffic", "demand", "day");
 }
 
+Match load_journal(const Network& g, const fs::path& path, Key cfg) {
+    if (fs::file_size(path) >= 8192) throw std::runtime_error("oversized journal");
+    std::ifstream file(path, std::ios::binary);
+    std::ostringstream in;
+    in << file.rdbuf();
+    if (file.bad()) throw std::runtime_error("journal read error");
+    return restore(g, in.str(), cfg);
+}
+
+// Read-only. Replay historical commands through the rules and ask the current
+// solver for one decision at the checkpoint. No file output, resume or roll-out.
+void witness(const Request& r, const fs::path& folder, const std::string& source) {
+    if (source.size() != 64 || source.find_first_not_of("0123456789abcdef") != std::string::npos)
+        throw std::invalid_argument("invalid archived source identity");
+    const auto& g = *r.g;
+    const auto cfg = r.configuration(source);
+    auto m = load_journal(g, folder / "turn5.relay", cfg);
+    const auto full = load_journal(g, folder / "final.relay", cfg);
+    if (m.seed != r.seed || m.first != r.first || m.seed != full.seed || m.first != full.first ||
+        m.log.size() != 5 || full.log.size() != 2 * days || !full.world.market.finished() ||
+        !std::equal(m.log.begin(), m.log.end(), full.log.begin()))
+        throw std::runtime_error("wrong journal prefix or incomplete final");
+    const auto& step = full.log.at(m.log.size());
+    const auto v = view(g, m.world);
+    const auto d = decide(g, v, r.policies[v.market.actor()]);
+    const auto before = m.delivered.size();
+    if (d.order() != step.command || apply(g, m, d.order()) != Status::accepted || m.log.back() != step)
+        throw std::runtime_error("different decision or settlement at checkpoint");
+    Tables<std::ostringstream> tables;
+    tables.columns();
+    tables.append(g, v, d, m, before);
+    row(std::cout, rules_id, RELAY_SOURCE_SHA256, model_sha256, source, g.identity, cfg, r.configuration(),
+        fingerprint(g, full.world), full.log.size(), full.delivered.size(),
+        full.world.traffic.state, full.world.demand.state, full.world.market.firms[0].cash,
+        full.world.market.firms[1].cash);
+    for (auto* f : {&tables.actions, &tables.roots, &tables.charges, &tables.groups,
+                    &tables.jobs, &tables.trips, &tables.shapes})
+        std::cout << f->str() << '\n';
+    if (!std::cout) throw std::runtime_error("witness output");
+}
+
 void run(const Request& r, const fs::path& folder, const fs::path& resume) {
     const auto& g = *r.g;
     const Key cfg = r.configuration();
     auto m = begin(g, r.seed, r.first);
     const Key first_hash = fingerprint(g, m.world);
     if (!resume.empty()) {
-        if (fs::file_size(resume) >= 8192) throw std::runtime_error("oversized journal");
-        std::ifstream file(resume, std::ios::binary);
-        std::ostringstream in;
-        in << file.rdbuf();
-        if (file.bad()) throw std::runtime_error("journal read error");
-        m = restore(g, in.str(), cfg);
+        m = load_journal(g, resume, cfg);
         if (m.seed != r.seed || m.first != r.first || m.world.market.finished())
             throw std::runtime_error("wrong or completed journal");
     }
@@ -204,12 +247,20 @@ void run(const Request& r, const fs::path& folder, const fs::path& resume) {
 int main(int argc, char** argv) try {
     using namespace dispatch;
     if (argc < 3 || argc > 5) throw std::invalid_argument(
-        "relay batch networks.txt | relay audit networks.txt new_folder [checkpoint]");
+        "relay batch networks.txt | relay audit networks.txt new_folder [checkpoint] | "
+        "relay witness networks.txt archive source_hash");
     const bool audit_mode = std::string_view(argv[1]) == "audit";
-    if (audit_mode ? argc < 4 : (argc != 3 || std::string_view(argv[1]) != "batch"))
+    const bool read_only = std::string_view(argv[1]) == "witness";
+    if (read_only ? argc != 5 : audit_mode ? argc < 4 : (argc != 3 || std::string_view(argv[1]) != "batch"))
         throw std::invalid_argument("bad command");
     auto networks = read_networks(argv[2]);
     std::string line;
+    if (read_only) {
+        if (!std::getline(std::cin, line) || std::cin.peek() != std::char_traits<char>::eof())
+            throw std::invalid_argument("expected exactly one archived request");
+        witness(read(networks, line), argv[3], argv[4]);
+        return 0;
+    }
     std::set<std::tuple<Key, Key, int, Key>> ids;
     header();
     while (std::getline(std::cin, line)) {

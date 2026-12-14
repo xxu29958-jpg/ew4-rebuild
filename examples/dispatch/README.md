@@ -46,6 +46,16 @@ python -B -I -S examples/dispatch/panel_audit.py my-match --json
 
 `observed` 包含升级后的实际余额、参与顺序和逐轮新付费用。`conditional` 对每个已完成新抽样分别增加阻止本轮启动的最小前置支出，保持其他条件不变。`recoverable` 为取消门槛后能在已知前缀中补回的轮数区间，`ideal_gap` 为两侧都取消门槛后可能的总轮差。摘要中 cuts 是条件对照数，recoverable 为确定能补至少一轮的次数，forced_extra 为未知尾部提高差额下界的次数。均未另行模拟。不能据此认定胜负变化。
 
+**五　从原始记录抽查当前程序**
+
+```text
+python -B -I -S examples/dispatch/witness.py my-match --exe build/relay.exe
+```
+
+[只读核验](witness.py)会让[当前程序](play.cpp)按原命令重放完整历史，确认每一步的权限、观察、前后状态、两条随机流、到达和最终收支。另从第五次提交后的存档只重算下一次决策。对照七张表的候选顺序、费用、估值、共同轮次、真实提交和结算。不能据此认定其他步骤会被当前程序自主选出。
+
+默认要求记录来源与当前源码一致。比较已核对的不同版本时，显式指定 `--archive-source` 加旧版 results.tsv 中的 64 位 source 摘要。该参数仅供只读核验，`audit` 续玩仍使用当前程序自己的完整身份。替代图用 `--networks 文件`，替代模型用 `--replacement 模型头文件 对应程序`。程序路径必须由调用方提供，数据中不含可执行指令。
+
 ## 如何接入新规则
 
 在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。
