@@ -68,6 +68,8 @@ if(NOT RELAY_COLLECT_ONLY)
             "${CMAKE_CURRENT_SOURCE_DIR}/verify_archive.py")
         add_test(NAME relay_tamper COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/archive_check.py")
+        add_test(NAME relay_viewer COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/demo_check.py" "$<TARGET_FILE:relay>")
         add_test(NAME relay_replay COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/replay_check.py" "$<TARGET_FILE:relay>" "${RELAY_MODEL}")
         add_test(NAME relay_fit COMMAND "${Python3_EXECUTABLE}" -B -I -S

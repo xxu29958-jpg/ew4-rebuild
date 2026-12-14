@@ -1,0 +1,84 @@
+# Relay · 可独立运行的算法与研究工具
+
+这里用一个双公司配送网络示范如何接入另一套规则。可复用代码在 [C++ 算法](../../src/algorithms)、[搜索](../../src/search)和 [Python 研究工具](../../tools/strategy_lab)。本目录是一个完整使用方，有自己的模型、路网、操作、状态和计费。所有数据都由示例自己生成。无需联网、素材、原游戏或第三方 Python 包。
+
+## 最短路径
+
+下列命令从仓库根或导出包根执行。源码需要 C++20、CMake 3.20 以上、Ninja 和 Python 3.10 以上。Windows 用 x64 开发者终端。演示包已有 Windows 程序时，以下路径的 `build` 可换成 `bin`，直接走第二步。
+
+**一　编译并检查**
+
+```text
+cmake -S examples/dispatch -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 6
+ctest --test-dir build --output-on-failure
+```
+
+**二　看完一局**
+
+```text
+python -B -I -S examples/dispatch/demo.py my-match --exe build/relay.exe
+python -B -I -S examples/dispatch/demo.py my-match --check
+```
+
+其他系统用本机可执行文件名。打开 `my-match/review.html`。页面可离线查看 16 步派单、候选预算、双方结果、独立对赛和校准图表。首次打开会定位双方争抢的订单。左右方向键切换步骤。演示局和训练研究相互独立。加 `--network delta --seed 7123 --first 1 --left archive --right cma` 可更换路网、种子、先手和策略。每次写入新目录，已有结果不会被覆盖。
+
+`--check` 根据同目录清单、原始账表和当前模板重建页面并核对。清单可以发现误改。可信发行身份还需要核对包外发布的 SHA-256。
+
+**三　只复核已发表的实验**
+
+```text
+python -B -I -S examples/dispatch/verify_archive.py --strict-source
+```
+
+读取[选参锁](../../evidence/ai-coordination-20261212/relay90-selection.json)、[选参记录](../../evidence/ai-coordination-20261212/relay90-tune.tsv)、[留出记录](../../evidence/ai-coordination-20261212/relay90-held.tsv)、[拟合结果](../../evidence/ai-coordination-20261212/relay90-fit.json)、[对赛结果](../../evidence/ai-coordination-20261212/relay90-results.json)。重新拟合、恢复选参过程、核对对赛矩阵和统计区间，不启动游戏。源版本严格检查覆盖本次登记的 C++ 决策输入与研究脚本。之后若修改这些文件，去掉 `--strict-source` 可核对既有账表的可重算性，不能因此认定新旧程序行为相同。
+
+输入及模型按 LF 换行核对，整数和策略逐项一致。仅汇总浮点允许绝对误差 10⁻¹²，终端显示实际差异。原 Windows Python 3.11.9 下可加 `--exact-floats`。3.12 到 3.14 的累加末位有差异。三组收益差变化的 95% 区间均跨零，无法确定一种策略能稳定胜出。
+
+## 如何接入新规则
+
+在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。
+
+| 迁移顺序 | 新项目要给出的内容 | 可参照的实现 |
+|---|---|---|
+| 定义事实与权威动作 | 拆开真实状态、当前一方可见快照和命令。用同一套报价、合法性、转移和失败原因服务副本与真执行 | [rules.hpp](rules.hpp)、[rules.cpp](rules.cpp) |
+| 构造局面与信念 | 图的邻接、代价、地点可见性、证据分布。真随机流归规则，搜索只采样自己的流 | [network.cpp](network.cpp)、[belief.cpp](belief.cpp) |
+| 产生和验证方案 | 列出可用行动、资源约束、分组偏好与顺序修复。状态或视角改变即失效 | [catalog.cpp](catalog.cpp)、[generate.cpp](generate.cpp) |
+| 搜索与比较 | 在 [planner.cpp](planner.cpp) 找到 `schedule_portfolio` 和 `search::run`。实现适配器的模拟、风险、回报和对手行动，只给出受限视角。在同一入口验证外部提议 | [planner.hpp](planner.hpp)、[strategy_test.cpp](strategy_test.cpp) |
+| 提交和核对 | 记录命令前后状态、成本、命令序号、随机状态、到达和结算。只在真实规则接受后更新结果 | [journal.cpp](journal.cpp)、[play.cpp](play.cpp)、[replay_check.py](replay_check.py) |
+| 训练、校准和再推断 | 按任务定义特征顺序、标签、保守回退和独立分组。先划分再拟合。游戏间不得混用特征与权重 | [features.hpp](features.hpp)、[fit.py](fit.py)、[estimate.hpp](estimate.hpp)、[fit_check.py](fit_check.py) |
+| 研究与留出对赛 | 只在训练组做选参，登记策略后再读取最终对赛结果。保留单方收益、对手收益、成本、交付、失败与资金 | [study.py](study.py)、[verify_archive.py](verify_archive.py) |
+
+研究目录可独立提取。在有 Git 历史的原仓库执行第一行，导出指定提交的已跟踪源码与本示例的五份记录。可加 `--revision <提交号>`。新目录不含原游戏、构建缓存或工作树差异。第二行在导出目录运行，不需要 Git。
+
+```text
+python -B -I -S tools/export_strategy_lab.py ../relay-source
+python -B -I -S tools/export_strategy_lab.py . --verify
+```
+
+## 原始命令、训练与实验
+
+以下两条示例使用 Windows PowerShell。默认演示用 canal 4215 和甲方先手。控制台输入为每行一局，依次给出路网、种子、先手、甲方策略、乙方策略。六个策略值按顺序表示尾部风险比例、希望保留的资金、远期折减、争单偏好、是否使用训练模型、是否提出额外区域方案。后两项用 0 或 1。每次决策最多 96 个搜索节点，可不花完。每天两方各提交一次，车辆出发即付成本，只有最先准时到达者收款，同日到达由先手获款。
+
+```text
+"canal 4215 0 25,14,9,65,1,1 25,14,9,65,0,1" | build/relay.exe batch examples/dispatch/networks.txt
+"canal 4215 0 25,14,9,65,1,1 25,14,9,65,0,1" | build/relay.exe audit examples/dispatch/networks.txt tail my-match/turn5.relay
+```
+
+第二行要求使用原演示参数和模型。续跑的日志只含剩余 11 次决策。两次的 `final.relay` 应逐字节一致。不同命令行环境对重定向编码的处理不同，保存原始 TSV 时优先使用 [adapter.py](adapter.py) 的字节接口。
+
+要重建模型，可直接用 [2,385 笔原始记录](events.tsv) 或先通过以下第一行生成同一份。末行将新导出接回原生程序，另用 `cmake --build rebuilt --parallel 6` 编译并以 `ctest --test-dir rebuilt --output-on-failure` 验证。自定义数据要另建任务、样本清单和验证预期。
+
+```text
+python -B -c "from subprocess import check_output as run; open('trips.tsv','xb').write(run(['build/relay_sample.exe','examples/dispatch/networks.txt','32']))"
+python -B -I -S examples/dispatch/fit.py --events trips.tsv --emit new.hpp --report fit.json --predictor build/relay_predict.exe
+cmake -S examples/dispatch -B rebuilt -G Ninja -DCMAKE_BUILD_TYPE=Release -DRELAY_MODEL:FILEPATH=new.hpp
+```
+
+若只想采集，可设 `-DRELAY_COLLECT_ONLY=ON`。要做一份新的配送研究才运行下面的命令。每次使用同一个程序和目录。第一行会计算 1,152 局选参，第二行复用选参并做 512 局留出，第三行只核查现有记录。换程序、种子或协议后，旧记录不可作为同一实验复用。
+
+```text
+python -B -I -S examples/dispatch/study.py build/relay.exe experiment --select-only
+python -B -I -S examples/dispatch/study.py build/relay.exe experiment
+python -B -I -S examples/dispatch/study.py build/relay.exe experiment --verify
+```

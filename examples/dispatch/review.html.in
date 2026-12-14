@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Relay · 双方调度复盘</title>
+<style>
+:root{--ink:#173739;--muted:#536c6c;--soft:#e9efed;--line:#d7e1dd;--paper:#f3f6f4;--a:#06766a;--b:#b25419;--shadow:0 2px 4px #102f2e04}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;accent-color:var(--a)}
+button,select{cursor:pointer;color:inherit;background:#fff;border:1px solid var(--line);border-radius:7px;padding:6px 13px;white-space:nowrap}
+button:not(:disabled):hover{border-color:var(--a);background:#e5f2ed}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d3ab36;outline-offset:2px}
+header{background:#10383b;color:#fff}
+.wrap{width:min(1160px,94%);margin:auto}
+.mast,.flex,.tools,.two,.tabs,.teams{display:flex;align-items:center;gap:12px}
+.mast{justify-content:space-between;min-height:72px;flex-wrap:wrap}
+.brand{letter-spacing:.16em;font-size:20px;font-weight:780}
+.brand em{font-style:normal;color:#a2e5ca}
+.label{font-size:13px;color:#bfdbd6;border-left:1px solid #487275;padding-left:16px}
+.tabs button{background:transparent;border:0;color:#c5dbd7;font-weight:600;border-radius:0;padding:20px 12px;box-shadow:none}
+.tabs button[aria-pressed=true]{color:#fff;box-shadow:inset 0 -3px #b2ecd0}
+.tabs button:not(:disabled):hover{color:#fff;background:#224849}
+main{padding:24px 0 2px}
+.flex,.two,.tools,.teams{justify-content:space-between;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,3vw,30px);letter-spacing:.012em;line-height:1.35}
+h2{font-size:18px}
+h3{font-size:15px}
+p{color:var(--muted)}
+.sub{font-size:13px;color:var(--muted);font-weight:400}
+.title{margin-bottom:17px}
+.chip{font-weight:600;display:inline-flex;align-items:center;font-size:12px;padding:3px 9px;border-radius:5px;background:var(--soft);gap:7px}
+.a{color:var(--a)}.b{color:var(--b)}
+.dot{display:inline-block;width:9px;height:9px;background:currentColor;border-radius:100%;margin-right:5px}
+.card{border-radius:12px;background:white;border:1px solid var(--line);box-shadow:var(--shadow);padding:18px;min-width:0}
+.sp{margin-top:16px}
+.grid{display:grid;grid-template-columns:1.22fr 1fr;gap:16px;align-items:stretch}
+.grid.equal{grid-template-columns:1fr 1fr}
+.tools{gap:10px;padding:12px 16px}
+.tools #stamp{min-width:92px;white-space:nowrap;font-weight:700}
+#step{flex:1;min-width:80px}
+#jump{font-size:13px;font-weight:600;color:var(--a)}
+#map{width:100%;display:block;margin-top:12px;border-radius:9px;background-color:#eef4f0;background-image:radial-gradient(#d4e4dd .9px,transparent .9px);background-size:13px 13px}
+#map text{font:700 10px "Segoe UI",sans-serif;dominant-baseline:central;text-anchor:middle;fill:#183c3b}
+#map .road{stroke:#c0d2c9;stroke-width:3;fill:none;stroke-linecap:round}
+#map .route{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.legend{display:flex;align-items:center;gap:14px;font-size:13px;flex-wrap:wrap;margin-top:10px}
+.legend span{display:flex;gap:5px;align-items:center}
+.track{width:23px;display:inline-block;border-top:3px solid currentColor}
+.track.old{border-top-style:dashed}
+.score{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+.score span{text-align:center}
+.big{font-weight:730;font-size:26px;line-height:1.1;margin-top:5px}
+#trips{margin-top:7px}
+.item{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--soft);font-size:14px}
+.item strong{font-size:14px}
+.item .out{color:#953e13;background:#faeee7}
+.item .paid{color:#20634f;background:#def3ec}
+.pay{border-radius:5px;font-size:12px;font-weight:600;white-space:nowrap;padding:4px 7px}
+#note,.hint{margin-top:10px;border-radius:7px;padding:11px 12px;background:#f3f6ed;font-size:14px;line-height:1.65;color:#425c47}
+.budget{display:flex;background:#e8edeb;overflow:hidden;border-radius:6px;height:11px;margin:14px 0 6px}
+.budget span:nth-child(1){background:#314d6b}.budget span:nth-child(2){background:#349287}.budget span:nth-child(3){background:#d3973f}
+.tiny{font-size:12px;color:var(--muted)}
+.scroll{overflow:auto;max-width:100%}
+table{width:100%;text-align:right;border-collapse:collapse;white-space:nowrap;font-size:14px;margin-top:10px}
+th{color:var(--muted);font-size:13px;font-weight:550}
+td,th{padding:8px 10px;border-bottom:1px solid var(--soft)}
+td:first-child,th:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+tr.win{background:#e4f4ec;color:#155e4c;font-weight:650}
+tr.warm{background:#fcf3eb}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpis .card{padding:14px 18px}
+.kpis .big{font-size:27px}
+.chart{display:block;width:100%;height:auto}
+.chart text{paint-order:stroke;stroke:white;stroke-width:4;stroke-linejoin:round;font:12px "Segoe UI","Microsoft YaHei UI",sans-serif;fill:var(--ink)}
+.matrix td{text-align:center}
+.matrix th{text-align:center}
+.matrix th:first-child{text-align:left}
+.matrix td{font-size:16px;font-weight:620}
+.mline{margin:14px 0}
+.mline .bar{height:7px;border-radius:4px;background:#e4ebea;margin-top:5px;overflow:hidden}
+.mline .bar div{height:100%;background:#569787}
+.mline .bar .fixed{background:#a5b5bd}
+.mline .bar .distance{background:#d6a458}
+select{font-size:14px;max-width:100%}
+footer{padding:16px 0 32px;color:#627878;font-size:12px;overflow-wrap:anywhere}
+details{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+summary{cursor:pointer;color:var(--ink)}
+code{font-family:Consolas,monospace}
+[hidden]{display:none!important}
+@media(max-width:830px){.grid,.grid.equal{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.mast{padding-top:14px;gap:3px}.tabs{gap:3px}.tabs button{padding:12px 10px}.card{padding:14px}main{padding-top:16px}#jump{padding:5px 9px}.tools{gap:6px}.tools button{padding:4px 9px}}
+@media(max-width:540px){.wrap{width:93%}.label{padding-left:10px}.brand{font-size:18px}.mast,.tabs{justify-content:space-between}.tabs{width:100%}#jump{margin-left:auto}#step{order:5;min-width:95%;margin:6px auto}.big{font-size:22px}.score{gap:4px}.item{font-size:13px}.legend{gap:9px}.sub{font-size:12px}h2{font-size:17px}td,th{padding:7px}.kpis{gap:8px}.kpis .card{padding:10px 13px}.kpis .big{font-size:23px}}
+</style></head>
+<body><header><div class="wrap mast">
+<div class="flex"><span class="brand"><em>↗</em> RELAY</span><span class="label">配送调度研究室</span></div>
+<nav class="tabs" aria-label="研究视图">
+<button data-page="game" aria-pressed="true">逐步复盘</button><button data-page="league" aria-pressed="false">留出对赛</button><button data-page="fit" aria-pressed="false">预测校准</button>
+</nav></div></header>
+<main class="wrap">
+<section id="game">
+<div class="title flex"><div><h1 id="heading"></h1><div id="intro" class="sub"></div></div>
+<div class="teams" id="teams"></div></div>
+<div class="tools card">
+<button id="prev" aria-label="上一步">←</button><div id="stamp" aria-live="polite"></div><button id="next" aria-label="下一步">→</button>
+<input id="step" type="range" min="0" max="15" value="0" aria-label="决策步次">
+<button id="jump">跳到争单</button>
+</div>
+<div class="grid sp">
+<article class="card"><div class="flex"><h2 id="whos"></h2><span id="bill" class="sub"></span></div>
+<svg id="map" role="img" aria-label="双方的路网与本步派车路线" viewBox="0 0 480 263"></svg>
+<div class="legend"><span><i class="track"></i>本步新派</span><span><i class="track old"></i>此前派出</span><span>○ 本批目的地</span><span>■ 车库</span></div>
+</article>
+<article class="card">
+<div class="score" id="score"></div>
+<h2>这次派车后来怎样了</h2>
+<div id="trips"></div><p class="tiny">结果标记来自事后回执。派车时只能看到本方信息。</p>
+<p id="note"></p>
+</article>
+</div>
+<div class="card sp"><div class="flex"><h2>合法方案与搜索支出</h2><div id="effort"></div></div>
+<div class="budget" id="meter"></div><div id="stages" class="flex sub"></div>
+<div class="scroll"><table><thead><tr><th>车 1 / 2 / 3 的单号</th><th>来源</th><th>成本</th><th>节点</th><th>访问</th><th>有效</th><th>深度</th><th>平均分</th><th>最差分</th><th>总分</th><th>选择</th></tr></thead><tbody id="orders"></tbody></table></div>
+<p class="sub sp">横线表示该车未接新单。各方案可能停在不同阶段，只有进入同一轮比较的分数可以直接对照。</p>
+</div>
+<div class="grid equal sp">
+<article class="card"><h2>本批订单 · 派车时可见</h2>
+<div class="scroll"><table><thead><tr><th>单号</th><th>站点</th><th>载重</th><th>期限</th><th>报酬</th><th>拥堵概率</th></tr></thead><tbody id="jobs"></tbody></table></div></article>
+<article class="card"><h2>本步结算 · 包含早先派车</h2><div id="receipts"></div><p class="sub sp" id="balance"></p></article>
+</div>
+<div class="card sp"><details><summary>原始记录与初态身份</summary><p id="source" class="sp"></p></details></div>
+</section>
+<section id="league" hidden>
+<div class="title"><h1>换一种策略，能多赚多少</h1><p>每次只替换一方。对手、先后手、订单与交通保持一致，比较双方净收益之差。</p></div>
+<div id="kpis" class="kpis"></div>
+<div class="grid equal sp">
+<article class="card"><h2>策略替换的收益差变化</h2><p class="sub">点为均值，横线为按种子重采样的 95% 区间</p>
+<svg id="ci" class="chart" role="img" aria-label="策略对比与 95% 区间" viewBox="0 0 460 235"></svg>
+<p class="hint">三个区间都跨过零。现有数据不足以确认任何一次替换稳定改善调度。</p></article>
+<article class="card"><h2>双方换位后的平均收益差</h2><p class="sub">行策略对列策略，正数表示行策略领先。单位为货币。</p><div class="scroll"><table class="matrix" id="matrix"></table></div>
+<p class="sub sp">对赛矩阵平均了先后手效应。左图再对相同对手做配对替换，因此两种读法回答的问题不同。</p></article>
+</div>
+<article class="card sp"><div class="flex"><h2>展开看具体路网</h2><select id="compare" aria-label="选择策略对比"></select></div>
+<div id="domains" class="kpis sp"></div><p class="hint" id="explain"></p></article>
+</section>
+<section id="fit" hidden>
+<div class="title"><h1>预测准时，也要算对成本</h1><p>整局分组。训练和校准不接触两个留出集。每个误差指标越小越好。</p></div>
+<div id="fitcounts" class="kpis"></div>
+<div id="fits" class="grid equal sp"></div>
+<article class="card sp"><h2>为什么还要对赛</h2><p class="sp">准时到达仍可能被另一方抢先，出车成本也已经支付。更好的预测可以改变候选、承诺与后续资金。是否提高收益，需要在相同交通和需求下让双方实际执行。</p></article>
+</section>
+<footer id="meta"></footer>
+</main>
+<script type="application/json" id="data">@RELAY_DATA@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const D=JSON.parse($('data').textContent),S=D.summary,L=D.logs,N=D.network;
+const named={canal:'运河',ridge:'山岭',hub:'枢纽',delta:'三角洲'};
+const names={trained:'模型',fixed:'固定',archive:'档案',cma:'优化'};
+const owners=['甲','乙'],ink=['#06766a','#b25419'],colors=['a','b'];
+const pad=n=>String(n).padStart(2,'0'),money=n=>(n>0?'+':'')+n;
+const amount=x=>money(+x.toFixed(2));
+const team=s=>'<strong class="'+colors[s]+'">'+owners[s]+'方</strong>';
+const tag=(s,i)=>'<span class="chip '+colors[i]+'"><i class="dot"></i>'+owners[i]+'方 · '+names[s]+(i===S.first?' / 先手':'')+'</span>';
+const txt=(id,str)=>{$(id).textContent=str};
+const html=(id,str)=>{$(id).innerHTML=str};
+const tr=(cells,cls='')=>'<tr class="'+cls+'">'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+const count=(label,n)=>'<div class="card"><p class="sub">'+label+'</p><div class="big">'+n+'</div></div>';
+const logs=(key,t)=>L[key].filter(x=>+x.turn===t);
+const rows=L.actions, receipts=L.receipts;
+const rides=rows.flatMap((a,i)=>a.loads.split(',').map((id,v)=>{
+ const job=Number(id),s=+a.side;
+ const end=receipts.find(r=>+r.job===job&&+r.side===s);
+ const path=logs('routes',i).filter(r=>+r.job===job).map(r=>[+r.x,+r.y]);
+ return {job,s,v,end,path,t:i};
+}).filter(r=>r.job>=0));
+const peer=r=>rides.find(p=>p.s!==r.s&&p.job===r.job);
+const shared=rides.filter(r=>peer(r)&&peer(r).t<r.t);
+let current=shared.length?shared[0].t:0;
+txt('heading',named[S.network]+'路网 · 八日调度');
+txt('intro','种子 '+S.seed+'　/　8 批订单　/　'+S.steps+' 次决策　/　'+S.receipts+' 笔结算');
+html('teams',D.profiles.map(tag).join(''));
+function draw(t,now,posted){
+ let parts=[];
+ N.links.forEach(([a,b,x,y])=>{
+  const [u,v]=N.points[a],[w,z]=N.points[b];
+  parts.push('<path class="road" d="M'+u+' '+v+' L'+w+' '+z+'"><title>站点 '+a+' → '+b+' 用时 '+x+'，反向 '+y+'</title></path>');
+ });
+ const active=rides.filter(r=>r.t<=t&&+r.end.turn>=t);
+ active.forEach(r=>{
+  const fresh=r.t===t,pts=r.path;
+  const tip='<title>'+owners[r.s]+'方 · 车 '+(r.v+1)+' · 单 '+r.job+'</title>';
+  if(pts.length>1){
+   parts.push('<polyline class="route" points="'+pts.map(p=>p.join(',')).join(' ')+'" stroke="'+ink[r.s]+'" stroke-width="'+(fresh?4.6:3.4)+'" '+(fresh?'':'stroke-dasharray="7 6" opacity=".77"')+'>'+tip+'</polyline>');
+   const a=pts[Math.floor((pts.length-1)/2)],b=pts[Math.floor((pts.length-1)/2)+1],angle=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+   parts.push('<path d="M-5 -6 L7 0 L-5 6 Z" fill="'+ink[r.s]+'" transform="translate('+a.join(' ')+') rotate('+angle+')">'+tip+'</path>');
+  }
+ });
+ N.points.forEach(([x,y],i)=>{
+  const jobs=posted.filter(r=>+r.destination===i),depot=N.depots.indexOf(i),circle=jobs.length>0,arr=now.filter(r=>+r.end.to===i);
+  parts.push('<g transform="translate('+x+' '+y+')"><title>站点 '+i+(circle?' · 单 '+jobs.map(r=>+r.id).join('、'):'')+'</title>');
+  if(circle)parts.push('<circle r="16" fill="none" stroke="'+(arr.length?ink[arr[0].s]:'#94b1aa')+'" stroke-width="2"/>');
+  parts.push((depot===-1?'<circle r="11"':'<rect x="-11" y="-11" width="22" height="22" rx="4"')+' fill="#fff" stroke="'+(depot===-1?'#6e9189':ink[depot])+'" stroke-width="2"/>');
+  parts.push('<text>'+i+'</text>');
+  if(arr.length){
+   const label=arr.map(r=>'#'+r.job).join(' / '),w=8+label.length*5.8,dy=y<45?26:-26;
+   parts.push('<rect x="'+(-w/2)+'" y="'+(dy-8)+'" width="'+w+'" height="16" fill="'+ink[arr[0].s]+'" rx="4"/><text y="'+dy+'" style="fill:white">'+label+'</text>');
+  }
+  parts.push('</g>');
+ });
+ html('map',parts.join(''));
+}
+function result(r){
+ const y=+r.outcome;
+ return '<span class="pay '+(y===0?'paid':'out')+'">'+[('收款 +'+Number(r.revenue)),'逾期 · 0','被抢先 · 0'][y]+'</span>';
+}
+function fact(r){
+ const o=peer(r),won=+r.end.outcome===0?r:(o&&+o.end.outcome===0?o:null);
+ if(!o)return '';
+ const times=+o.end.day===+r.end.day?'同在第 '+(+r.end.day+1)+' 日到达，平手由先手优先。':
+  '甲、乙分别在第 '+[r,o].sort((a,b)=>a.s-b.s).map(x=>+x.end.day+1).join('、')+' 日到达。';
+ return '双方都接下 #'+r.job+'。'+times+(won?owners[won.s]+'方收到 '+Number(won.end.revenue)+'，另一方仍需付 '+Number(peer(won).end.cost)+'。':'双方都逾期，均未收款。');
+}
+function show(t){
+ current=Math.min(15,Math.max(0,t)); t=current;
+ const a=rows[t],s=+a.side,now=rides.filter(r=>r.t===t),posted=logs('jobs',t),roots=logs('roots',t);
+ $('step').value=t;$('prev').disabled=t===0;$('next').disabled=t===15;
+ txt('stamp','第 '+pad(t+1)+' / 16 步');
+ html('whos','第 '+(+a.day+1)+' 日 · '+team(s)+'派车');
+ txt('bill','新派 '+now.length+' 辆 · 预付 '+Number(a.bill));
+ draw(t,now,posted);
+ const end=i=>i===0?S.left_profit:S.right_profit;
+ html('score',[0,1].map(i=>'<span><div class="sub">'+owners[i]+'方本步后资金</div><div class="big '+colors[i]+'">'+Number(a['cash'+i+'_after'])+'</div></span>').join('<span><div class="sub">最终净收益</div><div class="big"><b class="a">'+end(0)+'</b> ∶ <b class="b">'+end(1)+'</b></div></span>'));
+ html('trips',now.map(r=>'<div class="item"><div><strong>车 '+(r.v+1)+'　#'+r.job+'　'+Number(r.end.from)+' → '+Number(r.end.to)+'</strong><div class="tiny">成本 '+Number(r.end.cost)+' · 第 '+(+r.end.day+1)+' 日到达 · 限第 '+(+r.end.due+1)+' 日</div></div>'+result(r.end)+'</div>').join('')||'<p class="item">本步没有新承诺。</p>');
+ const duel=now.find(peer),eligible=roots.filter(r=>r.feasible==='1');
+ const explain=duel?fact(duel):!now.length?(eligible.length===1?'本次菜单只有等待可选。':'调度器在 '+eligible.length+' 个可行方案中选了等待。'):
+  '派出 '+now.length+' 辆车，当场支付 '+Number(a.bill)+'。这一批车辆之后共收款 '+now.reduce((n,r)=>n+Number(r.end.revenue),0)+'。';
+ txt('note',explain);
+ const stage=['初筛','深入','决赛'],spent=[a.screen,a.contender,a.final].map(Number);
+ const mode=a.mode.startsWith('staged')?'共同采样':a.mode==='ismcts_ucb'?'树搜索':'单方案';
+ html('effort','<b>'+Number(a.nodes)+' / 96</b> <span class="sub">节点 · '+mode+'</span>');
+ html('meter',spent.map(n=>'<span style="width:'+n*100/96+'%"></span>').join(''));
+ html('stages','<span>'+spent.map((n,i)=>stage[i]+' '+n).join('　')+'　余 '+(96-Number(a.nodes))+'</span><span>决赛候选 '+Number(a.finalists)+' 个　共同采样 '+Number(a.draws)+' 轮</span>');
+ html('orders',roots.map(r=>tr([r.loads.split(',').map(x=>+x<0?'—':'#'+Number(x)).join(' / '),r.extra==='1'?'区域':'常规',...[r.cost,r.nodes,r.visits,r.effective,r.depth,r.expected,r.tail,r.total].map(Number),
+  r.won==='1'?'已提交':a.mode.startsWith('staged')?(stage[+r.stage-1]||'未评')+'止':'未选'],r.won==='1'?'win':'')).join(''));
+ html('jobs',posted.map(r=>tr(['#'+Number(r.id),Number(r.destination),Number(r.load),'第 '+(+r.due+1)+' 日',Number(r.fare),(+r.local_jam_permille/10).toFixed(1)+'%'],now.some(u=>u.job===+r.id)?'win':'')).join(''));
+ html('receipts',logs('receipts',t).map(r=>'<div class="item"><span>'+team(+r.side)+'　#'+Number(r.job)+'　<span class="sub">第 '+(+r.day+1)+' 日到达</span></span>'+result(r)+'</div>').join('')||'<p class="sp">本步没有车辆到达。</p>');
+ txt('balance','资金变化　甲 '+Number(a.cash0_before)+' → '+Number(a.cash0_after)+'，乙 '+Number(a.cash1_before)+' → '+Number(a.cash1_after)+'。每日双方派车结束后结算，次日各补 6。最后一批结清全部在途车辆。');
+ txt('source','初态 '+S.initial+'　末态 '+S.final+'　当前视角 '+a.view+'　代码 '+S.source+'　模型 '+S.model+'　同目录的 actions.tsv、roots.tsv、charges.tsv 和 receipts.tsv 可逐行核对。页面日期及车号从 1 起，站点及订单保留原编号。');
+}
+$('prev').onclick=()=>show(current-1);
+$('next').onclick=()=>show(current+1);
+$('step').oninput=e=>show(+e.target.value);
+$('jump').hidden=!shared.length;
+$('jump').onclick=()=>show((shared.find(r=>r.t>current)||shared[0]).t);
+document.addEventListener('keydown',e=>{
+ if($('game').hidden||e.target.matches('select,input')||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(current+(e.key==='ArrowRight'?1:-1))}
+});
+const pairs=['trained_minus_fixed','archive_minus_trained','cma_minus_trained'];
+const captions=['固定 → 模型','模型 → 档案','模型 → 优化'];
+const order=['fixed','trained','archive','cma'];
+const format=n=>n.toLocaleString('zh-Hans');
+const svgText=(x,y,str,anchor='start')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+str+'</text>';
+function league(){
+ const totals=D.totals;
+ html('kpis',count('独立种子',D.groups)+count('实际对赛',D.matches)+count('决策次数',format(totals.steps))+count('单次节点上限',96));
+ const parts=[],px=v=>120+(v+10)*10;
+ for(let a=-10;a<=20;a+=5){
+  const x=px(a);
+  parts.push('<line x1="'+x+'" y1="10" x2="'+x+'" y2="205" stroke="'+(a===0?'#465c54':'#dee9e5')+'" stroke-dasharray="'+(a===0?'5 4':'0')+'"/>');
+  parts.push(svgText(x,223,money(a),'middle'));
+ }
+ pairs.forEach((key,i)=>{
+  const m=D.checks[key].metrics.margin,[a,b]=m.ci95,c=m.paired_delta.mean,y=32+67*i;
+  parts.push(svgText(2,y+3,captions[i]));
+  parts.push('<path stroke="#057b68" d="M'+px(a)+' '+y+' H'+px(b)+'" stroke-width="3.5" stroke-linecap="round"/><circle cx="'+px(c)+'" cy="'+y+'" r="6" fill="#d28636" stroke="white" stroke-width="1.5"/>');
+  parts.push(svgText(118,y+21,amount(c)+'   [ '+amount(a)+'，'+amount(b)+' ]'));
+ });
+ html('ci',parts.join(''));
+ html('matrix','<thead><tr><th>本方</th>'+order.map(k=>'<th>'+names[k]+'</th>').join('')+'</tr></thead><tbody>'+D.matrix.map((r,i)=>'<tr><th>'+names[order[i]]+'</th>'+r.map((x,j)=>'<td style="background:'+(x>=0?'rgba(3,130,105,':'rgba(206,121,50,')+(Math.min(.38,Math.abs(x)*2.6))+')">'+(i===j?'—':amount(100*x))+'</td>').join('')+'</tr>').join('')+'</tbody>');
+ html('compare',captions.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join(''));
+ $('compare').onchange=domains;
+ domains();
+}
+function domains(){
+ const c=D.checks[pairs[Number($('compare').value)]],v=c.metrics;
+ html('domains',Object.keys(named).map(key=>count(named[key],amount(c.mean_margin_by_network[key]))).join(''));
+ const change=k=>amount(v[k].paired_delta.mean);
+ txt('explain','共 '+D.groups+' 组。其中 '+c.seed_signs.better+' 组改善，'+c.seed_signs.worse+' 组下降，'+c.seed_signs.same+' 组持平。本方净收益平均变化 '+change('profit')+'，对手 '+change('peer_profit')+'，双方之差变化 '+change('margin')+'。独立单位为一整个种子，保留该组全部角色和对手。');
+}
+function fit(){
+ html('fitcounts',count('训练出车',format(D.splits.train.rows))+count('校准出车',D.splits.tune.rows)+count('已见路网留出',D.splits.held.rows)+count('陌生路网留出',D.splits.unseen.rows));
+ html('fits',['held','unseen'].map((k,i)=>{
+  const m=D.metrics[k];
+  let str='<article class="card"><h2>'+(i?'完全陌生的三角洲':'已见路网的新样本')+'</h2><p class="sub">'+D.splits[k].seeds.length+' 组 · '+D.splits[k].rows+' 笔结算</p>';
+  [['deadline','brier','准时概率的 Brier 分数',.16],['delay','rmse','额外耗时 ÷ 3 的均方根误差',.32]].forEach(([what,key,label,limit])=>{
+   str+='<h3 class="sp">'+label+'</h3>';
+   ['fixed','distance','sensor'].forEach((profile,j)=>{
+    const value=m[profile][what][key];
+    str+='<div class="mline"><div class="flex"><span>'+['固定估计','距离特征','含本方观测'][j]+'</span><strong>'+value.toFixed(5)+'</strong></div><div class="bar"><div class="'+profile+'" style="width:'+100*value/limit+'%"></div></div></div>';
+   });
+  });
+  return str+'</article>';
+ }).join(''));
+}
+document.querySelectorAll('[data-page]').forEach(btn=>btn.onclick=()=>{
+ document.querySelectorAll('[data-page]').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));
+ document.querySelectorAll('main>section').forEach(x=>x.hidden=x.id!==btn.dataset.page);
+});
+txt('meta','RELAY　/　单局为本地演示。校准和对赛取自预登记的独立留出记录。'+(D.same?'单局与研究的规则、源码、模型、网络和预算标识一致。':'本地演示版本和已登记的研究不同。')+'本例仅验证配送网络上的迁移。');
+show(current);league();fit();
+</script></body></html>
