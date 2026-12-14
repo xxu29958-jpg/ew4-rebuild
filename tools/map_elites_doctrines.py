@@ -108,9 +108,11 @@ def run_map_elites(
     seed: int = 1805,
     checkpoint_path: Optional[Path] = None,
     max_workers: int = 1,
+    *,
+    experiment: Optional[str] = None,
 ) -> MapElitesArchive:
     return _search.run_map_elites(evaluator, archive, SPACE, n_init, n_generations, batch_size,
-                                  sigma_iso, sigma_line, seed, checkpoint_path, max_workers)
+                                  sigma_iso, sigma_line, seed, checkpoint_path, max_workers, experiment=experiment)
 
 
 def extract_quadrant_archetypes(

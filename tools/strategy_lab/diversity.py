@@ -5,10 +5,14 @@ import itertools
 import json
 import math
 import random
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
-from dataclasses import dataclass
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from dataclasses import asdict, dataclass
+import hashlib
+import warnings
+
+from .artifacts import atomic_json
 
 
 @dataclass(frozen=True)
@@ -136,6 +140,7 @@ class MapElitesArchive:
         self.cells: Dict[str, Dict[str, Any]] = {}
         self.history: List[Dict[str, Any]] = []
         self.total_evaluations = 0
+        self._resume = None
 
     @property
     def capacity(self) -> int:
@@ -157,6 +162,8 @@ class MapElitesArchive:
         return f"cvt_{best_i}"
 
     def add(self, genome: Sequence[float], bd: Sequence[float], fitness: float, meta: Optional[Dict[str, Any]] = None) -> bool:
+        # An external insertion breaks the saved generator-to-population correspondence.
+        self._resume = None
         self.total_evaluations += 1
         key = self.cell_key(bd)
         prev = self.cells.get(key)
@@ -212,12 +219,23 @@ class MapElitesArchive:
         }
 
     def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        # Output metrics remain backwards compatible. Only saved restart files need RNG state.
+        data = self.to_dict()
+        if self._resume is not None:
+            data.update(schema_version=2, resume=self._resume, cell_order=list(self.cells))
+            data["sha256"] = _digest(data)
+        atomic_json(path, data)
 
     @classmethod
     def load(cls, path: Path) -> "MapElitesArchive":
         data = json.loads(path.read_text(encoding="utf-8"))
+        version = data.get("schema_version", 1)
+        if version == 2:
+            expected = data.pop("sha256", None)
+            if expected != _digest(data):
+                raise ValueError("damaged MAP-Elites checkpoint")
+        elif version != 1:
+            raise ValueError("unsupported MAP-Elites checkpoint")
         arch = cls(
             mode=data["mode"],
             grid_bins=int(data["grid_bins"]),
@@ -228,7 +246,42 @@ class MapElitesArchive:
         arch.cells = data.get("cells", {})
         arch.history = data.get("history", [])
         arch.total_evaluations = int(data.get("total_evaluations", 0))
+        if version == 2:
+            order = data["cell_order"]
+            if len(order) != len(arch.cells) or set(order) != set(arch.cells):
+                raise ValueError("invalid insertion order")
+            arch.cells = {k: arch.cells[k] for k in order}
+            arch._resume = data["resume"]
+            if arch.metrics() != data["summary"]:
+                raise ValueError("checkpoint metrics differ from stored archive")
         return arch
+
+    @property
+    def experiment(self):
+        return self._resume["experiment"] if self._resume else None
+
+    def resume_generator(self, space, seed, experiment):
+        for item in self.cells.values():
+            genome = item["genome"]
+            if len(genome) != space.dimension or any(not space.lower <= x <= space.upper for x in genome):
+                raise ValueError("archived genome does not belong to the declared space")
+        if self._resume is None:
+            if self.history:
+                warnings.warn("Legacy archive lacks generator state. Starting a new random stream from saved elites.",
+                              RuntimeWarning, stacklevel=2)
+            return random.Random(seed + len(self.history) * 997)
+        state = self._resume
+        if state["seed"] != seed or state["space"] != _digest(asdict(space)) or self.experiment != experiment:
+            raise ValueError("different seed, space or experiment")
+        version, words, gaussian = state["rng"]
+        rng = random.Random(0)
+        rng.setstate((version, tuple(words), gaussian))
+        return rng
+
+
+def _digest(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":"),
+                                    allow_nan=False).encode()).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -288,9 +341,18 @@ def run_map_elites(
     seed: int = 1805,
     checkpoint_path: Optional[Path] = None,
     max_workers: int = 1,
+    *,
+    experiment: Optional[str] = None,
 ) -> MapElitesArchive:
     """Execute MAP-Elites illumination with Iso+LineDD and optional checkpoint resume."""
-    rng = random.Random(seed + len(archive.history) * 997)
+    if n_generations < 0 or n_init < 0 or batch_size <= 0 or max_workers < 1:
+        raise ValueError("invalid evaluation schedule")
+    if experiment is not None and not isinstance(experiment, str):
+        raise ValueError("expected a stable experiment identifier")
+    rng = archive.resume_generator(space, seed, experiment)
+    schedule = [batch_size, sigma_iso, sigma_line]
+    if archive._resume is not None and archive._resume["schedule"] != schedule:
+        warnings.warn("Resuming with a changed evaluation schedule.", RuntimeWarning, stacklevel=2)
     eval_counter = archive.total_evaluations
 
     def _eval_batch(genomes: List[List[int]]) -> List[Tuple[List[int], List[float], float, Dict[str, Any]]]:
@@ -306,23 +368,32 @@ def run_map_elites(
                 results.append((g, bd, fit, meta))
         else:
             with ThreadPoolExecutor(max_workers=max_workers) as pool:
-                fut_map = {pool.submit(evaluator, g, eid): g for g, eid in indexed}
-                for fut in as_completed(fut_map):
-                    g = fut_map[fut]
+                # Evaluate concurrently but commit in proposal order. Cell order is sampled later.
+                futures = [(g, pool.submit(evaluator, g, eid)) for g, eid in indexed]
+                for g, fut in futures:
                     bd, fit, meta = fut.result()
                     results.append((g, bd, fit, meta))
         return results
 
-    if not archive.cells:
-        n_lhs = max(0, n_init - len(space.initial))
-        init_genomes = [list(g) for g in space.initial[:n_init]] + latin_hypercube_genomes(n_lhs, rng, space)
-        added = 0
-        for g, bd, fit, meta in _eval_batch(init_genomes):
-            if archive.add(g, bd, fit, meta):
-                added += 1
-        archive.record_generation(0, added)
+    def commit_generation(gen, genomes):
+        results = _eval_batch(genomes)
+        # A failed or malformed batch must not partially advance the next checkpoint.
+        for g, bd, fit, _ in results:
+            if (len(g) != space.dimension or any(not space.lower <= x <= space.upper for x in g)
+                    or len(bd) < (2 if archive.mode == "grid2d" else 3)
+                    or not all(map(math.isfinite, (*bd, fit)))):
+                raise ValueError("invalid proposal, behavior descriptor or fitness")
+        added = sum(archive.add(*result) for result in results)
+        archive.record_generation(gen, added)
+        archive._resume = dict(rng=rng.getstate(), seed=seed, space=_digest(asdict(space)),
+                               experiment=experiment, schedule=schedule)
         if checkpoint_path is not None:
             archive.save(checkpoint_path)
+
+    if not archive.cells and not archive.history:
+        n_lhs = max(0, n_init - len(space.initial))
+        init_genomes = [list(g) for g in space.initial[:n_init]] + latin_hypercube_genomes(n_lhs, rng, space)
+        commit_generation(0, init_genomes)
 
     start_gen = len(archive.history)
     for gen in range(start_gen, start_gen + n_generations):
@@ -330,13 +401,7 @@ def run_map_elites(
             iso_linedd_mutate(archive, rng, space, sigma_iso=sigma_iso, sigma_line=sigma_line)
             for _ in range(batch_size)
         ]
-        added = 0
-        for g, bd, fit, meta in _eval_batch(children):
-            if archive.add(g, bd, fit, meta):
-                added += 1
-        archive.record_generation(gen, added)
-        if checkpoint_path is not None:
-            archive.save(checkpoint_path)
+        commit_generation(gen, children)
 
     return archive
 
