@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-14 · 选城与本地支付
+
+[#99](https://github.com/xxu29958-jpg/ew4-rebuild/issues/99) 修正在 0be7776，条件查询找回 5 个负担得起的地点，原有 18 次可成交选择保留。38 份旧档在正式流程触发的 447 次常规生产调用均未改变提案。详见[回执](../evidence/ai-coordination-20261212/sites59.md)。D025 补记规则适配算法体系，结构整理单独验证。
+
 ## 2026-12-14 · 常规征募的供粮核算
 
 [#98](https://github.com/xxu29958-jpg/ew4-rebuild/issues/98) 修正在 2cd995a。[113 组分支对照](../evidence/ai-coordination-20261212/rations58.md)中的 6 次供粮越界归零，另 2 次可负担提案因入围名单改变。34 组首步记录一致，启用与关闭各过 8 项。地点先后另见 [#99](https://github.com/xxu29958-jpg/ew4-rebuild/issues/99)，未宣称解除长期缺粮。
