@@ -37,10 +37,12 @@ from typing import Any, Dict, List, Optional, Sequence
 
 if __package__:
     from . import observation_runs as observations
+    from .strategy_lab import league
     from .strategy_lab.optimization import (banded_hinge, interval_loss, probability_targets,
                                              jacobi_eigh, SimpleCMAES)
 else:
     import observation_runs as observations
+    from strategy_lab import league
     from strategy_lab.optimization import (banded_hinge, interval_loss, probability_targets,
                                            jacobi_eigh, SimpleCMAES)
 
@@ -203,8 +205,7 @@ def cmd_harvest_doctrine_matrix(args: argparse.Namespace) -> int:
 
     if not doctrines or len(set(doctrines)) != len(doctrines) or args.seat_a == args.seat_b:
         raise ValueError("expected distinct strategies and two different seats")
-    n = len(doctrines)
-    per_seed_mats = [[[0.0] * n for _ in range(n)] for _ in range(len(seeds))]
+    recorded = []
     jobs = []
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for s_idx, seed in enumerate(seeds):
@@ -225,25 +226,15 @@ def cmd_harvest_doctrine_matrix(args: argparse.Namespace) -> int:
                 raise ValueError("requested matchup is missing from the recording")
             sa = m[args.country_a]["score"]
             sb = m[args.country_b]["score"]
-            per_seed_mats[s_idx][i][j] = sa - sb
+            recorded.append((seeds[s_idx], doctrines[i], doctrines[j], sa - sb))
 
-    mean_mat = _avg_nested(per_seed_mats)
-    ar = alpha_rank_singlepop(mean_mat, alpha=args.alpha, m=args.m)
-    scc = tarjan_sink_sccs(mean_mat, multipop=False, m=args.m)
-    hodge = hodge_non_transitivity_index(mean_mat)
-    boot = bootstrap_alpha_rank(per_seed_mats, alpha=args.alpha, m=args.m, n_boot=args.n_boot)
-
+    matrices = league.grid(seeds, doctrines, recorded)
     payload = {
         "mode": "doctrine_matrix",
         "applied_doctrines": args.use_tuning,
         "doctrines": doctrines,
         "seeds": seeds,
-        "mean_payoff": mean_mat,
-        "per_seed_payoffs": per_seed_mats,
-        "alpha_rank": ar,
-        "sink_sccs": scc,
-        "hodge": hodge,
-        "bootstrap": boot,
+        **league.report(matrices, alpha=args.alpha, population=args.m, resamples=args.n_boot, seed=1805),
     }
     out_file = out_root / "doctrine_alpha_rank_report.json"
     out_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
