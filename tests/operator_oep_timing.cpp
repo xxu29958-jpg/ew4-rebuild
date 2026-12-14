@@ -17,7 +17,13 @@ struct Cohort {
     Fixture f;
     std::vector<int> units;
     TheaterBeliefState belief;
-    Cohort() {
+    const CandidateDecision scope;
+    explicit Cohort(bool live)
+        : scope(0, live && candidate_theater_policy(f.g.position, f.g.battle, AiPolicy::enhanced)) {
+        // Remove the isolated fixture's forced 11. The enhanced decision
+        // must activate both operators through the normal policy.
+        if (live) f.defs.ai_ablation.operator_trial = {};
+        expect(CandidateDecision::active(0) == live, "Unexpected tactical decision scope");
         f.bind();
         auto& board=f.g.position;
         const auto original=board.tiles;
@@ -78,7 +84,7 @@ double percentile(std::vector<double> v) {
     return v[v.size()*95/100];
 }
 }
-int main() try {
+static void measure(bool live) {
 #ifdef _WIN32
     expect(SetThreadAffinityMask(GetCurrentThread(),1)!=0,"CPU 0 affinity");
     SetPriorityClass(GetCurrentProcess(),ABOVE_NORMAL_PRIORITY_CLASS);
@@ -88,7 +94,7 @@ int main() try {
     power.ControlMask=THREAD_POWER_THROTTLING_EXECUTION_SPEED;
     SetThreadInformation(GetCurrentThread(),ThreadPowerThrottling,&power,sizeof(power));
 #endif
-    Cohort c;
+    Cohort c(live);
     auto full=c.f.defs;
     full.ai_ablation.disable_asymmetric_abstraction=true;
     for(int w=0;w<40;++w) { c.sweep(c.f.defs,1); c.sweep(full,1); }
@@ -103,6 +109,7 @@ int main() try {
     }
     std::vector<double> all,pivotal;
     int fields=0,seeds=0,ply2=0,ply3=0;
+    int reused_first=0, reused_horizons=0, seeded_reuse=0;
     for(int rep=0;rep<9;++rep) for(int tile:c.units) {
         OepClusterDiagnostics diag{};
         const auto t=Clock::now();
@@ -111,6 +118,9 @@ int main() try {
         all.push_back(time);
         if(diag.ran_oep) pivotal.push_back(time);
         fields+=diag.wavefront_builds; seeds+=diag.surge_seeds;
+        reused_first+=diag.reused_ply1;
+        reused_horizons+=diag.reused_horizons;
+        if (diag.surge_seeds && diag.reused_ply1) ++seeded_reuse;
         ply2+=diag.total_ply2_evals; ply3+=diag.total_ply3_evals;
         std::cout<<"sample "<<tile<<" "<<time<<" "<<diag.ran_oep<<" "<<diag.wavefront_builds<<" "<<diag.surge_seeds<<"\n";
     }
@@ -118,7 +128,20 @@ int main() try {
     const auto p_all=percentile(all), p_pivot=percentile(pivotal);
     std::cout<<"G/U p95_all="<<p_all<<" p95_pivotal="<<p_pivot<<" speedup="<<ratios[3]
              <<" fields="<<fields<<" seeds="<<seeds<<" ply2="<<ply2<<" ply3="<<ply3<<"\n";
+    std::cout<<"live="<<live<<" reused_first="<<reused_first<<" reused_horizons="<<reused_horizons
+             <<" seeded_reuse="<<seeded_reuse<<"\n";
+    if (live) {
+        expect(reused_first > 0 && reused_horizons > 0 && seeded_reuse > 0,
+               "Timing missed enhanced tactical score reuse on the active cohort");
+    } else {
+        expect(reused_first == 0 && reused_horizons == 0, "Legacy timing used enhanced tactical reuse");
+    }
     expect(all.size()==270 && pivotal.size()==54 && fields>0 && seeds>0 && ply2>0 && ply3>0,"active G and U coverage");
     expect(ratios[3]>=2.0 && p_all<1.0 && p_pivot<1.0,"G/U performance gate");
+}
+
+int main() try {
+    measure(false);
+    if constexpr (ew4::rules::CandidateDecision::built) measure(true);
     return 0;
 } catch(const std::exception& e) { std::cerr<<e.what()<<"\n"; return 1; }
