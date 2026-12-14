@@ -6,6 +6,20 @@
 
 namespace ew4::rules {
 
+// Terrain only. A route still has to satisfy edge, movement, occupancy and access checks.
+// Keep transport-dependent entry distinct from a surface this formation can never enter.
+enum class TerrainEntry : std::uint8_t { direct, requires_transport, blocked };
+
+constexpr TerrainEntry terrain_entry(ArmyCategory category, bool sea) noexcept {
+    if (category == ArmyCategory::navy) return sea ? TerrainEntry::direct : TerrainEntry::blocked;
+    return sea ? TerrainEntry::requires_transport : TerrainEntry::direct;
+}
+
+constexpr bool permits_terrain_entry(ArmyCategory category, bool transported, bool sea) noexcept {
+    const auto entry = terrain_entry(category, sea);
+    return entry == TerrainEntry::direct || (entry == TerrainEntry::requires_transport && transported);
+}
+
 enum class MovementVisibilityMode : std::uint8_t {
     unrestricted = 0,        // Classic mode & authoritative execute_movement
     restrict_to_visible = 1, // 1-turn executable AI moves: cannot step into !visible[t]

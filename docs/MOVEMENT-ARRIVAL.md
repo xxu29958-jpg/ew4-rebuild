@@ -55,6 +55,6 @@ BTL/保存负载的44字节段接入运行态，保留字段含义的证据边�
 - 自研ELF仅依赖libc/libm/libdl；它们不是APK发行验收。原库动态矩阵只在x86_64运行，ARM64运行的是独立C++对同一原输出的重放。
 - 原版PID11399、槽3/5/6哈希、只读查询的RNG保持；所有附加会话已退出。手机仅新增`/data/local/tmp/ew4-arrival-20261110`自研测试程序及生成的数值夹具，不读取玩家数据、不放置原厂SO。
 
-重放：`arrival-action-test <arrival-matrix-v2.txt>`；自然链：`movement-action-test <movement-actions-v4.txt> <catalog-v3> <world> <round8.sav> <natural-outcome-v1.txt> <natural-arrival-v1.txt>`。CTest配置`EW4_ARRIVAL_MATRIX`和`EW4_ARRIVAL_NATURAL`，后者依赖已有自然移动/结果路径。
+重放：`arrival-action-test <arrival-matrix-v2.txt>`；自然链：`movement-action-test <movement-actions-v5.txt> <combat-catalog-v7.txt> <europe.bin> <round8.sav> <natural-outcome-v1.txt> <natural-arrival-v1.txt>`。CTest配置`EW4_ARRIVAL_MATRIX`和`EW4_ARRIVAL_NATURAL`，后者依赖已有自然移动/结果路径。
 
 下一步接入攻击死亡及国家回合调度的实际消费者。完整AI、经济、所有事件触发、总部成长、独立保存/恢复和可交互运行时仍待交付；本次不改变M1–M4门槛。

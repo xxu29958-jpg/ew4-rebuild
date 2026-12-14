@@ -655,12 +655,11 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
             }
 
             const int entry = (dir + 3) % 6;
-            int cost = -1;
+            if (!permits_terrain_entry(u.category, u.transported, nt.terrain_id == 1)) continue;
+            int cost = 1;
             if (nt.terrain_id == 1) {
                 if ((nt.sea_blocked_edges & static_cast<std::uint8_t>(1u << entry)) != 0) continue;
-                cost = (u.category == ArmyCategory::navy || u.transported) ? 1 : -1;
             } else {
-                if (u.category == ArmyCategory::navy) continue;
                 int fort_delay = 0;
                 if (ctx.dynamic_battlefield && nt.installation >= 0 && nt.installation_durability >= 30) {
                     const bool hostile_fort = access.theater_diplomacy ? (access.rights[nt.host].hostile & bit) != 0

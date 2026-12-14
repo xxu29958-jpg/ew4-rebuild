@@ -232,11 +232,8 @@ class ReachabilityCache {
                 return -1;
             }
         }
-        if (tile.terrain_id == 1) {
-            if (edge_set(tile.sea_blocked_edges, entry_direction)) return -1;
-            return (s.cat == ArmyCategory::navy || s.unit.transported) ? 1 : -1;
-        }
-        if (s.cat == ArmyCategory::navy) return -1;
+        if (!permits_terrain_entry(s.cat, s.unit.transported, tile.terrain_id == 1)) return -1;
+        if (tile.terrain_id == 1) return edge_set(tile.sea_blocked_edges, entry_direction) ? -1 : 1;
         const int fort_delay = (can_see_unit && tile.installation)
                                    ? fortification_movement_penalty(board_, destination, s.actor_country, s.cat)
                                    : 0;

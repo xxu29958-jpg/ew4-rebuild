@@ -44,7 +44,41 @@ CombatUnitSnapshot unit() {
     result.movement = 6;
     return result;
 }
+void check_terrain_entry() {
+    auto defs = definitions();
+    CombatSnapshot p{{2, 1}, {}, {}};
+    p.countries[0] = {1, false, 0};
+    p.tiles.resize(2);
+    for (auto& t : p.tiles) {
+        t.active = true;
+        t.country = 0;
+        t.movement_cost = 2;
+    }
+    p.tiles[0].unit = unit();
+    const MovementQuery query{0, true, -1};
+    for (const auto type : {ArmyCategory::infantry, ArmyCategory::cavalry, ArmyCategory::artillery,
+                            ArmyCategory::navy, ArmyCategory::fort}) {
+        defs.armies[0].category = type;
+        const bool navy = type == ArmyCategory::navy;
+        for (bool transport : {false, true}) {
+            p.tiles[0].unit->transported = transport;
+            p.tiles[0].terrain_id = navy || transport ? 1 : 0;
+            for (bool water : {false, true}) {
+                p.tiles[1].terrain_id = water ? 1 : 0;
+                const bool expected = water ? navy || transport : !navy;
+                const int cost = movement_entry_cost(p, defs, 1, 3, type, transport, false, query);
+                const auto reachable = query_movement(p, defs, 0, query);
+                require(permits_terrain_entry(type, transport, water) == expected && (cost >= 0) == expected &&
+                            !reachable.path_to(1).empty() == expected, "Terrain projection and movement disagree");
+            }
+        }
+    }
+    require(terrain_entry(ArmyCategory::navy, false) == TerrainEntry::blocked &&
+                terrain_entry(ArmyCategory::infantry, true) == TerrainEntry::requires_transport,
+            "Terrain refusal must distinguish missing transport from permanent incompatibility");
+}
 void embedded() {
+    check_terrain_entry();
     auto defs = definitions();
     CombatSnapshot position{{4,1},{},{}};
     position.countries[0] = {1,false,0};

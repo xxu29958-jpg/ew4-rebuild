@@ -172,7 +172,7 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 单位回合内嵌测试为`unit-turn-test`；配置`EW4_TURN_MATRIX`执行`unit-turn-test <原版矩阵>`（格式EW4-TURN 2）。自然记录用`python tools/export_turn_observation.py <自然turn.jsonl> <全新夹具>`导出，配置`EW4_TURN_NATURAL`并复用v3目录、世界地图，执行`unit-turn-test <自然夹具> <目录> <世界地图>`。当前输入为instrumented-10/turn-matrix-v3.txt、natural-turn-v2.txt、combat-catalog-v3.txt；文件名v2/v3是本地取证迭代，不同于夹具格式版本。规则、探针边界、失败记录及三平台资格见[UNIT-TURN.md](UNIT-TURN.md)。
 
-移动内嵌测试为`movement-test`；配置`EW4_MOVEMENT_MATRIX`加入原函数矩阵，另配`EW4_MOVEMENT_NATURAL`、`EW4_MOVEMENT_SAVE`加入真实地图/存档加载查询对照。输入分别为instrumented-11/movement-matrix-v1.txt、natural-movement-v2.txt、instrumented-10/round8.sav，复用v3目录与世界地图。原始规划查询不代替行动授权；导出及直接运行命令见[MOVEMENT.md](MOVEMENT.md)。
+移动内嵌测试为`movement-test`；配置`EW4_MOVEMENT_MATRIX`加入原函数矩阵，另配`EW4_MOVEMENT_NATURAL`、`EW4_MOVEMENT_SAVE`加入真实地图/存档加载查询对照。输入分别为instrumented-11/movement-matrix-v1.txt、natural-movement-v2.txt、instrumented-10/round8.sav。当前加载器要求 `instrumented-22/combat-catalog-v7.txt`，地图沿用 `europe.bin`。原始规划查询不代替行动授权；导出及直接运行命令见[MOVEMENT.md](MOVEMENT.md)。
 
 完整移动配置`EW4_MOVEMENT_ACTION`，当前自然夹具为instrumented-15/movement-actions-v5.txt（格式2，增加死亡事件编号）；另配`EW4_OUTCOME_NATURAL`与`EW4_ARRIVAL_NATURAL`检查行动后的国家/结果及事件/警告。国家原矩阵配置`EW4_OUTCOME_MATRIX`，完整即时抵达原矩阵配置`EW4_ARRIVAL_MATRIX`（格式EW4-ARRIVAL 2，instrumented-14/arrival-matrix-v2.txt）。完整参数和资格边界见[BATTLE-OUTCOME.md](BATTLE-OUTCOME.md)与[MOVEMENT-ARRIVAL.md](MOVEMENT-ARRIVAL.md)。
 

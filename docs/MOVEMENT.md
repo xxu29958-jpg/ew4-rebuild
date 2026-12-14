@@ -39,7 +39,7 @@
 `movement-test`运行内嵌案例；`movement-test <movement-matrix-v1.txt>`对照原函数矩阵。用`python tools/export_movement_query.py <natural-movement-v2.json> <全新输出.txt>`导出自然夹具，再执行：
 
 ```text
-movement-test --natural <自然夹具> <combat-catalog-v3.txt> <europe.bin> <round8.sav>
+movement-test --natural <自然夹具> <combat-catalog-v7.txt> <europe.bin> <round8.sav>
 ```
 
 CTest配置`EW4_MOVEMENT_MATRIX`；自然对照另配`EW4_MOVEMENT_NATURAL`、`EW4_MOVEMENT_SAVE`，复用`EW4_COMBAT_CATALOG`、`EW4_POSITION_WORLD`。哈希及资格见`evidence/baseline/movement-validation.json`。下一步沿实际交付瓶颈组合移动提交、占领、国家结果与攻击/回合，查询通过不代表M1完成。

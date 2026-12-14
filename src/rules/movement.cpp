@@ -58,11 +58,8 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
             return -1;
         }
     }
-    if (sea(tile)) {
-        if (edge_set(tile.sea_blocked_edges, entry_direction)) return -1;
-        return category == ArmyCategory::navy || transported ? 1 : -1;
-    }
-    if (category == ArmyCategory::navy) return -1;
+    if (!permits_terrain_entry(category, transported, sea(tile))) return -1;
+    if (sea(tile)) return edge_set(tile.sea_blocked_edges, entry_direction) ? -1 : 1;
     const int fort_delay = can_see_unit ? fortification_movement_penalty(position, destination, active_country, category) : 0;
     if (category == ArmyCategory::infantry || geography) return terrain_plus_delay(definitions.terrain_movement.at(0), fort_delay);
     return terrain_plus_delay(tile.movement_cost, fort_delay);
@@ -132,11 +129,8 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
                 return -1;
             }
         }
-        if (sea(tile)) {
-            if (edge_set(tile.sea_blocked_edges, entry_direction)) return -1;
-            return category == ArmyCategory::navy || unit.transported ? 1 : -1;
-        }
-        if (category == ArmyCategory::navy) return -1;
+        if (!permits_terrain_entry(category, unit.transported, sea(tile))) return -1;
+        if (sea(tile)) return edge_set(tile.sea_blocked_edges, entry_direction) ? -1 : 1;
         const int fort_delay = can_see_unit && tile.installation ? fortification_movement_penalty(position, destination, active_country, category) : 0;
         if (category == ArmyCategory::infantry || geography) return terrain_plus_delay(inf_move_cost, fort_delay);
         return terrain_plus_delay(tile.movement_cost, fort_delay);
