@@ -307,6 +307,47 @@ void incomplete_panel() {
     }
 }
 
+// An expansion opens on the last step of the prefix. The first four
+// entries can spend 21 nodes each, leaving five for two eligible entries.
+// One blocked lane precedes the valid response on every route.
+struct Delayed : Network {
+    bool delayed_expansion = false;
+    std::vector<Response> responses(State s, int base, int cap, int& cursor, bool* cut) const {
+        for (int i = 0; i < 2; ++i) if (!charge_node(cursor, cap, cut)) return {};
+        return {{s, base - 1, 0}};
+    }
+    std::vector<Counter> counters(Response r, int, int&) const { return {{r.state, r.score, 0}}; }
+    std::vector<Response> follow(Counter c, int cap, int& cursor, bool* cut) const {
+        const int lanes = delayed_expansion && c.state.job == 0 ? 21 : 18;
+        for (int i = 0; i < lanes; ++i) if (!charge_node(cursor, cap, cut)) break;
+        return {};
+    }
+};
+
+void first_sweep() {
+    Report r;
+    r.candidates = {Job(0, 1, Role::optional), Job(1, 80), Job(2, 79), Job(3, 78),
+                    Job(4, 77), Job(5, 76), Job(6, 75)};
+    Limits cfg{96, 4, 8, 0, 25, 0, false, true, false, false};
+    schedule_portfolio(cfg, r.candidates, [](std::size_t, const Job& j) { return j.role; });
+    Delayed model{{Load::costless}};
+    run(model, cfg, 5, r);
+    reconcile(r, 96);
+    require(r.adjudication_mode == "ismcts_ucb" && r.nodes_evaluated == 96, "wrong allocator");
+    require(r.find(5).root_visits == 1 && r.find(5).opponent_reply_coverage == 1, "due entry lost its reply");
+    require(!r.find(6).root_visits && r.find(6).nodes_evaluated == 1, "premature opening");
+    // A repeat can also sit just before the scheduled expansion.
+    Report later;
+    later.candidates = {Job(0, 1, Role::optional), Job(1, 80), Job(2, 79), Job(3, 78),
+                        Job(4, 77), Job(5, 76), Job(6, 75)};
+    model.delayed_expansion = true;
+    run(model, cfg, 3, later);
+    reconcile(later, 96);
+    require(later.find(1).root_visits == 2 && later.find(3).root_visits == 1 &&
+            later.find(3).opponent_reply_coverage == 1 && !later.find(4).root_visits,
+            "repeat exhausted following entry");
+}
+
 void ordering(bool verbose) {
     int checks = 0;
     for (int n : {4, 6, 7, 8}) for (int wide : {0, 1, 3}) for (int budget : {64, 78, 90, 95, 96, 97, 128})
@@ -366,6 +407,7 @@ int main(int argc, char**) {
         ordering(argc > 1);
         incomplete_reply();
         incomplete_panel();
+        first_sweep();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

@@ -236,6 +236,11 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                             static_cast<std::size_t>(config.probe_index) < canonical_count &&
                             std::find(legal.begin(), legal.end(), config.probe_index) != legal.end();
         int ordinary_draw = 0;
+        constexpr int minimum_visit = 3;
+        const auto width_at = [&](int step) {
+            return std::min(static_cast<int>(legal.size()),
+                            std::max(1, canonical) + static_cast<int>(std::sqrt(step) / 2));
+        };
         while (trace.nodes_evaluated < budget && iterations < 512) {
             int remaining_canon_visits = 0;
             if (min_canon_visits > 0) {
@@ -248,25 +253,27 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             const bool in_min_visit_pass = remaining_canon_visits > 0;
             const int rem_budget = budget - trace.nodes_evaluated;
             if (in_min_visit_pass) {
-                const int per_visit_cap = std::max(3, rem_budget / remaining_canon_visits);
+                const int per_visit_cap = std::max(minimum_visit, rem_budget / remaining_canon_visits);
                 transitions.max_node_budget = std::min(budget, trace.nodes_evaluated + per_visit_cap);
             } else {
                 transitions.max_node_budget = budget;
             }
             const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * deep_visit_estimate);
 
-            const int width = std::min(static_cast<int>(legal.size()),
-                                       std::max(1, canonical) + static_cast<int>(std::sqrt(iterations) / 2));
+            const int width = width_at(iterations);
             if (paired && !in_min_visit_pass) {
-                // Leave room for a first simulation and response work for
-                // each other currently open, unvisited root. Never open a
-                // slot early or guarantee that a response actually exists.
-                int open = 0;
-                for (int k = 0; k < width; ++k) open += roots[legal[k]] < 0;
-                if (open >= 2 && rem_budget / open >= 2) {
-                    const int share = rem_budget / open;
-                    const int reserve = 1 + std::clamp(config.max_adversary_responses, 1, share - 1);
-                    transitions.max_node_budget = budget - (open - 1) * reserve;
+                // Also budget for entries that will be open by the last
+                // step of this sweep or at the next iteration, whichever
+                // is later. Only the current width determines eligibility.
+                // Reuse the existing minimum slice for pending entries,
+                // without assigning visits to any particular proposal.
+                const int due = width_at(std::max(iterations + 1, canonical - 1));
+                int pending = 0;
+                for (int k = 0; k < width; ++k) pending += roots[legal[k]] < 0;
+                pending = std::max(1, pending) + (due - width);
+                if (pending >= 2 && rem_budget / pending >= 2) {
+                    const int reserve = std::min(minimum_visit, rem_budget / pending);
+                    transitions.max_node_budget = budget - (pending - 1) * reserve;
                 }
             }
             const auto [action, root] = select_child(arena, 0, width, [&](int j) { return legal[j]; }, true);
