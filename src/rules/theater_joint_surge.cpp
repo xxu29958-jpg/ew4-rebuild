@@ -62,7 +62,7 @@ std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const 
     int attempts = 0;
     for (const auto& base : ordinary) {
         if (!base.feasible || base.directives.empty()) continue;
-        const auto lead = std::ranges::max_element(base.directives, {}, &TheaterDirective::priority);
+        const auto lead = lead_directive(base);
         const int t = lead->target;
         if (lead->mission != FrontMission::advance || !is_vis_hostile_occupied_land_city(view, t)) continue;
         auto available = [&](const ReserveUnit& x) {

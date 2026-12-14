@@ -105,7 +105,7 @@ int main(int argc,char** argv) try {
             trace.adjudication_panel_draws,trace.adjudication_panel_horizon,trace.adjudication_finalists,
             trace.chosen_candidate_id,trace.chosen()->total_score,d.target,int(d.mission),
             trace.screen_nodes_spent,trace.contender_nodes_spent,trace.final_nodes_spent);
-        std::set<std::vector<theater_joint_detail::CommitmentKey>> unique;
+        std::set<decltype(theater_joint_detail::commitment_signature(JointCandidate{}))> unique;
         for(const auto& c:trace.candidates) {
             if(c.feasible) require(unique.insert(theater_joint_detail::commitment_signature(c)).second,"Duplicate order");
             row("score",side,seed,c.id,c.label,c.from_widening,c.feasible,c.root_visits,c.nodes_evaluated,

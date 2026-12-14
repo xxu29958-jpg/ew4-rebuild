@@ -2,6 +2,7 @@
 #include "algorithms/random.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_reachability.hpp"
+#include "rules/theater_commitment.hpp"
 #include "rules/ai_candidate.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "search/bounded_search.hpp"
@@ -402,10 +403,6 @@ int counter_key(const CounteractionOutcome &c) {
     return 0;
 }
 
-using SurgeKey = std::tuple<bool, int, int, int, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t>;
-using DirectiveKey = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
-                                std::vector<std::uint64_t>, std::map<std::uint64_t, int>>;
-using CanonicalCandidateKey = std::pair<std::vector<DirectiveKey>, SurgeKey>;
 using DirectiveSignature = std::vector<std::tuple<int, FrontMission, int>>;
 
 DirectiveSignature make_directive_signature(const JointCandidate &c) {
@@ -436,22 +433,6 @@ int close_screen_seat(const std::vector<JointCandidate> &candidates, const std::
         if (it == counts.end() || it->second < 2) return ranked[j];
     }
     return ranked[prefix];
-}
-
-CanonicalCandidateKey make_canonical_key(const JointCandidate &c) {
-    std::vector<DirectiveKey> dkeys;
-    dkeys.reserve(c.directives.size());
-    for (const auto &d : c.directives) {
-        dkeys.emplace_back(d.sector, d.mission, d.target, d.priority, d.budget_floor.money, d.budget_floor.industry,
-                           d.budget_floor.food, d.committed_round, d.reviewed_round, d.lead_commander_id,
-                           d.assigned_reserves, d.reserve_departures);
-    }
-    std::sort(dkeys.begin(), dkeys.end());
-    SurgeKey skey = c.surge
-                        ? SurgeKey{true, c.surge->sector, c.surge->target, c.surge->approach, c.surge->defender,
-                                   c.surge->vanguard, c.surge->reserve, c.surge->prep}
-                        : SurgeKey{false, -1, -1, -1, 0, 0, 0, 0};
-    return {std::move(dkeys), std::move(skey)};
 }
 
 search::RiskAdjustment risk_adjustment(const AbstractTheaterWorld &initial, const JointCandidate &c) {
@@ -520,7 +501,7 @@ class TheaterModel {
     }
 
   public:
-    using Key = CanonicalCandidateKey;
+    using Key = theater_joint_detail::CommitmentKey;
     using Signature = DirectiveSignature;
     using State = AbstractTheaterWorld;
     using Screen = Ply1ScreenState;
@@ -539,7 +520,7 @@ class TheaterModel {
 
     // Generated and supplied roots have both passed through validate_candidate_feasibility.
     bool legal(const JointCandidate& c) const { return c.feasible; }
-    Key key(const JointCandidate& c) const { return make_canonical_key(c); }
+    Key key(const JointCandidate& c) const { return theater_joint_detail::commitment_signature(c); }
     Signature signature(const JointCandidate& c) const { return make_directive_signature(c); }
     int key(const Response& r) const { return reaction_key(r.response); }
     int key(const Counter& c) const { return counter_key(c); }

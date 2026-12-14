@@ -4,6 +4,7 @@
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_ismcts.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_commitment.hpp"
 #include "rules/theater_connectivity.hpp"
 #include "rules/theater_surge_entry.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -31,25 +32,8 @@ inline int sat_add_int(int a, std::int64_t b) noexcept {
     return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
 }
 
-using CommitmentKey = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
-                                 std::vector<std::uint64_t>, std::map<std::uint64_t, int>, std::optional<SurgeIntent>>;
-
-inline std::vector<CommitmentKey> commitment_signature(const JointCandidate& candidate) {
-    std::vector<CommitmentKey> signature;
-    signature.reserve(candidate.directives.size());
-    for (const auto& d : candidate.directives) {
-        signature.emplace_back(d.sector, d.mission, d.target, d.priority,
-                               d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
-                               d.committed_round, d.reviewed_round, d.lead_commander_id,
-                               d.assigned_reserves, d.reserve_departures,
-                               candidate.surge && candidate.surge->sector == d.sector ? candidate.surge : std::nullopt);
-    }
-    std::sort(signature.begin(), signature.end());
-    return signature;
-}
-
 inline bool insert_unique_root_candidate(std::vector<JointCandidate>& candidates,
-                                         std::map<std::vector<CommitmentKey>, std::size_t>& root_plans,
+                                         std::map<CommitmentKey, std::size_t>& root_plans,
                                          JointCandidate&& plan) {
     return search::insert_unique(candidates, root_plans, std::move(plan), commitment_signature);
 }

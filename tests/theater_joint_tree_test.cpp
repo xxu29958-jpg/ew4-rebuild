@@ -127,6 +127,69 @@ void place_city(runtime::GameState& s, int country, int tile, int level, int cap
     if (std::find(order.begin(), order.end(), tile) == order.end()) order.push_back(tile);
 }
 
+void test_tied_national_lead(const CombatDefinitions& defs) {
+    using namespace theater_joint_detail;
+    const CandidateDecision enabled(0, true);
+    auto s = make_multi_theater_state();
+    s.battle.round = 2;
+    JointCandidate first;
+    for (int i = 0; i < 3; ++i) {
+        const int tile = s.battle.command_centers[i];
+        place_city(s, 0, tile, 2);
+        place_unit(s, 0, tile, 0, 160, i);
+        first.directives.push_back(TheaterDirective{i, FrontMission::defend, tile, i < 2 ? 90 : 50, {}, 1, 2, {}});
+    }
+    place_city(s, 1, 7, 2);
+    place_unit(s, 1, 7, 0, 140, 0);
+    auto second = first;
+    std::swap(second.directives[0], second.directives[1]);
+    auto alias = first;
+    alias.label = "same binding";
+    std::swap(alias.directives[1], alias.directives[2]);
+    const auto ab = commitment_signature(first);
+    const auto ba = commitment_signature(second);
+    expect(ab != ba && ab == commitment_signature(alias), "Identity must preserve the first tied national order");
+    auto no_tie = first;
+    no_tie.directives[1].priority -= 1;
+    auto reversed = no_tie;
+    std::reverse(reversed.directives.begin(), reversed.directives.end());
+    expect(commitment_signature(no_tie) == commitment_signature(reversed),
+           "A uniquely ranked leader cannot depend on directive storage order");
+    const auto unique = theater_search::deduplicate_root_candidates({first, alias, second});
+    expect(unique.size() == 2, "Generated proposals must retain both national fronts");
+    const auto committed = [&](const JointDecisionTrace& trace) {
+        auto copy = s.position;
+        commit_theater_joint_candidate(copy, defs, s.battle, 0, trace);
+        const auto& nation = copy.countries.at(0);
+        expect(nation.theater_directives.size() == 3, "All three sector directives must be committed");
+        return std::pair{nation.front.sector, nation.front.target};
+    };
+    const auto batch = evaluate_theater_joint_batch(s.position, defs, s.battle, 0, false,
+        {{{first}, 1}, {{second}, 1}, {{first, second}, 2}, {{second, first}, 2}, {{first, alias, second}, 3}});
+    const auto& logs = batch.supplied;
+    expect(committed(logs[0]) == std::pair{0, 26} && committed(logs[1]) == std::pair{1, 35},
+           "Standalone proposals must bind different national targets");
+    if constexpr (!CandidateDecision::built) return;
+    const auto compare = [&](const JointDecisionTrace& a, const JointDecisionTrace& b) {
+        expect(a.chosen() && b.chosen() && a.nodes_evaluated == b.nodes_evaluated &&
+               a.nodes_evaluated <= 96 && a.screen_nodes_spent == 2 && b.screen_nodes_spent == 2 &&
+               committed(a) == committed(b), "Reordering a pool changed the budget or national order");
+        for (const auto& x : a.candidates) {
+            const auto it = std::ranges::find_if(b.candidates, [&](const auto& y) {
+                return y.feasible && commitment_signature(x) == commitment_signature(y);
+            });
+            expect(x.feasible && x.nodes_evaluated > 0 && it != b.candidates.end() &&
+                   static_cast<const search::Assessment&>(*it) == static_cast<const search::Assessment&>(x),
+                   "Allocation, sampling or score depends on tied proposal order");
+        }
+    };
+    compare(logs[2], logs[3]);
+    compare(logs[2], logs[4]);
+    const auto& filtered = logs[4].candidates.at(1);
+    expect(!filtered.feasible && filtered.nodes_evaluated == 0 && filtered.infeasibility_reason == "duplicate_proposal",
+           "Non-leading order must not buy another root");
+}
+
 void test_public_connectivity_reuse() {
     CombatSnapshot board{};
     board.grid = {4, 1};
@@ -4963,6 +5026,7 @@ void test_repair_funding_request(const CombatDefinitions& defs) {
 int main() {
     try {
         const auto defs = make_defs();
+        test_tied_national_lead(defs);
         test_public_connectivity_reuse();
         test_transport_capable_land_formations(defs);
         test_reserve_probe_budget(defs);

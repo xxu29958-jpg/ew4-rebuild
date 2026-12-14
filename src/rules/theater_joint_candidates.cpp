@@ -568,7 +568,7 @@ bool renewable_reserve(const CombatSnapshot& board, const CombatDefinitions& def
 std::vector<JointCandidate> deduplicate_root_candidates(std::vector<JointCandidate> proposals) {
     std::vector<JointCandidate> kept;
     kept.reserve(proposals.size());
-    std::map<std::vector<theater_joint_detail::CommitmentKey>, std::size_t> root_plans;
+    std::map<theater_joint_detail::CommitmentKey, std::size_t> root_plans;
     for (auto& plan : proposals) {
         theater_joint_detail::insert_unique_root_candidate(kept, root_plans, std::move(plan));
     }

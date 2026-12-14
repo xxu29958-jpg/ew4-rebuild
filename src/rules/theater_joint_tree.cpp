@@ -139,7 +139,7 @@ struct PreparedDecision {
         }
         if (!c.surge) return nullptr;
         const auto& i = *c.surge;
-        const auto& lead = *std::ranges::max_element(c.directives, {}, &TheaterDirective::priority);
+        const auto& lead = *lead_directive(c);
         const auto& roles = lead.assigned_reserves;
         if (lead.mission != FrontMission::advance || lead.sector != i.sector || lead.target != i.target ||
             i.target < 0 || roles.size() != (i.prep ? 3U : 2U) || roles[0] != i.vanguard || roles[1] != i.reserve ||
@@ -268,7 +268,7 @@ JointDecisionTrace PreparedDecision::generate() {
     };
 
     std::vector<JointCandidate> candidates;
-    std::map<std::vector<CommitmentKey>, std::size_t> root_plans;
+    std::map<CommitmentKey, std::size_t> root_plans;
     const bool distinct_search = board.city_industry && !defs.ai_ablation.ismcts_disabled(country) &&
                                  !defs.ai_ablation.legacy_eval(country) && !defs.ai_ablation.ply1_only(country);
     // Retain rejected rows and their IDs for diagnostics. Limit replacement work
@@ -828,7 +828,7 @@ JointDecisionTrace PreparedDecision::generate() {
 
 JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candidates, std::size_t canonical_count) {
     auto trace = report();
-    std::map<std::vector<CommitmentKey>, std::size_t> distinct;
+    std::map<CommitmentKey, std::size_t> distinct;
     for (std::size_t idx = 0; idx < candidates.size(); ++idx) {
         auto& c = candidates[idx];
         c.id = static_cast<int>(idx);
@@ -948,7 +948,7 @@ static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs
     if (use_candidate && chosen != nullptr) {
         auto previous = std::move(nation.theater_directives);
         nation.theater_directives.clear();
-        const TheaterDirective* lead = nullptr;
+        const auto first = lead_directive(*chosen);
         for (const auto& dir : chosen->directives) {
             auto [it, inserted] = nation.theater_directives.emplace(dir.sector, dir);
             (void)inserted;
@@ -960,9 +960,9 @@ static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs
                         it->second.reserve_departures.insert(*departure);
                 }
             }
-            if (!lead || it->second.priority > lead->priority) lead = &it->second;
         }
-        if (lead != nullptr) {
+        if (first != chosen->directives.end()) {
+            const auto* lead = &nation.theater_directives.at(first->sector);
             const FrontOrder prior_front = nation.front;
             auto& order = nation.front;
             order.expedition_ship = 0;
