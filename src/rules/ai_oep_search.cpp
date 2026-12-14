@@ -1,4 +1,5 @@
 #include "rules/ai_oep_internal.hpp"
+#include "search/permutation.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
@@ -40,69 +41,47 @@ void rank_oep_parents(const ClusterContext& ctx, std::span<const OepGenome> popu
     search::rank_parents(population, parents, elites, pool, view, feedback);
 }
 
+namespace {
+
+constexpr search::Recombination oep_rates{50, 55, 50, 45, 30, 60};
+
+struct ActionMenu {
+    const ClusterContext& ctx;
+    int choices(int u) const { return ctx.action_counts[u]; }
+    int secondary_choices(int u) const { return ctx.blitz_counts[u]; }
+    int groups() const { return ctx.initial_state.enemy_count; }
+    int group(int u, int k) const { return ctx.actions[u][k].target_enemy_slot; }
+    bool urgent(int u, int k) const { return ctx.actions[u][k].is_objective_capture; }
+
+    int required(int u, int k) const {
+        const auto& a = ctx.actions[u][k];
+        return a.requires_vacant_landing ? a.landing_idx : -1;
+    }
+    int start(int u) const { return ctx.initial_state.friendlies[u].start_tile_idx; }
+    static bool attacks(const OepAction& a) {
+        return a.kind == OepActionKind::attack_only || a.kind == OepActionKind::move_attack;
+    }
+    bool releases(int u, int k, int tile) const {
+        const auto& a = ctx.actions[u][k];
+        return (attacks(a) && a.target_idx == tile) ||
+               ((a.kind == OepActionKind::move_only || a.kind == OepActionKind::move_attack) &&
+                start(u) == tile && a.landing_idx != tile);
+    }
+    int offers(int u, int k) const {
+        const auto& a = ctx.actions[u][k];
+        if (attacks(a) && a.target_idx >= 0 && ctx.initial_state.tiles[a.target_idx].city_value > 0)
+            return a.target_idx;
+        if (a.kind == OepActionKind::move_only && a.is_retreat && a.landing_idx != start(u)) return start(u);
+        return -1;
+    }
+};
+
+auto sequence(auto& g) { return search::Sequence{g.order, g.action_idx, g.blitz_idx}; }
+
+} // namespace
+
 void repair_genome_choreography(const ClusterContext& ctx, OepGenome& g, SplitMix64& rng) noexcept {
-    const int n = ctx.initial_state.friendly_count;
-    if (n <= 1) return;
-
-    // Pass 1: If an earlier unit attacks a hostile city/objective target T (or vacates a tile V),
-    // promote a later eligible unit's action to occupy T (or step into V).
-    // Pass 2: If an earlier unit has requires_vacant_landing on tile X while a later unit
-    // attacks/vacates X, swap their positions in g.order!
-    for (int i = 0; i < n; ++i) {
-        const std::int8_t ui = g.order[static_cast<std::size_t>(i)];
-        const auto& act_i = ctx.actions[static_cast<std::size_t>(ui)][static_cast<std::size_t>(g.action_idx[static_cast<std::size_t>(ui)])];
-
-        if (act_i.requires_vacant_landing && act_i.landing_idx >= 0) {
-            for (int j = i + 1; j < n; ++j) {
-                const std::int8_t uj = g.order[static_cast<std::size_t>(j)];
-                const auto& act_j = ctx.actions[static_cast<std::size_t>(uj)][static_cast<std::size_t>(g.action_idx[static_cast<std::size_t>(uj)])];
-                const bool j_clears_i =
-                    ((act_j.kind == OepActionKind::attack_only || act_j.kind == OepActionKind::move_attack) &&
-                     act_j.target_idx == act_i.landing_idx) ||
-                    ((act_j.kind == OepActionKind::move_only || act_j.kind == OepActionKind::move_attack) &&
-                     ctx.initial_state.friendlies[static_cast<std::size_t>(uj)].start_tile_idx == act_i.landing_idx &&
-                     act_j.landing_idx != act_i.landing_idx);
-                if (j_clears_i) {
-                    std::swap(g.order[static_cast<std::size_t>(i)], g.order[static_cast<std::size_t>(j)]);
-                    break;
-                }
-            }
-        }
-    }
-
-    // Auto-promote follow-up clear->occupy / swap-unblock when an earlier unit clears a city or vacates a choke.
-    for (int i = 0; i < n - 1; ++i) {
-        const std::int8_t ui = g.order[static_cast<std::size_t>(i)];
-        const auto& act_i = ctx.actions[static_cast<std::size_t>(ui)][static_cast<std::size_t>(g.action_idx[static_cast<std::size_t>(ui)])];
-        std::int8_t cleared_tile = -1;
-        if ((act_i.kind == OepActionKind::attack_only || act_i.kind == OepActionKind::move_attack) &&
-            act_i.target_idx >= 0 &&
-            ctx.initial_state.tiles[static_cast<std::size_t>(act_i.target_idx)].city_value > 0) {
-            cleared_tile = act_i.target_idx;
-        } else if (act_i.kind == OepActionKind::move_only && act_i.is_retreat &&
-                   act_i.landing_idx != ctx.initial_state.friendlies[static_cast<std::size_t>(ui)].start_tile_idx) {
-            cleared_tile = ctx.initial_state.friendlies[static_cast<std::size_t>(ui)].start_tile_idx;
-        }
-        if (cleared_tile < 0) continue;
-
-        // Promote at most ONE follow-up unit (scanning from last to first so earlier assault units keep attacking!).
-        for (int j = n - 1; j > i; --j) {
-            const std::int8_t uj = g.order[static_cast<std::size_t>(j)];
-            const int cnt = ctx.action_counts[static_cast<std::size_t>(uj)];
-            bool promoted = false;
-            for (int a = 1; a < cnt; ++a) {
-                const auto& cand = ctx.actions[static_cast<std::size_t>(uj)][static_cast<std::size_t>(a)];
-                if (cand.requires_vacant_landing && cand.landing_idx == cleared_tile) {
-                    if (rng.chance(60)) {
-                        g.action_idx[static_cast<std::size_t>(uj)] = static_cast<std::int8_t>(a);
-                    }
-                    promoted = true;
-                    break;
-                }
-            }
-            if (promoted) break;
-        }
-    }
+    search::repair_order(ctx.initial_state.friendly_count, sequence(g), ActionMenu{ctx}, oep_rates.promote, rng);
 }
 
 OepGenome make_baseline_greedy_genome(const ClusterContext& ctx) noexcept {
@@ -334,90 +313,8 @@ OepGenome crossover_and_mutate(const ClusterContext& ctx, const OepGenome& pa, c
     OepGenome child{};
     const int n = ctx.initial_state.friendly_count;
 
-    // 1. Order Crossover (OX1) on execution permutation.
-    if (n <= 1) {
-        child.order[0] = 0;
-    } else {
-        int c1 = rng.next_int(n);
-        int c2 = rng.next_int(n);
-        if (c1 > c2) std::swap(c1, c2);
-        std::array<bool, kMaxClusterFriendly> used{};
-        for (int i = c1; i <= c2; ++i) {
-            const std::int8_t v = pa.order[static_cast<std::size_t>(i)];
-            child.order[static_cast<std::size_t>(i)] = v;
-            used[static_cast<std::size_t>(v)] = true;
-        }
-        int write_pos = (c2 + 1) % n;
-        for (int step = 0; step < n; ++step) {
-            const std::int8_t v = pb.order[static_cast<std::size_t>((c2 + 1 + step) % n)];
-            if (!used[static_cast<std::size_t>(v)]) {
-                child.order[static_cast<std::size_t>(write_pos)] = v;
-                used[static_cast<std::size_t>(v)] = true;
-                write_pos = (write_pos + 1) % n;
-            }
-        }
-    }
-
-    // 2. Step-by-step legal-preserving uniform action crossover.
-    for (int u = 0; u < n; ++u) {
-        const bool from_a = rng.chance(50);
-        child.action_idx[static_cast<std::size_t>(u)] = from_a
-            ? pa.action_idx[static_cast<std::size_t>(u)]
-            : pb.action_idx[static_cast<std::size_t>(u)];
-        child.blitz_idx[static_cast<std::size_t>(u)] = from_a
-            ? pa.blitz_idx[static_cast<std::size_t>(u)]
-            : pb.blitz_idx[static_cast<std::size_t>(u)];
-    }
-
-    // 3a. Mutation Operator 1: Action / Blitz Mutation (p = 0.55).
-    if (rng.chance(55)) {
-        const int u = rng.next_int(n);
-        const int cnt = ctx.action_counts[static_cast<std::size_t>(u)];
-        if (cnt > 1) {
-            child.action_idx[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(rng.next_int(cnt));
-        }
-        const int bcnt = ctx.blitz_counts[static_cast<std::size_t>(u)];
-        if (bcnt > 1 && rng.chance(50)) {
-            child.blitz_idx[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(rng.next_int(bcnt));
-        }
-    }
-
-    // 3b. Mutation Operator 2: Sequence Swap Mutation (p = 0.45).
-    if (n >= 2 && rng.chance(45)) {
-        const int i = rng.next_int(n);
-        int j = rng.next_int(n - 1);
-        if (j >= i) ++j;
-        std::swap(child.order[static_cast<std::size_t>(i)], child.order[static_cast<std::size_t>(j)]);
-    }
-
-    // 3c. Mutation Operator 3: WTA Target-Redistribution Mutation (p = 0.30).
-    if (n >= 2 && ctx.initial_state.enemy_count >= 2 && rng.chance(30)) {
-        std::array<int, kMaxClusterEnemy> target_hits{};
-        for (int u = 0; u < n; ++u) {
-            const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(child.action_idx[static_cast<std::size_t>(u)])];
-            if (ac.target_enemy_slot >= 0 && ac.target_enemy_slot < ctx.initial_state.enemy_count) {
-                ++target_hits[static_cast<std::size_t>(ac.target_enemy_slot)];
-            }
-        }
-        for (int u = 0; u < n; ++u) {
-            const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(child.action_idx[static_cast<std::size_t>(u)])];
-            if (ac.target_enemy_slot >= 0 && target_hits[static_cast<std::size_t>(ac.target_enemy_slot)] >= 2) {
-                const int cnt = ctx.action_counts[static_cast<std::size_t>(u)];
-                for (int a = 1; a < cnt; ++a) {
-                    const auto& alt = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(a)];
-                    if ((alt.target_enemy_slot >= 0 && alt.target_enemy_slot != ac.target_enemy_slot) ||
-                        alt.is_objective_capture) {
-                        child.action_idx[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(a);
-                        break;
-                    }
-                }
-                break;
-            }
-        }
-    }
-
-    // 4. Automatic Clear->Occupy & Unblock Tactical Repair.
-    repair_genome_choreography(ctx, child, rng);
+    search::recombine<kMaxClusterEnemy>(n, sequence(pa), sequence(pb), sequence(child), ActionMenu{ctx},
+                                       oep_rates, rng);
     child.signature = compute_genome_signature(child, n);
     return child;
 }

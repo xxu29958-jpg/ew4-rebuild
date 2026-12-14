@@ -7,6 +7,7 @@ set(rules_deps search algorithms)
 set(content_deps reference rules)
 set(runtime_deps content reference rules)
 set(persistence_deps runtime rules)
+set(presentation_deps algorithms)
 set(global_deps rules)
 set(gles_deps global)
 
