@@ -1,3 +1,4 @@
+#include "algorithms/allocation.hpp"
 #include "rules/theater_joint_internal.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/decision_observer.hpp"
@@ -1233,11 +1234,15 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
 }
 
 const char* theater_reserve_status(const TheaterDirective& directive, std::uint64_t identity, int tile) {
-    if (tile < 0) return "unavailable";
-    if (tile == directive.target) return "arrived";
     const auto start = directive.reserve_departures.find(identity);
-    if (start != directive.reserve_departures.end() && start->second != tile) return "in_transit";
-    return "committed";
+    const bool known = start != directive.reserve_departures.end();
+    switch (algorithms::measure_progress(tile, directive.target, known ? start->second : -1, known)) {
+    case algorithms::Progress::unavailable: return "unavailable";
+    case algorithms::Progress::arrived: return "arrived";
+    case algorithms::Progress::in_transit: return "in_transit";
+    case algorithms::Progress::committed: return "committed";
+    }
+    return "unavailable";
 }
 
 bool has_tactical_reserve_assignment(const CombatSnapshot& board, const CombatDefinitions& defs,

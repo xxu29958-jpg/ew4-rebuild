@@ -1,3 +1,4 @@
+#include "algorithms/allocation.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/city_simulation.hpp"
@@ -161,8 +162,8 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
     ResourceAmounts reserve = nation.resources;
     for (const auto& [sector,weight] : weights) {
         auto& local = nation.sector_budgets[sector];
-        if (total.money && credited.money > 0) local.money += int(3LL * credited.money * weight.money / (4LL * total.money));
-        if (total.industry && credited.industry > 0) local.industry += int(3LL * credited.industry * weight.industry / (4LL * total.industry));
+        local.money += algorithms::proportional_credit(credited.money, weight.money, total.money, 3, 4);
+        local.industry += algorithms::proportional_credit(credited.industry, weight.industry, total.industry, 3, 4);
     }
     if (!opening) {
         // Prevent quiet colonial/interior AI sectors (and extreme late-game overflow in player_sector above a generous
@@ -213,16 +214,8 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
         for (const auto& [sector, dir] : nation.theater_directives) {
             if (!nation.ai_controlled && sector == board.player_sector) continue;
             auto& local = nation.sector_budgets[sector];
-            if (local.money < dir.budget_floor.money && extra_money > 0) {
-                const int grant_m = std::min(extra_money, dir.budget_floor.money - local.money);
-                local.money += grant_m;
-                extra_money -= grant_m;
-            }
-            if (local.industry < dir.budget_floor.industry && extra_industry > 0) {
-                const int grant_i = std::min(extra_industry, dir.budget_floor.industry - local.industry);
-                local.industry += grant_i;
-                extra_industry -= grant_i;
-            }
+            algorithms::fund_shortfall(extra_money, local.money, dir.budget_floor.money);
+            algorithms::fund_shortfall(extra_industry, local.industry, dir.budget_floor.industry);
         }
         if (extra_money > 0) {
             // Ensure grain-importing markets (facility == 1) in low-unit rear sectors have liquid funds scaled to
@@ -246,33 +239,18 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
                 }
                 if (market_sec >= 0) {
                     auto& m_local = nation.sector_budgets[market_sec];
-                    const int needed_m = std::max(0, target_market_money - m_local.money);
-                    const int grant_m = std::min(extra_money, needed_m);
-                    m_local.money += grant_m;
-                    extra_money -= grant_m;
+                    algorithms::fund_shortfall(extra_money, m_local.money, target_market_money);
                 }
             }
         }
         if ((extra_money > 0 || extra_industry > 0) && !need.empty()) {
-            std::int64_t total_need = 0;
-            for (const auto& [sector, n] : need) {
-                (void)sector;
-                total_need += std::max(1, n);
-            }
-            if (total_need > 0) {
-                const int pool_m = extra_money;
-                const int pool_i = extra_industry;
-                for (const auto& [sector, n] : need) {
-                    const int w = std::max(1, n);
-                    auto& local = nation.sector_budgets[sector];
-                    const int dm = std::min(extra_money, static_cast<int>(1LL * pool_m * w / total_need));
-                    const int di = std::min(extra_industry, static_cast<int>(1LL * pool_i * w / total_need));
-                    local.money += dm;
-                    local.industry += di;
-                    extra_money -= dm;
-                    extra_industry -= di;
-                }
-            }
+            algorithms::Amounts<2> surplus{extra_money, extra_industry};
+            algorithms::apportion(surplus, need, [](const auto& row) { return std::max(1, row.second); },
+                [&](const auto& row, const auto& grant) {
+                    auto& local = nation.sector_budgets[row.first];
+                    local.money += grant[0];
+                    local.industry += grant[1];
+                });
         }
     }
 }

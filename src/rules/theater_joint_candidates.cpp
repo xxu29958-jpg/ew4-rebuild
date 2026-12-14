@@ -1,3 +1,4 @@
+#include "algorithms/allocation.hpp"
 #include "rules/theater_joint_internal.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/city_simulation.hpp"
@@ -286,24 +287,20 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
                                     JointCandidate& cand) {
     const auto& nation = board.countries.at(country);
     const bool protect_human = !nation.ai_controlled && board.player_sector >= 0;
-    std::set<std::uint64_t> used_reserves;
-    std::int64_t money = 0, industry = 0, food = 0;
+    algorithms::Claims<3, std::uint64_t> claims;
     for (const auto& dir : cand.directives) {
         if (protect_human && dir.sector == board.player_sector && !dir.assigned_reserves.empty()) {
             cand.feasible = false;
             cand.infeasibility_reason = "player_sector_reserve_violation";
             return;
         }
-        if (dir.budget_floor.money < 0 || dir.budget_floor.industry < 0 || dir.budget_floor.food < 0) {
+        if (!claims.add({dir.budget_floor.money, dir.budget_floor.industry, dir.budget_floor.food})) {
             cand.feasible = false;
             cand.infeasibility_reason = "negative_budget_floor";
             return;
         }
-        money += dir.budget_floor.money;
-        industry += dir.budget_floor.industry;
-        food += dir.budget_floor.food;
         for (const auto id : dir.assigned_reserves) {
-            if (!used_reserves.insert(id).second) {
+            if (!claims.assign(id)) {
                 cand.feasible = false;
                 cand.infeasibility_reason = "duplicate_reserve_identity";
                 return;
@@ -358,8 +355,7 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
         }
         (void)config;
     }
-    if (money > nation.resources.money || industry > nation.resources.industry ||
-        food > std::max(0, nation.resources.food)) {
+    if (!claims.fits({nation.resources.money, nation.resources.industry, std::max(0, nation.resources.food)})) {
         cand.feasible = false;
         cand.infeasibility_reason = "budget_floor_exceeds_national_holdings";
     }
@@ -367,11 +363,9 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
 
 void ReserveBackfill::claim(int sector, int target, std::vector<std::uint64_t>& units,
                             std::set<std::uint64_t>& committed, std::size_t total_limit) const {
-    for (const auto& extra : extras) {
-        if (committed.size() >= total_limit) break;
-        if (extra.sector == sector && extra.target == target && committed.insert(extra.id).second)
-            units.push_back(extra.id);
-    }
+    search::claim_matching(extras, committed, total_limit,
+        [&](const Extra& e) { return e.sector == sector && e.target == target; },
+        [&](std::uint64_t id) { units.push_back(id); });
 }
 
 void ReserveBackfill::claim(JointCandidate& plan, std::set<std::uint64_t>& committed, std::size_t total_limit) const {
@@ -386,90 +380,40 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
                                                    const CombatDefinitions* defs, int country, ReserveBackfill* deferred) {
     std::vector<std::uint64_t> picked;
     if (target_tile < 0 || limit == 0) return picked;
-    // Pre-order candidates by primary keys (local, score_weight, distance, identity) and cap pathfinding probes
-    // on large maps. This is a bounded sample, not an exact ranking of the entire pool.
-    std::vector<const ReserveUnit*> candidates;
-    candidates.reserve(pool.size());
-    for (const auto& r : pool) {
-        if (already_committed.contains(r.identity)) continue;
-        if (defs && country >= 0 && reserve_assignment_error(board, *defs, country, r.tile, target_tile)) continue;
-        candidates.push_back(&r);
-    }
-    std::sort(candidates.begin(), candidates.end(), [&](const ReserveUnit* a, const ReserveUnit* b) {
-        const int a_local = a->home_sector == sector ? 1 : 0;
-        const int b_local = b->home_sector == sector ? 1 : 0;
-        const int da = board.grid.distance(a->tile, target_tile);
-        const int db = board.grid.distance(b->tile, target_tile);
-        return std::tie(b_local, b->score_weight, da, a->identity) <
-               std::tie(a_local, a->score_weight, db, b->identity);
-    });
-    std::vector<std::pair<const ReserveUnit*, int>> ranked;
-    const std::size_t effective_limit = std::min<std::size_t>(limit, 6);
-    const std::size_t max_probes = std::max<std::size_t>(effective_limit * 2, 10);
-    std::size_t probed = 0;
-    for (const ReserveUnit* r : candidates) {
-        if (ranked.size() >= effective_limit) {
-            const auto* cutoff = ranked[effective_limit - 1].first;
-            const int r_local = r->home_sector == sector ? 1 : 0;
-            const int c_local = cutoff->home_sector == sector ? 1 : 0;
-            if (r_local < c_local || (r_local == c_local && r->score_weight < cutoff->score_weight) ||
-                probed >= max_probes) {
-                break;
-            }
+    struct Dispatch {
+        const CombatSnapshot& map;
+        const CombatDefinitions* defs;
+        ReachabilityCache& routes;
+        std::set<std::uint64_t>& committed;
+        std::vector<std::uint64_t>& picked;
+        ReserveBackfill* deferred;
+        int country, sector, target;
+
+        bool eligible(const ReserveUnit& r) const {
+            if (committed.contains(r.identity)) return false;
+            return !defs || country < 0 || !reserve_assignment_error(map, *defs, country, r.tile, target);
         }
-        if (probed >= max_probes * 2) break;
-        ++probed;
-        const int eta = reach_cache.reserve_arrival_turns(r->tile, target_tile);
-        if (eta < 99) {
-            ranked.emplace_back(r, eta);
+        auto priority(const ReserveUnit& r) const { return std::pair{r.home_sector == sector, r.score_weight}; }
+        auto tie_key(const ReserveUnit& r) const { return std::pair{map.grid.distance(r.tile, target), r.identity}; }
+        int arrival(const ReserveUnit& r) const { return routes.reserve_arrival_turns(r.tile, target); }
+        bool allow_recovery() const {
+            return deferred && defs && country >= 0 && defs->ai_ablation.operator_trial.reserve_probes(country)
+                   && !defs->ai_ablation.legacy_eval(country);
         }
-    }
-    const auto original_size = ranked.size();
-    // Keep the original prefix and tie handling, including pools returning more
-    // than six units. Only backfill an underfilled, exhausted search. Never
-    // refund in-range failures, including those served from cache.
-    if (probed == max_probes * 2 && probed < candidates.size() && ranked.size() < effective_limit &&
-        deferred && defs && country >= 0 && defs->ai_ablation.operator_trial.reserve_probes(country) &&
-        !defs->ai_ablation.legacy_eval(country)) {
-        std::size_t remaining = 0;
-        for (std::size_t i = 0; i < probed; ++i)
-            remaining += reach_cache.beyond_march_radius(candidates[i]->tile, target_tile);
-        for (std::size_t i = probed; i < candidates.size() && remaining && ranked.size() < effective_limit; ++i) {
-            const auto* r = candidates[i];
-            if (reach_cache.beyond_march_radius(r->tile, target_tile)) continue;
-            --remaining;
-            const auto& unit = *board.tiles[r->tile].unit;
-            if (!unit_can_execute_directive(board, *defs, unit, target_tile) ||
-                !unit_can_take_reserve_assignment(unit, r->tile, target_tile, country)) continue;
-            const int eta = reach_cache.reserve_arrival_turns(r->tile, target_tile);
-            if (eta < 99) ranked.emplace_back(r, eta);
+        bool excluded(const ReserveUnit& r) const { return routes.beyond_march_radius(r.tile, target); }
+        bool recheck(const ReserveUnit& r) const {
+            const auto& unit = *map.tiles[r.tile].unit;
+            return unit_can_execute_directive(map, *defs, unit, target) &&
+                   unit_can_take_reserve_assignment(unit, r.tile, target, country);
         }
-    }
-    const auto better = [&](const auto& pa, const auto& pb) {
-        const ReserveUnit* a = pa.first;
-        const ReserveUnit* b = pb.first;
-        const int a_local = a->home_sector == sector ? 1 : 0;
-        const int b_local = b->home_sector == sector ? 1 : 0;
-        const int da = board.grid.distance(a->tile, target_tile);
-        const int db = board.grid.distance(b->tile, target_tile);
-        return std::tie(b_local, b->score_weight, pa.second, da, a->identity) <
-               std::tie(a_local, a->score_weight, pb.second, db, b->identity);
+        void select(const ReserveUnit& r) {
+            picked.push_back(r.identity);
+            committed.insert(r.identity);
+        }
+        void defer(const ReserveUnit& r) { deferred->extras.push_back({sector, target, r.identity}); }
     };
-    // The first unit can become the front order's reserve. Do not reorder
-    // earlier selections while filling a vacant slot.
-    const auto split = ranked.begin() + static_cast<std::ptrdiff_t>(original_size);
-    std::sort(ranked.begin(), split, better);
-    if (split != ranked.end()) std::sort(split, ranked.end(), better);
-    for (auto it = ranked.begin(); it != ranked.end(); ++it) {
-        const auto* r = it->first;
-        if (deferred && it >= split) {
-            deferred->extras.push_back({sector, target_tile, r->identity});
-            continue;
-        }
-        picked.push_back(r->identity);
-        already_committed.insert(r->identity);
-        if (picked.size() >= limit) break;
-    }
+    Dispatch dispatch{board, defs, reach_cache, already_committed, picked, deferred, country, sector, target_tile};
+    search::assign_reachable(pool, limit, {6, 10, 2, 2, 99}, dispatch);
     return picked;
 }
 
@@ -502,41 +446,26 @@ void request_hub_funding(const CombatCountrySnapshot& nation, const std::map<int
                          JointCandidate& candidate) {
     if (costs.empty()) return;
     // Existing balances back local spending. Future floors are requests, never a second balance.
-    auto free = nation.resources;
+    using Funds = algorithms::Amounts<2>;
+    const auto funds = [](const ResourceAmounts& a) { return Funds{a.money, a.industry}; };
+    const auto local = [&](int sector) {
+        const auto it = nation.sector_budgets.find(sector);
+        return it == nation.sector_budgets.end() ? Funds{} : funds(it->second);
+    };
+    algorithms::MinimumRequests<2> requests(funds(nation.resources));
     for (const auto& [sector, balance] : nation.sector_budgets) {
         (void)sector;
-        free.money -= balance.money;
-        free.industry -= balance.industry;
+        requests.account_balance(funds(balance));
     }
-    auto room = nation.resources;
-    for (const auto& d : candidate.directives) {
-        room.money -= d.budget_floor.money;
-        room.industry -= d.budget_floor.industry;
-        const auto it = nation.sector_budgets.find(d.sector);
-        const auto balance = it == nation.sector_budgets.end() ? ResourceAmounts{} : it->second;
-        // A derived candidate may inherit requests already made in its parent.
-        free.money -= std::max(0, d.budget_floor.money - balance.money);
-        free.industry -= std::max(0, d.budget_floor.industry - balance.industry);
-    }
+    for (const auto& d : candidate.directives) requests.inherit(funds(d.budget_floor), local(d.sector));
     for (auto& d : candidate.directives) {
         const auto repair = costs.find(d.sector);
         if (repair == costs.end()) continue;
-        const auto it = nation.sector_budgets.find(d.sector);
-        const auto local = it == nation.sector_budgets.end() ? ResourceAmounts{} : it->second;
-        auto& floor = d.budget_floor;
-        const auto& cost = repair->second;
-        const int m = local.money < cost.money ? std::max(0, cost.money - floor.money) : 0;
-        const int i = local.industry < cost.industry ? std::max(0, cost.industry - floor.industry) : 0;
-        const int dm = std::max(0, cost.money - std::max(local.money, floor.money));
-        const int di = std::max(0, cost.industry - std::max(local.industry, floor.industry));
-        if (m > room.money || i > room.industry || dm > std::max(0, free.money) ||
-            di > std::max(0, free.industry)) continue;
-        floor.money += m;
-        floor.industry += i;
-        room.money -= m;
-        room.industry -= i;
-        free.money -= dm;
-        free.industry -= di;
+        auto floor = funds(d.budget_floor);
+        if (requests.request(floor, local(d.sector), funds(repair->second))) {
+            d.budget_floor.money = floor[0];
+            d.budget_floor.industry = floor[1];
+        }
     }
 }
 
@@ -544,13 +473,8 @@ ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int secto
                              int money_wish, int industry_wish) {
     const auto local = sector_funds(board, country, sector);
     ResourceAmounts floor{};
-    floor.money = std::min({remaining_budget.money, local.money + remaining_budget.money / 3, money_wish});
-    floor.industry =
-        std::min({remaining_budget.industry, local.industry + remaining_budget.industry / 3, industry_wish});
-    floor.money = std::max(0, floor.money);
-    floor.industry = std::max(0, floor.industry);
-    remaining_budget.money -= floor.money;
-    remaining_budget.industry -= floor.industry;
+    floor.money = algorithms::capped_request(remaining_budget.money, local.money, money_wish, 3);
+    floor.industry = algorithms::capped_request(remaining_budget.industry, local.industry, industry_wish, 3);
     return floor;
 }
 

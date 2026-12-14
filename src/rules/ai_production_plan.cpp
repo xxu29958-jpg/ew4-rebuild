@@ -1,3 +1,4 @@
+#include "algorithms/allocation.hpp"
 #include "rules/ai_production_plan.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_candidate.hpp"
@@ -424,14 +425,9 @@ struct ProductionPlanner {
                 if (exact) food_limit = room;
             }
         }
-        const int base = balance > 39 ? 2 : balance >= 0 ? 1 : balance >= -40 ? -1 : -2;
-        int reserve = country().resources.food;
-        if (reserve < consumption) reserve = 0;
-        else if (consumption > 0) reserve /= consumption;
-        if (balance <= 40) reserve /= balance > 0 ? 2 : balance >= -39 ? 3 : 4;
-        const int score = base + reserve;
-        const int roll = random.draw(100);
-        if (score < 0 || (score < 4 && roll > 30 + score * 20)) return {};
+        constexpr algorithms::StockPolicy policy{40, 4, 30, 20};
+        const int score = policy.score(balance, country().resources.food, consumption);
+        if (!policy.admit(score, random.draw(100))) return {};
         Recruitment offers{*this, navy, food_limit, exact && !step_aside()};
         return search::select_group(offers, random);
     }

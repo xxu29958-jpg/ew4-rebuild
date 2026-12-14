@@ -1,3 +1,4 @@
+#include "algorithms/allocation.hpp"
 #include "rules/theater_forward_internal.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/theater_diplomacy.hpp"
@@ -588,8 +589,8 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 res.category != ArmyCategory::navy ||
                 (board.tiles[res.tile].unit && board.tiles[res.tile].unit->transported);
             const int eta = dir.target >= 0 ? reach_cache.reserve_arrival_turns(res.tile, dir.target) : 1;
-            const int atten = eta >= 99 ? 40 : std::max(55, 100 - 14 * (eta - 1));
-            const int effective_add = static_cast<int>((static_cast<std::int64_t>(res.strength) * atten) / 100LL);
+            constexpr algorithms::ArrivalValue arrival{99, 40, 55, 14};
+            const int effective_add = arrival(res.strength, eta);
             if (dst->coalition.target >= 0 && dst->coalition.target == dir.target &&
                 dst->coalition.mission == dir.mission && eta <= 3 &&
                 (dst->coalition.naval ? res.category == ArmyCategory::navy : res_can_land)) {

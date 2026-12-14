@@ -1,4 +1,5 @@
 #pragma once
+#include "search/assignment.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_ismcts.hpp"
@@ -50,20 +51,7 @@ inline std::vector<CommitmentKey> commitment_signature(const JointCandidate& can
 inline bool insert_unique_root_candidate(std::vector<JointCandidate>& candidates,
                                          std::map<std::vector<CommitmentKey>, std::size_t>& root_plans,
                                          JointCandidate&& plan) {
-    auto sig = commitment_signature(plan);
-    const auto [it, inserted] = root_plans.try_emplace(std::move(sig), candidates.size());
-    if (!inserted) {
-        auto& existing = candidates[it->second];
-        if (!existing.feasible && plan.feasible) {
-            plan.id = existing.id;
-            existing = std::move(plan);
-            return true;
-        }
-        return false;
-    }
-    plan.id = static_cast<int>(candidates.size());
-    candidates.push_back(std::move(plan));
-    return true;
+    return search::insert_unique(candidates, root_plans, std::move(plan), commitment_signature);
 }
 
 inline int resolve_unit_sector(const CombatSnapshot& board, int tile, const CombatUnitSnapshot& unit) {
