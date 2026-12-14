@@ -202,7 +202,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
     const int parent_pool = std::max(2, pop_size / 2); // 50% tournament survival
 
     std::array<OepGenome, 24> pop{};
-    std::array<OepGenome, 24> next_pop{};
     LocalClusterState scratch_s1{};
     std::optional<OepGenome> selected_fixture_seed;
 
@@ -345,10 +344,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
     const auto better = [](const OepGenome& a, const OepGenome& b) {
         return OepParent{&a, a.rank_key} < OepParent{&b, b.rank_key};
     };
-    auto sort_pop = [&](int count) {
-        std::sort(pop.begin(), pop.begin() + count, better);
-    };
-
     const auto evaluate_reply = [&](OepGenome& g, OepIdentity identity) {
         (void)simulate_ply1_genome(ctx, g, scratch_s1);
         if (diagnostics) ++diagnostics->ply1_replays;
@@ -415,10 +410,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
         }
     };
 
-    // Always evaluate defensive hold (pop[6]) and siege-hold (pop[7]) with flex horizon if they are strong
-    // candidates, plus mid-evolution feedback at Generation 2 so Ply-2/Ply-3 actively steers search!
-    sort_pop(pop_size);
-
     const bool coord_oep_relief_on = definitions.ai_ablation.operator_trial.coord_oep_relief(country);
     std::optional<OepGenome> budget_relief_cand;
     auto build_relief_variant = [&](const OepGenome& base_g) -> std::optional<OepGenome> {
@@ -449,53 +440,30 @@ std::optional<AiPlan> plan_oep_tactical_action(
         return rel;
     };
 
-    if (complete_population && !flex_disabled && config.ply2_mid_gen >= 0 && config.ply2_mid_gen < gens) {
-        eval_unique_elites_flex(config.ply2_mid_elite_count);
-        sort_pop(pop_size);
-    }
-    for (int gen = 0; !complete_population && gen < gens; ++gen) {
-        if (!flex_disabled && gen == config.ply2_mid_gen) {
-            eval_unique_elites_flex(config.ply2_mid_elite_count);
-            sort_pop(pop_size);
-        }
-
-        // The proposal and its paid status survive verbatim. A shallow copy
-        // cannot outrank a known bad reply or miss a known good one.
-        std::array<OepParent, 24> parents;
-        rank_oep_parents(ctx, std::span(pop).first(pop_size), reclaim && scores->count ? &*scores : nullptr,
-                         reply_identity, parents, elites, parent_pool);
-        for (int e = 0; e < elites; ++e) {
-            next_pop[static_cast<std::size_t>(e)] = *parents[e].genome;
-        }
-
-        // Generate P - E offspring via 50% tournament selection + OX1 + Action Crossover + 3 Mutations + Repair.
-        auto tournament_pick = [&]() -> const OepGenome& {
-            const int i1 = rng.next_int(parent_pool);
-            const int i2 = rng.next_int(parent_pool);
-            return *(parents[i1].rank >= parents[i2].rank ? parents[i1].genome : parents[i2].genome);
-        };
-
-        for (int i = elites; i < pop_size; ++i) {
-            // Under opt-in mode 2 (n_units >= 4), spend the final offspring slot of the last generation on a
-            // ceteris-paribus relief variant of the top parent so zero extra Ply-1 evaluations are added.
-            if (coord_oep_relief_on && n_units >= 4 && gen == gens - 1 && i == pop_size - 1) {
-                if (auto rel = build_relief_variant(*parents[0].genome)) {
-                    eval_ply1(*rel);
-                    budget_relief_cand = *rel;
-                    next_pop[static_cast<std::size_t>(i)] = *rel;
-                    continue;
-                }
+    const search::EvolutionSchedule schedule{
+        pop_size, gens, elites, parent_pool, flex_disabled ? -1 : config.ply2_mid_gen, complete_population};
+    const auto review = [&] { eval_unique_elites_flex(config.ply2_mid_elite_count); };
+    const auto rank = [&](std::span<const OepGenome> current, std::span<OepParent> parents, int copied, int pool) {
+        rank_oep_parents(ctx, current, reclaim && scores->count ? &*scores : nullptr,
+                         reply_identity, parents, copied, pool);
+    };
+    const auto breed = [&](const OepGenome& leader, bool last, const auto& select) {
+        // The opt-in relief variant uses the final offspring slot with no extra
+        // evaluation and no parent draws. Otherwise breed the ordinary child.
+        if (last && coord_oep_relief_on && n_units >= 4) {
+            if (auto rel = build_relief_variant(leader)) {
+                eval_ply1(*rel);
+                budget_relief_cand = *rel;
+                return *rel;
             }
-            const auto& pa = tournament_pick();
-            const auto& pb = tournament_pick();
-            OepGenome child = crossover_and_mutate(ctx, pa, pb, rng);
-            eval_ply1(child);
-            next_pop[static_cast<std::size_t>(i)] = child;
         }
-
-        for (int i = 0; i < pop_size; ++i) pop[static_cast<std::size_t>(i)] = next_pop[static_cast<std::size_t>(i)];
-        sort_pop(pop_size);
-    }
+        const auto& pa = select();
+        const auto& pb = select();
+        OepGenome child = crossover_and_mutate(ctx, pa, pb, rng);
+        eval_ply1(child);
+        return child;
+    };
+    search::evolve<OepParent>(pop, schedule, rng, better, review, rank, breed);
 
     // -------------------------------------------------------------------------
     // Paper #5 Final Flexible Horizon Re-Ranking on Top K_elite Unique Elites

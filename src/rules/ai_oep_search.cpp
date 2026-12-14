@@ -27,49 +27,17 @@ namespace ew4::rules::oep_detail {
 void rank_oep_parents(const ClusterContext& ctx, std::span<const OepGenome> population,
                       const OepEvaluationCache* cache, OepIdentity identity,
                       std::span<OepParent> parents, int elites, int pool) noexcept {
-    parents = parents.first(population.size());
-    bool changed = false;
-    for (std::size_t i = 0; i < population.size(); ++i) {
-        const auto& g = population[i];
-        auto& p = parents[i];
-        p = {&g, g.rank_key};
-        if (!cache) continue;
-        p.key = evaluation_key(ctx, g, identity);
-        if (g.has_ply2 || g.has_ply3) continue;
-        if (const auto* known = cache->lookup(p.key)) {
-            p.rank = known->rank_key;
-            changed |= p.rank != g.rank_key;
-        }
-    }
-    if (!changed) return;
-
-    // Sharing a good reply can lift many copies at once. Keep at least as
-    // many different actions in each prefix as this generation already had.
-    const auto unseen = [&](const OepParent& p, int end) {
-        return std::none_of(parents.begin(), parents.begin() + end,
-                            [&](const OepParent& earlier) { return earlier.key == p.key; });
+    const auto view = [&](const OepGenome& g) {
+        OepParent parent{&g, g.rank_key};
+        if (cache) parent.key = evaluation_key(ctx, g, identity);
+        return parent;
     };
-    int elite_actions = 0, pool_actions = 0;
-    for (int i = 0; i < pool; ++i) {
-        if (!unseen(parents[i], i)) continue;
-        if (i < elites) ++elite_actions;
-        ++pool_actions;
-    }
-    std::sort(parents.begin(), parents.end());
-    int distinct = 0;
-    for (int i = 0; i < pool; ++i) {
-        if (!unseen(parents[i], i)) {
-            const int end = i < elites ? elites : pool;
-            const int goal = i < elites ? elite_actions : pool_actions;
-            if (end - i > goal - distinct) continue;
-            // Every remaining seat needs a fresh key. One must exist:
-            // the original prefix had more keys than we have used so far.
-            const auto next = std::find_if(parents.begin() + i + 1, parents.end(),
-                                            [&](const OepParent& p) { return unseen(p, i); });
-            std::rotate(parents.begin() + i, next, next + 1);
-        }
-        ++distinct;
-    }
+    const auto feedback = [&](const OepParent& parent) -> std::optional<std::int64_t> {
+        if (!cache || parent.genome->has_ply2 || parent.genome->has_ply3) return {};
+        if (const auto* known = cache->lookup(parent.key)) return known->rank_key;
+        return {};
+    };
+    search::rank_parents(population, parents, elites, pool, view, feedback);
 }
 
 void repair_genome_choreography(const ClusterContext& ctx, OepGenome& g, SplitMix64& rng) noexcept {

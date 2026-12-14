@@ -1,5 +1,6 @@
 #pragma once
 #include "rules/ai_oep_tactics.hpp"
+#include "search/evolution.hpp"
 
 #include <algorithm>
 #include <array>
@@ -491,38 +492,12 @@ inline OepEvaluationKey evaluation_key(const ClusterContext& ctx, const OepGenom
     return key;
 }
 
-struct OepFinalistCount {
-    int kept;
-    int added;
-};
-
-inline OepFinalistCount refill_oep_finalists(const ClusterContext& ctx, std::array<OepGenome, 8>& finalists,
-                                             int count, int ordinary, std::span<const OepGenome> candidates,
-                                             OepIdentity identity) noexcept {
-    std::array<OepEvaluationKey, 8> keys{};
-    int kept = 0, released = 0;
-    for (int i = 0; i < count; ++i) {
-        const auto key = evaluation_key(ctx, finalists[i], identity);
-        const auto found = std::find(keys.begin(), keys.begin() + kept, key);
-        if (found != keys.begin() + kept) {
-            auto& previous = finalists[found - keys.begin()];
-            if (finalists[i].signature < previous.signature) previous = finalists[i];
-            if (i < ordinary) ++released;
-            continue;
-        }
-        keys[kept] = key;
-        finalists[kept++] = finalists[i];
-    }
-    const int unique = kept;
-    for (const auto& g : candidates) {
-        if (!released || kept >= count) break;
-        const auto key = evaluation_key(ctx, g, identity);
-        if (std::find(keys.begin(), keys.begin() + kept, key) != keys.begin() + kept) continue;
-        keys[kept] = key;
-        finalists[kept++] = g;
-        --released;
-    }
-    return {kept, kept - unique};
+inline search::RefillCount refill_oep_finalists(const ClusterContext& ctx, std::array<OepGenome, 8>& finalists,
+                                                 int count, int ordinary, std::span<const OepGenome> candidates,
+                                                 OepIdentity identity) noexcept {
+    return search::refill_finalists(finalists, count, ordinary, candidates,
+                                    [&](const OepGenome& g) { return evaluation_key(ctx, g, identity); },
+                                    [](const OepGenome& a, const OepGenome& b) { return a.signature < b.signature; });
 }
 
 struct OepEvaluationCache {
