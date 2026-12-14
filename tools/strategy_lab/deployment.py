@@ -7,11 +7,12 @@ comparison to a compiled consumer. It does not feed a decision or tune a fit.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import hashlib
 import math
 import struct
 
 from . import bayesian as b
-from .cpp_export import check_head, fmt_f32
+from .cpp_export import check_head, fmt_f32, predictor_header
 
 
 def binary32(value):
@@ -96,6 +97,57 @@ class Exported:
     def predict(self, features, *, allow_missing=False):
         z, _, _ = self.project(features, allow_missing=allow_missing)
         return {name: _estimate(head, z) for name, head in self.heads.items()}
+
+
+def read_predictor(task, header: bytes, *, sha256, schema, namespace):
+    """Read this library's frozen predictor as data, without compiling or refitting.
+
+    Pin the normalized header digest independently. The returned training ID
+    is a claim of that artifact, not evidence about the underlying data.
+    Only serving parameters are present. Training statistics are unavailable.
+    """
+    source = header.replace(b"\r\n", b"\n")
+    if hashlib.sha256(source).hexdigest() != sha256:
+        raise ValueError("unexpected predictor digest")
+    text = source.decode("ascii")
+
+    def field(prefix):
+        _, marker, rest = text.partition(prefix + " = ")
+        value, end, _ = rest.partition(";")
+        if not marker or not end:
+            raise ValueError("missing predictor field")
+        return value
+
+    def vector(name):
+        data = field("model." + name)
+        return [float(x.strip().removesuffix("f")) for x in data[2:-2].split(",")]
+
+    def scalar(name):
+        return float(field("model." + name).removesuffix("f"))
+
+    training = field("inline constexpr std::string_view training_sha256")[1:-1]
+    norm = vector("means"), vector("stds")
+    heads = {}
+    for binary, fields in ((True, task.binary), (False, task.fractions)):
+        for key, _, _ in fields:
+            args = dict(weights=vector(key + ".weights"), feature_indices=list(range(len(task.features))),
+                        cholesky_lower_packed=vector(key + ".cholesky_lower_packed"), iterations=-1, train_n=-1)
+            if binary:
+                heads[key] = b.LaplaceLogisticModel(
+                    **args, temperature=scalar(key + ".temperature"), l2_lambda=scalar(key + ".l2_lambda"),
+                    grad_inf_norm=math.nan, val_log_loss_pre_temp=math.nan, val_ece_pre_temp=math.nan,
+                    val_log_loss_post_temp=math.nan)
+            else:
+                heads[key] = b.EmpiricalBayesRidgeModel(
+                    **args, alpha=scalar(key + ".alpha"), beta=scalar(key + ".beta"),
+                    noise_variance=scalar(key + ".noise_variance"), gamma_effective=math.nan,
+                    log_evidence=math.nan)
+    # Reject anything outside the actual emitted grammar, including ignored
+    # prefixes/suffixes, changed transforms, extra heads or reordered features.
+    expected = predictor_header(task, norm, heads, schema=schema, namespace=namespace, training_sha256=training)
+    if expected != text:
+        raise ValueError("noncanonical predictor or task mismatch")
+    return training, Exported(task, heads, norm)
 
 
 def check_holdout(task, models, norm, rows):

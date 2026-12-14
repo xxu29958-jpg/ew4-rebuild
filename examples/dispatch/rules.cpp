@@ -10,6 +10,19 @@
 
 namespace dispatch {
 
+int arrival_day(const Path& path, int day, int load, int site, int curb, int dock) {
+    if (site < 0 || site >= stops) throw std::out_of_range("invalid traffic location");
+    const int jam = (path.trace & (1u << site)) != 0;
+    const int extra = jam + int(curb < std::min(80, 6 * path.distance + 6 * load))
+                          + int(dock < 9 * load + 9 * jam);
+    return day + shifts(path.distance) + extra;
+}
+
+Outcome settlement(int arrival, int due, bool first) {
+    if (arrival > due) return Outcome::late;
+    return first ? Outcome::delivered : Outcome::beaten;
+}
+
 namespace {
 struct Hash {
     Key value;
@@ -70,10 +83,7 @@ void depart(const Network& g, World& s) {
             const int dock = s.traffic.next_int(100);
             if (!v.busy() || v.arrival != 0) continue;
             const auto& path = g.path(v.at, v.job.to);
-            const int jam = (path.trace & (1u << s.jam)) != 0;
-            const int extra = jam + int(curb < std::min(80, 6 * path.distance + 6 * v.job.load))
-                                  + int(dock < 9 * v.job.load + 9 * jam);
-            v.arrival = b.day + shifts(path.distance) + extra;
+            v.arrival = arrival_day(path, b.day, v.job.load, s.jam, curb, dock);
             auto& best = leading.at(v.job.id % batch);
             // A tie goes to the public first bidder. A missed deadline
             // never pays, even if nobody else attempted this job.
@@ -97,15 +107,12 @@ bool arrive(Market& b, std::vector<Receipt>* arrivals) {
                 pending = true;
                 continue;
             }
-            Outcome result{};
-            if (v.arrival > v.job.due) {
-                result = Outcome::late;
+            const auto result = settlement(v.arrival, v.job.due, v.first);
+            if (result == Outcome::late) {
                 ++f.late;
-            } else if (!v.first) {
-                result = Outcome::beaten;
+            } else if (result == Outcome::beaten) {
                 ++f.beaten;
             } else {
-                result = Outcome::delivered;
                 ++f.served;
                 f.revenue += v.job.fare;
                 f.cash += v.job.fare;

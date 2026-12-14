@@ -125,32 +125,51 @@ def decision(batch, turn, command, history=None):
                 newly_matched=int(changed and new), lost_match=int(changed and old))
 
 
-def reconcile(request, data, expected=None, actions=None):
+def checksum(data):
+    value = 14695981039346656037
+    for x in data:
+        value = (value ^ x) * 1099511628211 % (1 << 64)
+    return value
+
+
+def recorded(request, signature, expected=None, actions=None):
     heading, identity, *commands = request.decode("ascii").splitlines()
-    name, source, _, _ = heading.split()
+    name, source, left, right = heading.split()
     rules, network, cfg, seed, first, count = identity.split()
     require(rules == "relay.1" and int(count) == 16 and len(commands) == 18, "journal")
-    signature, schema, *proposals = data.decode("ascii").splitlines()
     meta = dict(zip(CONTEXT, signature.split(), strict=True))
     require(meta == dict(network=name, source=source, model=meta["model"], map_key=network, seed=seed,
                          config=cfg, first=first, final=commands[-2].split()[1]), "identity")
+    key = "/".join((rules, source, meta["model"], left, right, "96"))
+    require(cfg == str(checksum(key.encode("ascii"))), "wrong rules, policy, program or model")
+    require(str(checksum(("\n".join([identity, *commands[:-1]]) + "\n").encode("ascii"))) == commands[-1],
+            "bad journal checksum")
     if expected:
         require(all(expected[k] == meta[k] for k in CONTEXT), "incorrect model or archive")
-    groups = itertools.groupby(rows([schema, *proposals], FIELDS), key=lambda r: int(r["turn"]))
-    result = []
-    for turn, ((t, batch), instruction) in enumerate(zip(groups, commands[:16], strict=True)):
-        cmd = instruction.split()
-        require(turn == t == int(cmd[0]) and int(cmd[1]) == int(first) ^ (turn & 1), "out of order")
+    orders = [instruction.split() for instruction in commands[:16]]
+    for turn, cmd in enumerate(orders):
+        require(len(cmd) == 11 and turn == int(cmd[0]) and int(cmd[1]) == int(first) ^ (turn & 1), "order")
         if actions:
             a = actions[turn]
             require([a["turn"], a["side"], a["view"], *a["loads"].split(","),
                      *(a[k] for k in ("before", "after", "traffic", "demand", "arrivals"))] == cmd, "history")
+    return meta, orders
+
+
+def reconcile(request, data, expected=None, actions=None):
+    signature, schema, *proposals = data.decode("ascii").splitlines()
+    _, orders = recorded(request, signature, expected, actions)
+    groups = itertools.groupby(rows([schema, *proposals], FIELDS), key=lambda r: int(r["turn"]))
+    result = []
+    for turn, ((t, batch), cmd) in enumerate(zip(groups, orders, strict=True)):
+        require(turn == t, "out of order")
         result.append(decision(list(batch), t, cmd, actions[turn] if actions else None))
     return result
 
 
-def run(exe, maps, request, *, negative=False, responses=False):
-    args = [exe.resolve(), maps.name] + (["--responses"] if responses else [])
+def run(exe, maps, request, *, negative=False, responses=False, scenarios=False):
+    require(not (responses and scenarios), "select one diagnostic")
+    args = [exe.resolve(), maps.name] + (["--responses"] if responses else ["--scenarios"] if scenarios else [])
     p = subprocess.run(args, cwd=maps.parent, input=request, capture_output=True, timeout=15)
     if negative:
         require(p.returncode == 1 and p.stderr and not p.stdout, "invalid case accepted")
@@ -273,10 +292,7 @@ def negatives(exe, maps, request, data):
         parts[column] = str(int(parts[column]) + 1).encode()
         altered[1] = b" ".join(parts)
         payload = b"\n".join(altered) + b"\n"
-        value = 14695981039346656037
-        for x in payload:
-            value = (value ^ x) * 1099511628211 % (1 << 64)
-        run(exe, maps, prefix + b"\n" + payload + str(value).encode() + b"\n", negative=True)
+        run(exe, maps, prefix + b"\n" + payload + str(checksum(payload)).encode() + b"\n", negative=True)
     for bad in (request.replace(b"canal ", b"ridge ", 1), request.replace(b"25,14", b"26,14", 1),
                 request.replace(b"3c729", b"4c729", 1), request + b"x", request[:-2]):
         run(exe, maps, bad, negative=True)
@@ -297,16 +313,19 @@ def negatives(exe, maps, request, data):
         raise ValueError(f"undetected {col} modification")
 
 
-def batch(kit, exe, refit, sink, saved=None):
+def paired_archives(kit):
     default = sha(normalized(kit / "examples/dispatch/dispatch_model.hpp"))
     replacement = sha(normalized(kit / "refit/new.hpp"))
     require(default != replacement, "missing refit")
-    table = []
     archives = [kit / "demo", *sorted((kit / "refit/logs").iterdir())]
     require(len(archives) == 37, "expected demo and eighteen pairs")
     prior = None
+    seen = set()
     for index, directory in enumerate(archives):
         meta, history, request = source(directory)
+        key = tuple(meta[k] for k in ("network", "map_key", "model", "seed", "first", "left", "right"))
+        require(key not in seen, "duplicate journal")
+        seen.add(key)
         alt = index != 0 and index % 2 == 0
         require(meta["model"] == (replacement if alt else default), "model assignment")
         if index:
@@ -318,6 +337,12 @@ def batch(kit, exe, refit, sink, saved=None):
                 require(directory.name.endswith("-0"), "order")
                 prior = directory.name, meta
         maps = kit / ("refit/maps.txt" if index else "examples/dispatch/networks.txt")
+        yield directory, meta, history, request, alt, maps
+
+
+def batch(kit, exe, refit, sink, saved=None):
+    table = []
+    for directory, meta, history, request, alt, maps in paired_archives(kit):
         data = normalized(saved / (directory.name + ".tsv")) if saved else run(refit if alt else exe, maps, request)
         audit = reconcile(request, data, meta, history)
         analyze(refit if alt else exe, maps, request, data, audit, sink, directory.name, saved)

@@ -18,6 +18,7 @@
 #include <vector>
 
 namespace dispatch {
+void scenarios(std::ostream&, const Network&, const View&, const Manifest&, bool);
 namespace {
 void require(bool ok) {
     if (!ok) throw std::logic_error("priority audit failed");
@@ -288,7 +289,7 @@ void challenge(std::ostream& out, const Network& g, const View& v, Policy p, Man
     }
 }
 
-void run(const char* networks, bool compare) {
+void run(const char* networks, bool compare, bool tickets) {
     const auto maps = read_networks(networks);
     std::string name, source, left, right, header;
     require(bool(std::getline(std::cin, header)) && header.size() < 256);
@@ -312,6 +313,19 @@ void run(const char* networks, bool compare) {
     std::ostringstream out;
     out << name << ' ' << g.identity << ' ' << source << ' ' << model_sha256 << ' ' << config
         << ' ' << game.seed << ' ' << game.first << ' ' << fingerprint(g, game.world) << '\n';
+    if (tickets) {
+        // Finish the entire forecast before exposing any outcome to the reader.
+        for (const auto& v : observations)
+            scenarios(out, g, v, game.log.at(v.market.turn).command.loads, policy.at(v.market.actor()).trained);
+        for (const auto& e : game.delivered) {
+            const auto& t = e.trip;
+            out << "R\t" << e.side << '\t' << e.van << '\t' << e.day << '\t' << t.at << '\t' << t.job.to
+                << '\t' << t.job.id << '\t' << t.start << '\t' << t.job.due << '\t' << t.job.fare
+                << '\t' << t.bill << '\t' << int(e.result) << '\n';
+        }
+        std::cout << out.str();
+        return;
+    }
     if (compare) {
         out << "turn\tview\tarm\tnodes\tjobs\tvalue1\tstate1\treaction\tvalue2\tstate2\treply\tvalue3\tstate3"
                "\tpressure\trecovery\tbest\tworst\n";
@@ -335,9 +349,10 @@ void run(const char* networks, bool compare) {
 int main(int argc, char** argv) {
     try {
         const bool compare = argc == 3 && std::string_view(argv[2]) == "--responses";
-        if (argc != 2 && !compare)
-            throw std::invalid_argument("usage: relay_priority networks.txt [--responses] < input.relay");
-        dispatch::run(argv[1], compare);
+        const bool tickets = argc == 3 && std::string_view(argv[2]) == "--scenarios";
+        if (argc != 2 && !compare && !tickets)
+            throw std::invalid_argument("usage: relay_priority networks.txt [--responses|--scenarios] < input.relay");
+        dispatch::run(argv[1], compare, tickets);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

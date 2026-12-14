@@ -20,7 +20,7 @@
 
 | 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
 |---|---|---|---|---|
-| [algorithms/random.hpp](../src/algorithms/random.hpp) | 确定性抽样、分流、组合散列 | [strategy_random.hpp](../src/rules/strategy_random.hpp) | [rules](../examples/dispatch/rules.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
+| [algorithms/random.hpp](../src/algorithms/random.hpp) | 确定性抽样、分流、组合散列 | [strategy_random.hpp](../src/rules/strategy_random.hpp) | [rules](../examples/dispatch/rules.cpp)、[编号取样](../examples/dispatch/scenarios_test.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md)、[争单](../evidence/ai-coordination-20261212/scenarios124.md) |
 | [algorithms/probability.hpp](../src/algorithms/probability.hpp) | 离散后验、整数舍入与状态转移 | [theater_belief](../src/rules/theater_belief.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
 | [algorithms/mixture.hpp](../src/algorithms/mixture.hpp) | 互斥解释、负观测、来源边缘分布 | [theater_belief](../src/rules/theater_belief.cpp) | [traffic](../examples/dispatch/traffic.cpp) | [配送前向在线，来源追溯离线](../evidence/ai-coordination-20261212/mixture112.md) |
 | [algorithms/graph.hpp](../src/algorithms/graph.hpp) | 连通、可达、半径与有界距离 | [theater_belief_propagation](../src/rules/theater_belief_propagation.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
@@ -43,7 +43,7 @@
 | [strategy_lab/bayesian.py](../tools/strategy_lab/bayesian.py) | 似然、正则、校准和估计 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
 | [strategy_lab/calibration.py](../tools/strategy_lab/calibration.py) | 任务、分组、训练与留出 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
 | [strategy_lab/cpp_export.py](../tools/strategy_lab/cpp_export.py) | 按任务生成部署头文件 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
-| [strategy_lab/deployment.py](../tools/strategy_lab/deployment.py) | 参数舍入、缺值与部署误差复算 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [outlook](../examples/dispatch/outlook.py) | [对照](../evidence/ai-coordination-20261212/deployment114.md) |
+| [strategy_lab/deployment.py](../tools/strategy_lab/deployment.py) | 参数舍入、缺值与部署误差复算 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [outlook](../examples/dispatch/outlook.py)、[参数读回](../examples/dispatch/scenarios.py) | [对照](../evidence/ai-coordination-20261212/deployment114.md)、[两套模型](../evidence/ai-coordination-20261212/scenarios124.md) |
 | [strategy_lab/diversity.py](../tools/strategy_lab/diversity.py) | MAP-Elites、下尾代价、续训 | [map_elites_doctrines](../tools/map_elites_doctrines.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
 | [strategy_lab/optimization.py](../tools/strategy_lab/optimization.py) | 区间损失与 CMA-ES | [metagame_alpha_rank](../tools/metagame_alpha_rank.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
 | [strategy_lab/alpha_rank.py](../tools/strategy_lab/alpha_rank.py) | 策略平稳分布与参数扫描 | [alpha_rank_dynamics](../tools/alpha_rank_dynamics.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/relay90.md) |

@@ -58,11 +58,16 @@ Belief observe(const Network& g, const Market& b, const Belief& prior, int jam, 
     return {post.permille, post.entropy_milli};
 }
 
-int sample_jam(const Belief& belief, math::SplitMix64& rng, bool modal) {
-    // Draw on the integer lattice. A zero-mass site is never selected.
-    return int(math::categorical(stops, modal,
+int jam_ticket(const Belief& belief, int ticket) {
+    // -1 selects the mode. Sampled tickets use the integer lattice.
+    if (ticket < -1 || ticket >= 1000) throw std::out_of_range("invalid traffic ticket");
+    return int(math::categorical(stops, ticket < 0,
         [&](std::size_t i) { return double(belief.weight[i]) / 1000.; },
-        [&] { return (double(rng.next_int(1000)) + .5) / 1000.; }));
+        [&] { return (double(ticket) + .5) / 1000.; }));
+}
+
+int sample_jam(const Belief& belief, math::SplitMix64& rng, bool modal) {
+    return jam_ticket(belief, modal ? -1 : rng.next_int(1000));
 }
 
 World sample(const Network& g, const View& v, Key draw, bool modal) {

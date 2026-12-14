@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from strategy_lab.bayesian import build_design_matrix, split_groups
 from strategy_lab.calibration import Task, holdout
 from strategy_lab.cpp_export import predictor_header
-from strategy_lab.deployment import Exported, check_holdout
+from strategy_lab.deployment import Exported, check_holdout, read_predictor
 
 
 TASK = Task(("arrival", "service", "slack"), (("on_time", "met", "default_met"),),
@@ -64,6 +64,21 @@ def study():
     p = models["on_time"].predict_proba(z)
     mu, sd = models["busy"].predict(z)
     serving = Exported(TASK, models, norm)
+
+    def read(data, pin=None):
+        return read_predictor(TASK, data, schema=options["schema"], namespace=options["namespace"],
+                              sha256=pin or sha256(data).hexdigest())
+
+    body = source.encode("ascii")
+    training, frozen = read(body.replace(b"\n", b"\r\n"), sha256(body).hexdigest())
+    if training != digest or any(frozen.predict(r["features"]) != serving.predict(r["features"]) for r in te):
+        raise RuntimeError("archived predictor changed")
+    expect_failure(lambda: read(body, "0" * 64))
+    for bad in (body + b" ", body[:-5], body.replace(b"queue.v1", b"queue.v2"),
+                body.replace(b'"service", "slack"', b'"slack", "service"'),
+                body.replace(b" = true;", b" = false;", 1), body.replace(b"return model;", b"return {};"),
+                body.replace(b"model.busy.weights", b"model.wrong.weights")):
+        expect_failure(lambda: read(bad))
     expect_failure(lambda: serving.predict([1, 2]))
     expect_failure(lambda: serving.predict([1, 2, float("nan")]))
     expect_failure(lambda: Exported(TASK, dict(models, busy=models["on_time"]), norm))

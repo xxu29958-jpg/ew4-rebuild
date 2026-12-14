@@ -1,0 +1,81 @@
+{
+  "8e56f050d98576572590bd701cf2d24cb50d76a24f95488fff11b65022641e0e": {
+    "exact_brier": 0.05271851,
+    "exact_rmse_days": 0.59302557,
+    "model_brier": 0.06915737,
+    "model_rmse_days": 0.69924506,
+    "n": 441,
+    "on_time": 401,
+    "paid": 374,
+    "panel_brier": 0.05343709,
+    "panel_rmse_days": 0.59533791,
+    "tied": 16
+  },
+  "all": {
+    "exact_brier": 0.05186041,
+    "exact_rmse_days": 0.59054401,
+    "model_brier": 0.06818219,
+    "model_rmse_days": 0.69170728,
+    "n": 853,
+    "on_time": 772,
+    "paid": 725,
+    "panel_brier": 0.0522356,
+    "panel_rmse_days": 0.59214154,
+    "tied": 28
+  },
+  "contest": {
+    "exact_brier": 0.03442678,
+    "exact_paid_brier": 0.11762062,
+    "exact_rmse_days": 0.48828302,
+    "model_brier": 0.02676179,
+    "model_rmse_days": 0.59039028,
+    "n": 60,
+    "on_time": 55,
+    "paid": 36,
+    "panel_brier": 0.03123372,
+    "panel_paid_brier": 0.11979528,
+    "panel_rmse_days": 0.48245213,
+    "sensitive": 7,
+    "separate_sites_brier": 0.11560354,
+    "tied": 14
+  },
+  "d93bd064025f883d01da5e1eb356bc84bf8ff30d9881d7b9682bf0832609ff99": {
+    "exact_brier": 0.05094192,
+    "exact_rmse_days": 0.58787618,
+    "model_brier": 0.06713837,
+    "model_rmse_days": 0.68354683,
+    "n": 412,
+    "on_time": 371,
+    "paid": 351,
+    "panel_brier": 0.05094954,
+    "panel_rmse_days": 0.58870095,
+    "tied": 12
+  },
+  "ledger": "e536d54e6a420dc5180878c67e35ce5a7e73d329b5d03573fb7ff0eab6dc2b1e",
+  "second": {
+    "exact_brier": 0.065072,
+    "exact_paid_brier": 0.07736665,
+    "exact_rmse_days": 0.61332899,
+    "model_brier": 0.07577085,
+    "model_rmse_days": 0.7229209,
+    "n": 406,
+    "on_time": 360,
+    "paid": 341,
+    "panel_brier": 0.0646354,
+    "panel_paid_brier": 0.07772331,
+    "panel_rmse_days": 0.61496242,
+    "tied": 14
+  },
+  "trained": {
+    "exact_brier": 0.0409866,
+    "exact_rmse_days": 0.56568376,
+    "model_brier": 0.04096373,
+    "model_rmse_days": 0.56676457,
+    "n": 430,
+    "on_time": 395,
+    "paid": 378,
+    "panel_brier": 0.0420631,
+    "panel_rmse_days": 0.56984886,
+    "tied": 14
+  }
+}

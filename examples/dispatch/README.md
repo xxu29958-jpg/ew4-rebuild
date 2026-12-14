@@ -119,6 +119,23 @@ python -B -I -S examples/dispatch/priority.py --inspect comparisons --kit Relay-
 
 `ledger.tsv` 的 `history` 是已执行订单，`before/after` 是原六项和允许补位后的离线选择。三位数字按车辆顺序，−1 为不接单。改选时 `opp/own/bound` 分别为只让对手调整、只让本方调整和两方都调整的估值。分支明细在各自的 `-responses.tsv`。记录使用自己的训练头，不能据此调整原游戏策略。
 
+## 复核交通与争单
+
+`relay_priority --scenarios` 对已执行的派单做离线概率复核。每个编号用一个交通位置，双方每车各两张服务票。第一家承诺时还看不到对手选择，第二家可以用已知订单比较先后。按[权威到达和结算](rules.cpp)抽样，另用[独立计算](scenarios.py)核对各票、路线、获款和模型单位。这里的 96 次抽样不占用搜索节点，也不改变历史行动。
+
+使用上一节编译的程序，可单独核对自带演示档。附带历史包时，将 `Relay` 换成包根目录，使用该包的 refit/new.hpp 编译第二份程序，按原模型配对。
+
+```powershell
+python -B -I -S examples/dispatch/scenarios.py build/relay_priority.exe --output sample
+python -B -I -S examples/dispatch/scenarios.py --inspect sample
+python -B -I -S examples/dispatch/scenarios.py build/relay_priority.exe --kit Relay --refit alt/relay_priority.exe --output samples
+python -B -I -S examples/dispatch/scenarios.py --inspect samples --kit Relay
+```
+
+`ledger.tsv` 的 model、panel、exact 各列分别对应派单时的预测器、编号抽样和按后验穷举。下标 p 是准时概率，days 是额外天数，paid 是后手获款概率。末尾的 punctual、delay、paid、tied 是实际结算。separate_sites 仅供同单比较，假设两车独立遇堵可导致不同结论。横线表示未知或不适用。视角编号按文本读取。
+
+如需读取其他已发行的固定参数，使用 `strategy_lab.deployment.read_predictor`，传入原任务、导出头文件字节、独立记录的 LF 规范化 SHA-256、schema 和 namespace。返回训练标识和只用于预测的参数。它只接受 `predictor_header` 生成的固定格式。不会执行文件，也不会重新训练。没有记录的训练统计量保持缺失，迭代数与样本量记作 −1。
+
 ## 如何接入新规则
 
 在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。

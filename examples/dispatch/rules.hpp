@@ -114,5 +114,8 @@ Invoice quote(const Network& g, const Market& b, const Manifest& loads);
 Status submit(const Network& g, World& s, const Command& order, std::vector<Receipt>* arrivals = nullptr);
 std::string audit(const Market& b);
 int sample_jam(const Belief& belief, math::SplitMix64& rng, bool modal);
+int jam_ticket(const Belief& belief, int ticket);
+int arrival_day(const Path& path, int day, int load, int site, int curb, int dock);
+Outcome settlement(int arrival, int due, bool first);
 
 } // namespace dispatch
