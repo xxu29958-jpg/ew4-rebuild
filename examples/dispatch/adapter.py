@@ -13,16 +13,11 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from strategy_lab import artifacts, competition, replay  # noqa: E402
+from ledger import LIMIT, PANEL_COLUMNS, require, schedule, totals  # noqa: E402
 
 NETWORKS = HERE / "networks.txt"
 DEFAULT = (25, 14, 9, 65, 1, 1)
 FIXED = (*DEFAULT[:4], 0, 1)
-LIMIT = 96
-
-
-def require(value, label):
-    if not value:
-        raise ValueError(label)
 
 
 def profile(p):
@@ -113,13 +108,20 @@ def opportunity(a, roots, summary, preceding):
                                 int(a["finalists"]), int(a["draws"]), entries)
 
 
-def inspect(folder, summary):
+def inspect(folder, summary, *, suffixes=None):
     """Independently reconcile the observer's evidence without reimplementing the rules."""
     logs = {stem: replay.read_tsv(folder / (stem + ".tsv"))
             for stem in ("actions", "roots", "charges", "jobs", "receipts", "routes")}
+    logs["panels"] = replay.read_tsv(folder / "panels.tsv", schema=PANEL_COLUMNS, allow_empty=True)
     actions = logs["actions"]
     require(summary["start"] == 0 and len(actions) == 16, "incomplete audit")
     require(sum(int(a["nodes"]) for a in actions) == summary["nodes"], "decision totals")
+    totals(actions, summary)
+    for stream in logs.values():
+        turns = [int(r["turn"]) for r in stream]
+        require(turns == sorted(turns) and all(0 <= i < len(actions) and r["turn"] == str(i)
+                                              for i, r in zip(turns, stream)), "unexpected audit turn")
+    fresh = {}
     receipts, paid = {}, set()
     before = str(summary["initial"])
     budgets = []
@@ -134,12 +136,16 @@ def inspect(folder, summary):
         roots = subset("roots")
         ledger = opportunity(a, roots, summary, actions[i-1] if i else None)
         budgets.append(ledger)
+        trials = subset("charges")
+        prefix = schedule(a, roots, trials, subset("panels"), summary)
+        if prefix is not None:
+            fresh[i] = prefix
         winner = roots[int(a["winner"])]
         require(ledger.winner.key == a["loads"] == winner["loads"] and winner["cost"] == a["bill"], "commitment")
         require(sum(ledger.spent) == int(a["nodes"]) and all(o["feasible"] == "1" for o in roots), "node budget")
         costs = [0] * len(roots)
         cursor = 0
-        for j, trial in enumerate(subset("charges")):
+        for j, trial in enumerate(trials):
             require(int(trial["step"]) == j and cursor == int(trial["before"]), "cursor gap")
             end = int(trial["after"])
             require(cursor <= end <= int(trial["limit"]) <= LIMIT, "overspend")
@@ -177,4 +183,7 @@ def inspect(folder, summary):
     require(not receipts and before == str(summary["final"]), "pending dispatches or end mismatch")
     require(len(paid) == summary["left_served"] + summary["right_served"], "unverified delivery")
     require(sum(int(a["bill"]) for a in actions) == sum(int(t["cost"]) for t in logs["receipts"]), "trip charges")
+    if suffixes is not None:
+        require(not suffixes, "use an empty suffix map per match")
+        suffixes.update(fresh)
     return logs, budgets

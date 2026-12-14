@@ -44,7 +44,8 @@ def split():
 
 
 def sha():
-    files = [HERE / "adapter.py", HERE / "study.py", *(ROOT / "tools/strategy_lab").glob("*.py")]
+    files = [HERE / "adapter.py", HERE / "ledger.py", HERE / "study.py",
+             *(ROOT / "tools/strategy_lab").glob("*.py")]
     return artifacts.fingerprint({file.name: normalized_sha(file) for file in files})
 
 

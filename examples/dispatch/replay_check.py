@@ -1,12 +1,14 @@
 """Exercise real save continuity, intervention pairing and rejection paths."""
 import argparse
+import csv
 from dataclasses import replace
 from pathlib import Path
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from adapter import DEFAULT, Request, decode, identity, inspect, require, run  # noqa: E402
+from adapter import DEFAULT, PANEL_COLUMNS, Request, decode, identity, inspect, require, run  # noqa: E402
+from panel_audit import audit, read_match  # noqa: E402
 from strategy_lab import competition, replay  # noqa: E402
 
 KEYS = {
@@ -28,12 +30,74 @@ def refused(fn):
     raise ValueError("accepted illegal evidence")
 
 
+def check_schedule(folder):
+    """Mutate copies, keeping the observer's original per-root spending totals."""
+    row, groups = read_match(folder)
+    require(groups, "fixture has no staged turn")
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp)
+        for path in folder.glob("*.tsv"):
+            (target / path.name).write_bytes(path.read_bytes())
+        logs, _ = inspect(target, row)
+        results = audit([target])["totals"]
+        require(results["cuts"] == sum(len(s.charges) for s in groups.values()) > 0, "missing conditional cut")
+        refused(lambda: audit([folder, target]))
+        first = min(groups)
+        tests = []
+
+        def put(name, key, value, **selector):
+            data = logs[name]
+            i = next(i for i, r in enumerate(data) if all(r[k] == v for k, v in selector.items()))
+            require(data[i][key] != value, "ineffective mutation")
+            changed = data.copy()
+            changed[i] = dict(data[i], **{key: value})
+            tests.append((name, changed))
+
+        put("panels", "size", "1")
+        put("panels", "complete", "0", phase="4")
+        put("panels", "turn", "99")
+        put("charges", "draw", "3")
+        put("charges", "cached", "1", phase="0")
+        put("charges", "cached", "3", phase="4", draw="1")
+        put("charges", "limit", "96", phase="4")
+        put("charges", "phase", "3", phase="4")
+        put("charges", "complete", "0", phase="4")
+        put("charges", "draw", "99", phase="2")
+        put("roots", "effective", "99", turn=str(first), stage="3")
+        put("roots", "offer", "99")
+        put("actions", "draws", "63", turn=str(first))
+        put("actions", "winner", "-1", turn=str(first))
+        put("actions", "mode", "ismcts_ucb", turn=str(first))
+        panels = logs["panels"]
+        tests.extend(("panels", bad) for bad in (panels[::-1], panels[1:], panels + panels[-1:], []))
+        for name, altered in tests:
+            keys = list(logs[name][0])
+            file = target / (name + ".tsv")
+            with file.open("w", encoding="ascii", newline="") as fp:
+                out = csv.DictWriter(fp, fieldnames=keys, delimiter="\t")
+                out.writeheader()
+                out.writerows(altered)
+            outputs = {}
+            refused(lambda: inspect(target, row, suffixes=outputs))
+            require(not outputs, "partial publication after rejected audit")
+            file.write_bytes((folder / file.name).read_bytes())
+        empty = target / "none.tsv"
+        empty.write_text("\t".join(PANEL_COLUMNS) + "\n", encoding="ascii")
+        refused(lambda: replay.read_tsv(empty))
+        refused(lambda: replay.read_tsv(empty, allow_empty=True))
+        refused(lambda: replay.read_tsv(empty, allow_empty=True, schema=PANEL_COLUMNS[::-1]))
+        require(not replay.read_tsv(empty, allow_empty=True, schema=PANEL_COLUMNS), "unexpected records")
+        print(len(tests), "schedule mutations rejected")
+
+
 def check(exe, folder, model):
     build = identity(exe, model)
     r = Request("canal", 4215, 0)
     full, resume, alternative = (folder / s for s in ("whole", "tail", "control"))
     raw = run(exe, [r], audit=full)
     [row] = decode(raw, [r], build)
+    (full / "results.tsv").write_bytes(raw)
+    check_schedule(full)
     logs, on = inspect(full, row)
     checkpoint = full / "turn5.relay"
     data = run(exe, [r], audit=resume, resume=checkpoint)
@@ -42,9 +106,12 @@ def check(exe, folder, model):
     require((full / "final.relay").read_bytes() == (resume / "final.relay").read_bytes(), "journal mismatch")
     counts = {}
     for name, fields in KEYS.items():
-        both = logs[name] if name in logs else replay.read_tsv(full / f"{name}.tsv")
-        tail = [v for v in both if int(v["turn"]) >= 5]
-        restored = replay.read_tsv(resume / f"{name}.tsv")
+        tail = [v for v in logs[name] if int(v["turn"]) >= 5]
+        options = dict(schema=PANEL_COLUMNS, allow_empty=True) if name == "panels" else {}
+        restored = replay.read_tsv(resume / f"{name}.tsv", **options)
+        if name == "panels" and not tail and not restored:
+            counts[name] = 0
+            continue
         counts[name] = len(replay.compare_traces(tail, restored, identity=fields))
     control = replace(r, left=(*DEFAULT[:5], 0))
     [other] = decode(run(exe, [control], audit=alternative), [control], build)

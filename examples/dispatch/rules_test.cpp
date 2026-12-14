@@ -2,10 +2,12 @@
 #include "journal.hpp"
 
 #include "graph.hpp"
+#include "itinerary.hpp"
 
 #include <algorithm>
 #include <iostream>
 #include <numeric>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 
@@ -24,7 +26,25 @@ void reject(F test) {
 
 void routes(const Network& g) {
     math::BoundedDistances from;
+    math::FixedReach<stops> reach;
     for (int u = 0; u < stops; ++u) {
+        // Reuse the local movement frontier against independently computed
+        // reverse distances, including exact deadlines and zero budget.
+        for (int deadline = 0; deadline <= (stops - 1) * road_limit; ++deadline) {
+            reach.run(stops, u, deadline, math::Revisit::reopen, [&](int v, int left, auto emit) {
+                g.expand(v, [&](int w, int minutes) {
+                    emit(w, [&]() -> std::optional<int> {
+                        if (minutes > left) return {};
+                        return left - minutes;
+                    });
+                });
+            });
+            for (int v = 0; v < stops; ++v) {
+                const int balance = deadline - g.minutes(u, v);
+                check(reach.remaining(v) == (balance >= 0 ? std::optional<int>{balance} : std::nullopt),
+                      "deadline frontier mismatch");
+            }
+        }
         auto dist = from.calculate(stops, u, stops * road_limit, stops,
             [&](int v, auto emit) { g.expand(v, emit); });
         check(dist.size() == stops, "disconnected");
@@ -140,18 +160,21 @@ void history(const Network& g, const Network& other) {
 
 int main(int argc, char** argv) try {
     using namespace dispatch;
-    if (argc != 2) return 2;
+    const bool routes_only = argc == 3 && std::string_view(argv[2]) == "--routes-only";
+    if (argc != 2 && !routes_only) return 2;
     auto all = read_networks(argv[1]);
     check(all.size() >= 2, "need distinct networks");
     reject([] { parse_networks("network canal 0 0 10"); });
     reject([] { parse_networks("network canal 0 1 10 16 20"); });
     for (std::size_t i = 0; i < all.size(); ++i) {
         routes(all[i]);
+        if (routes_only) continue;
         rules(all[i]);
         history(all[i], all[(i + 1) % all.size()]);
     }
     std::cout << "networks " << all.size() << " routes " << stops * stops * all.size()
-              << " resumptions " << 2 * days * all.size() << '\n';
+              << " deadline checks " << (1 + (stops - 1) * road_limit) * stops * stops * all.size()
+              << " resumptions " << (routes_only ? 0 : 2 * days * all.size()) << '\n';
 } catch (const std::exception& ex) {
     std::cerr << ex.what() << '\n';
     return 1;

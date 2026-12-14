@@ -28,12 +28,23 @@ python -B -I -S examples/dispatch/demo.py my-match --check
 **三　只复核已发表的实验**
 
 ```text
-python -B -I -S examples/dispatch/verify_archive.py --strict-source
+python -B -I -S examples/dispatch/verify_archive.py
 ```
 
-读取[选参锁](../../evidence/ai-coordination-20261212/relay90-selection.json)、[选参记录](../../evidence/ai-coordination-20261212/relay90-tune.tsv)、[留出记录](../../evidence/ai-coordination-20261212/relay90-held.tsv)、[拟合结果](../../evidence/ai-coordination-20261212/relay90-fit.json)、[对赛结果](../../evidence/ai-coordination-20261212/relay90-results.json)。重新拟合、恢复选参过程、核对对赛矩阵和统计区间，不启动游戏。源版本严格检查覆盖本次登记的 C++ 决策输入与研究脚本。之后若修改这些文件，去掉 `--strict-source` 可核对既有账表的可重算性，不能因此认定新旧程序行为相同。
+读取[选参锁](../../evidence/ai-coordination-20261212/relay90-selection.json)、[选参记录](../../evidence/ai-coordination-20261212/relay90-tune.tsv)、[留出记录](../../evidence/ai-coordination-20261212/relay90-held.tsv)、[拟合结果](../../evidence/ai-coordination-20261212/relay90-fit.json)、[对赛结果](../../evidence/ai-coordination-20261212/relay90-results.json)。重新拟合、恢复选参过程、核对对赛矩阵和统计区间，不启动游戏。源版本严格检查覆盖本次登记的 C++ 决策输入与研究脚本。本包包含后续的计费审计和遍历接口。原实验快照已不同，加 `--strict-source` 会拒绝。既有账表可重算不能证明新旧程序等价。
 
 输入及模型按 LF 换行核对，整数和策略逐项一致。仅汇总浮点允许绝对误差 10⁻¹²，终端显示实际差异。原 Windows Python 3.11.9 下可加 `--exact-floats`。3.12 到 3.14 的累加末位有差异。三组收益差变化的 95% 区间均跨零，无法确定一种策略能稳定胜出。
+
+**四　核对共同抽样费用**
+
+```text
+python -B -I -S examples/dispatch/panel_audit.py my-match
+python -B -I -S examples/dispatch/panel_audit.py my-match --json
+```
+
+允许指定多份对局或一个只含对局子目录的文件夹。检查[账表](ledger.py)中每个候选的初筛、调度、抽样、缓存、计费和胜出条件。输入中缺失或重复的决策会报错。要验证数据出处，另核外部包摘要和构建身份。
+
+`observed` 包含升级后的实际余额、参与顺序和逐轮新付费用。`conditional` 对每个已完成新抽样分别增加阻止本轮启动的最小前置支出，保持其他条件不变。`recoverable` 为取消门槛后能在已知前缀中补回的轮数区间，`ideal_gap` 为两侧都取消门槛后可能的总轮差。摘要中 cuts 是条件对照数，recoverable 为确定能补至少一轮的次数，forced_extra 为未知尾部提高差额下界的次数。均未另行模拟。不能据此认定胜负变化。
 
 ## 如何接入新规则
 

@@ -38,7 +38,7 @@ class Panel:
         _require(type(self.budget) is int and self.budget >= self.width
                  and type(self.rounds) is int and self.rounds >= 0, "invalid resource limits")
         _require(self.item_cap is None or _int(self.item_cap, 1, self.budget), "invalid item cap")
-        _require(_int(self.gate, self.width, self.max_charge), "invalid gate")
+        _require(_int(self.gate, self.width, self.budget), "invalid gate")
         _require(self.completion in ("exact", "probe", "either"), "invalid completion rule")
 
     @property
@@ -133,13 +133,39 @@ def compare_prefixes(control: Prefix, treatment: Prefix) -> Bounds:
         hi += 1
         lo += int(rem >= most)
 
-    # Only stopping at the gate leaves an unknown tail. Both sides can be
-    # stopped by a maximum-price draw. The other extreme uses minimum charges.
-    tail = 0
-    if control.stop == "gate":
-        usable = max(0, control.before_stop - int(p.completion == "probe"))
-        tail = min(p.rounds - n, usable // p.width)
-    # After the first unmatched draw control has at most d units left,
-    # strictly less in exact mode. In probe mode q more draws need q*k+1.
-    maximum = 1 + (d if p.completion == "either" else d - 1) // p.width
-    return Bounds(n - j, (lo, hi), (n - j - hi, min(maximum, n - j - lo + tail)))
+    gap = n - j
+    if control.stop != "gate":
+        return Bounds(gap, (lo, hi), (gap - hi, gap - lo))
+
+    # The unseen suffix may contain mandatory successes even after the
+    # gate stopped both logs. Keep the cost cap separate from the gate.
+    left, rounds = control.before_stop, p.rounds - n
+    k, cap = p.width, p.max_charge
+    least, most = p.slack(k)
+
+    def possible(balance):
+        return min(rounds, max(0, (balance - least) // k))
+
+    def forced(balance):
+        return min(rounds, max(0, (balance - most) // cap))
+
+    # If treatment falls short in the known prefix, only control continues.
+    # Otherwise they can spend at most X together in t shared draws. Realize
+    # X with as much as possible in the last draw, then charge the maximum.
+    tight = left - d
+    if hi < gap:
+        minimum = gap - hi + forced(left)
+    else:
+        t = possible(tight)
+        shared = min(tight, t * cap)
+        minimum = min(rounds - t, forced(left - shared))
+
+    if lo < gap:
+        maximum = gap - lo + possible(left)
+    else:
+        # Control must pay at least tight+1-most through its first unmatched
+        # draw. The remaining extra draws cost at least k each plus one
+        # final slack if minimum-price draws require a probe.
+        separate = 1 + (d - 1 + most - least) // k
+        maximum = min(possible(left) - forced(tight), separate)
+    return Bounds(gap, (lo, hi), (minimum, maximum))

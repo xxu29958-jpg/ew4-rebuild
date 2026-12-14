@@ -11,7 +11,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from adapter import ROOT, NETWORKS, Request, decode, identity, inspect, require, run
-from strategy_lab import artifacts, replay
+from strategy_lab import artifacts
 from verify_archive import saved
 
 RECORDS = ROOT / "evidence/ai-coordination-20261212"
@@ -34,10 +34,7 @@ def geography(network):
 
 def details(folder, row):
     logs, _ = inspect(folder, row)
-    logs["panels"] = replay.read_tsv(folder / "panels.tsv")
     geom = geography(row["network"])
-    for stream in logs.values():
-        require(all(0 <= int(x["turn"]) < len(logs["actions"]) for x in stream), "wrong turn")
     points = defaultdict(list)
     for r in logs["routes"]:
         key = tuple(int(r[k]) for k in ("turn", "side", "van", "job"))

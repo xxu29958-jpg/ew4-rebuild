@@ -6,19 +6,21 @@ from pathlib import Path
 from .artifacts import fingerprint
 
 
-def read_tsv(path):
-    """Reject ambiguous headers, truncated records, extra cells and empty traces."""
+def read_tsv(path, *, schema=None, allow_empty=False):
+    """Reject ambiguous headers, truncated rows and untyped empty traces."""
     with Path(path).open("r", encoding="utf-8-sig", newline="") as source:
         table = csv.DictReader(source, delimiter="\t", strict=True)
         keys = table.fieldnames
         if not keys or not all(keys) or len(set(keys)) != len(keys):
             raise ValueError("ambiguous trace schema")
+        if schema is not None and tuple(keys) != tuple(schema):
+            raise ValueError("unexpected trace schema")
         rows = []
         for row in table:
             if None in row or None in row.values():
                 raise ValueError(f"wrong column count at line {table.line_num}")
             rows.append(row)
-    if not rows:
+    if not rows and not (allow_empty and schema is not None):
         raise ValueError("no trace records")
     return rows
 

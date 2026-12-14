@@ -32,6 +32,8 @@
 
 2026-12-15　[#118](https://github.com/xxu29958-jpg/ew4-rebuild/issues/118) 补上直接编入的校准权重。旧两种架构各 203 项仓库依赖，清单覆盖从 202 到 203。见[清单测试](../../tests/apk_archive_test.py)。
 
+[第二套规则的逐轮核账、移动期限与共同抽样费用界](envelope102.md)含 37 份原记录及 1,283 个条件对照。
+
 当前试玩见 [cdc7867 双端与西班牙出动顺序](release101.md)和[离线核验](verify-release101.py)。双端至第 3 回合，89 条事件和 7 对全态一致。前版 [84ace85](release63.md) 保留。普通手机及最终版 24 小时未签收。
 
 [96 节点配对重算](competition70.md)与[核验入口](verify-competition70.py)按完整指令识别同一普通方案，分开统计降级、改令与共同轮次。

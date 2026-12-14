@@ -74,10 +74,34 @@ class PaidPanels(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_prefixes(b, a)
 
+    def test_gate_can_exceed_price_cap(self):
+        p = Panel("input", "seed", ("east", "west"), 96, 4, 18, "probe", 7)
+        two = Prefix(p, 17, (), "gate")
+        one = Prefix(p, 2, (), "gate")
+        # A 14-unit maximum cannot stop an attempt from 17. Two units
+        # never suffice for the two cheapest items and their final probe.
+        self.assertEqual(compare_prefixes(two, one), Bounds(0, (0, 0), (1, 4)))
+        with self.assertRaises(ValueError):
+            Prefix(p, 18, (), "failed", 18)
+        with self.assertRaises(ValueError):
+            replace(p, gate=97)
+        fixed = replace(p, item_cap=1, rounds=5, completion="exact")
+        self.assertEqual(compare_prefixes(Prefix(fixed, 8, (), "gate"),
+                                          Prefix(fixed, 5, (), "gate")).ideal_gap, (2, 2))
+        # The short path can finish every unseen round. No difference
+        # is possible despite a positive balance offset.
+        short = replace(fixed, rounds=2)
+        self.assertEqual(compare_prefixes(Prefix(short, 8, (), "gate"),
+                                          Prefix(short, 5, (), "gate")).ideal_gap, (0, 0))
+
     def test_exhaustive_three_draws(self):
+        for cap, gate in ((3, 4), (2, 5), (1, 6)):
+            self.compare_enumeration(cap, gate)
+
+    def compare_enumeration(self, cap, gate):
         for rule in ("exact", "probe", "either"):
-            p = Panel("input", "seed", ("east", "west"), 6, 3, 4, rule, 3)
-            prices = [((max(1, c-3), min(3, c-1)), g) for c in range(2, 7) for g in (0, 1)
+            p = Panel("input", "seed", ("east", "west"), 6, 3, gate, rule, cap)
+            prices = [((max(1, c-cap), min(cap, c-1)), g) for c in range(2, 2*cap+1) for g in (0, 1)
                       if not ((rule == "exact" and g) or (rule == "probe" and c == 2 and not g))]
             for a in range(7):
                 for b in range(a+1):
