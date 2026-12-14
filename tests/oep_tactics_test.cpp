@@ -1701,6 +1701,169 @@ void test_completed_horizon_retention(const CombatDefinitions& defs) {
     }
 }
 
+void test_rebuild_local_view(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    auto tb = make_board(8, 5, true);
+    auto& b = tb.pos;
+    b.tiles[19].unit = make_unit(b, defs, 0, 100);
+    b.tiles[20].unit = make_unit(b, defs, 0, 100);
+    auto assemble = [&](ClusterContext& ctx, const CombatDefinitions& rules, int who,
+                        int anchor, const FrontOrder* order) {
+        const CandidateDecision decision(who, true);
+        const auto vis = compute_theater_visibility(b, rules, who);
+        const auto scan = scan_board_tactically(b, rules, who, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, rules, who, tb.bounds, order, vis, scan);
+        return build_cluster_context(b, rules, who, tb.bounds, order, vis, scan, tiers, anchor, true, {}, ctx);
+    };
+    ClusterContext reused{}, fresh{};
+    FrontOrder order{};
+    order.mission = FrontMission::regroup;
+    order.target = 19;
+    check(assemble(reused, defs, 0, 19, &order) && reused.rally_tile == 19 &&
+          reused.tile_map.find(20) >= 0, "Build a directed first view");
+    check(!assemble(reused, defs, 0, -1, &order) && reused.tile_map.find(20) < 0,
+          "A failed build cannot leave a usable index from another call");
+    auto second = defs;
+    second.installation_penalties.erase(0);
+    tb.bounds.right = 5;
+    check(assemble(reused, second, 1, 20, nullptr) && assemble(fresh, second, 1, 20, nullptr),
+          "Build the other perspective after a failed build");
+    check(reused.country == 1 && reused.rally_tile < 0 && reused.mission_weight == 0 &&
+          reused.inst_pen_table == fresh.inst_pen_table &&
+          reused.initial_state.tile_count == fresh.initial_state.tile_count &&
+          reused.legal_vacant_world_landings == fresh.legal_vacant_world_landings &&
+          reused.action_counts == fresh.action_counts && reused.blitz_counts == fresh.blitz_counts,
+          "Do not reuse goals, omitted rule fields or legal actions from the first view");
+    for (int w = 0; w < b.grid.tile_count(); ++w)
+        check(reused.tile_map.find(w) == fresh.tile_map.find(w), "Rebuild every local index");
+    for (int slot = 0; slot < fresh.initial_state.friendly_count; ++slot) {
+        for (int k = 0; k < fresh.action_counts[slot]; ++k) {
+            const auto& a = reused.actions[slot][k];
+            const auto& ref = fresh.actions[slot][k];
+            check(a.kind == ref.kind && a.landing_idx == ref.landing_idx && a.target_idx == ref.target_idx &&
+                  a.prior_score == ref.prior_score, "A fresh and a reused output must agree on the portfolio");
+        }
+    }
+}
+
+void test_local_affiliations(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    using enum DiplomaticStatus;
+    const CandidateDecision active(0, true);
+    constexpr int left = 19, center = 20, right = 21, branch = 12;
+    ClusterContext ctx{};
+    auto project = [&](const TestBoard& tb, bool hide = false) {
+        const auto& b = tb.pos;
+        auto vis = compute_theater_visibility(b, defs, 0);
+        vis[right] = hide ? 0 : 1;
+        vis[branch] = 1;
+        const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, left, true, {}, ctx),
+              "Three-country local projection");
+        check(ctx.theater_rollout && ctx.passage.theater_diplomacy &&
+              ctx.tile_map.find(left) >= 0 && ctx.tile_map.find(center) >= 0 &&
+              (ctx.tile_map.find(right) < 0) == (tb.bounds.right == 5), "Local and external neighbor");
+    };
+    auto initial = [&]() {
+        auto tb = make_board(8, 5, true);
+        auto& b = tb.pos;
+        b.countries[2].relationship_group = 3;
+        b.tiles[left].unit = make_unit(b, defs, 0, 100);
+        b.tiles[center].unit = make_unit(b, defs, 0, 100);
+        change_territory_owner(b, right, 2);
+        return tb;
+    };
+    auto exchange_matches = [&](const TestBoard& tb) {
+        const auto& s = ctx.initial_state;
+        const auto from = ctx.tile_map.find(left), to = ctx.tile_map.find(center);
+        const auto& us = s.friendlies[s.tiles[from].occupant_slot];
+        const auto& them = s.enemies[s.tiles[to].occupant_slot];
+        const auto predicted = std::pair{
+            sim_expected_one_way_damage(ctx, s, from, to, us, them, 1, 2, false),
+            sim_expected_one_way_damage(ctx, s, to, from, them, us, 2, 1, true)};
+        const auto exchange = resolve_damage_exchange(tb.pos, defs, left, center);
+        BattleRandom random(11);
+        const auto paid = calculate_damage(exchange, random);
+        check(predicted == std::pair{paid.damage_to_defender, paid.damage_to_attacker},
+              "Compare both fixed outcomes against the authoritative exchange");
+    };
+    for (int bound : {8, 5}) {
+        for (auto ours : {war, allied, neutral, military_access, truce}) {
+            for (auto other : {war, allied, neutral, military_access, truce}) {
+                auto tb = initial();
+                tb.bounds.right = bound;
+                auto& b = tb.pos;
+                b.diplomacy[{0, 2}].status = ours;
+                b.diplomacy[{1, 2}].status = other;
+                for (int t : {center, branch, right}) b.tiles[t].installation = 0;
+                project(tb);
+                const auto actual = is_connected_trench_line(b, center);
+                check(actual == (other == allied) &&
+                      sim_is_connected_trench(ctx, ctx.initial_state, ctx.tile_map.find(center)) == actual,
+                      "Adjacent ownership is relative to the center");
+                exchange_matches(tb);
+                if (ours != allied) {
+                    project(tb, true);
+                    check(!sim_is_connected_trench(ctx, ctx.initial_state, ctx.tile_map.find(center)),
+                          "A hidden neighbor of the defender does not complete a line");
+                }
+                b.tiles[center].installation.reset();
+                b.tiles[right].unit = make_unit(b, defs, 0, 100);
+                project(tb);
+                const auto k = ctx.tile_map.find(center);
+                auto s = ctx.initial_state;
+                sim_update_unit_morale_at(ctx, s, k);
+                const auto opposed = has_opposed_enemies(b, center);
+                check(opposed == (other == war) &&
+                      s.enemies[s.tiles[k].occupant_slot].morale_situation == static_cast<int>(opposed),
+                      "Count actual opponents of the defender, including a third party");
+                check(sim_flank_support(ctx, s, k, ctx.tile_map.find(left), -1, 2) == opposed,
+                      "A third party cannot supply pressure when at peace with the defender");
+                if (ours != allied) {
+                    project(tb, true);
+                    check(!sim_has_opposed_enemies(ctx, ctx.initial_state, ctx.tile_map.find(center), 2),
+                          "A hidden unit cannot affect morale after rebuilding the same context");
+                }
+            }
+        }
+    }
+    auto guests = initial();
+    auto& g = guests.pos;
+    g.diplomacy[{0, 2}].status = allied;
+    g.diplomacy[{1, 2}].status = military_access;
+    for (int t : {left, center}) {
+        change_territory_owner(g, t, 2);
+        set_guest_country(g, t, t == left ? 0 : 1);
+        g.tiles[t].installation = 0;
+    }
+    project(guests);
+    exchange_matches(guests);
+    // The owner of an empty location changes to the moving country. The
+    // boundary contact remains static. Old alliances cannot survive capture.
+    for (int bound : {8, 5}) {
+        auto tb = initial();
+        tb.bounds.right = bound;
+        auto& b = tb.pos;
+        b.diplomacy[{0, 2}].status = war;
+        b.diplomacy[{1, 2}].status = allied;
+        b.tiles[center].unit.reset();
+        b.tiles[branch].unit = make_unit(b, defs, 0, 100);
+        b.tiles[right].unit = make_unit(b, defs, 0, 100);
+        for (int t : {center, branch, right}) b.tiles[t].installation = 0;
+        project(tb);
+        const auto k = ctx.tile_map.find(center);
+        auto s = ctx.initial_state;
+        check(is_connected_trench_line(b, center) && sim_is_connected_trench(ctx, s, k),
+              "The original owner is linked to the external ally");
+        const auto move = execute_movement(b, defs, 0, left, center, tb.battle, tb.battle_rng, tb.platform_rng);
+        check(move.status == MovementStatus::applied && b.tiles[center].country == 0 &&
+              sim_execute_move(ctx, s, 1, 0, k), "Execute the same capture");
+        check(!is_connected_trench_line(b, center) && !sim_is_connected_trench(ctx, s, k),
+              "A new owner needs its own links");
+    }
+}
+
 void test_projected_support(const CombatDefinitions& base) {
     using namespace oep_detail;
     using enum DiplomaticStatus;
@@ -1743,8 +1906,26 @@ void test_projected_support(const CombatDefinitions& base) {
             auto moved = st;
             check(sim_execute_move(ctx, moved, 1, 0, from), "Execute projected move");
             const auto result = sim_execute_attack(ctx, moved, 1, 0, to);
-            check(result.executed && forecast == std::pair{result.dealt, result.taken},
+            // TileRelocation models a fixed morale preview. Actual movement
+            // also updates pressure on arrival. Compare the two stages to
+            // their respective authoritative consumers.
+            auto actual = tb;
+            if (hidden) actual.pos.tiles[support].unit.reset();
+            const auto step = execute_movement(actual.pos, defs, 0, start, landing, actual.battle,
+                                               actual.battle_rng, actual.platform_rng);
+            check(step.status == MovementStatus::applied, "Execute the authoritative move");
+            const auto after = resolve_damage_exchange(actual.pos, defs, landing, target);
+            BattleRandom random(11);
+            const auto paid = calculate_damage(after, random);
+            const auto outcome = std::pair{paid.damage_to_defender, paid.damage_to_attacker};
+            check(result.executed && outcome == std::pair{result.dealt, result.taken},
                   "A moving unit cannot grant itself attack or defense from its old tile");
+            if (has_opposed_enemies(actual.pos, target)) {
+                check(forecast == std::pair{50, 50} && outcome == std::pair{55, 45},
+                      "Arrival actually changed pressure on the defender");
+            } else {
+                check(forecast == outcome, "Unchanged pressure preserves the preview");
+            }
         }
         return forecast;
     };
@@ -1900,12 +2081,12 @@ void test_moving_flank_support(const CombatDefinitions& defs) {
     build(control, false);
     simulate_ply2_opponent_turn(control, control.initial_state, reply);
     check(reply.enemies[0].tile_idx == control.tile_map.find(east), "Changed the disabled selector");
-    check(!sim_flank_support(st, c, e, w, 1) && sim_flank_support(st, c, e, e, 1),
+    check(!sim_flank_support(ctx, st, c, e, w, 1) && sim_flank_support(ctx, st, c, e, e, 1),
           "Distinguish departure from the support of another unit");
     st.tiles[c].nbr[3] = -1;
-    check(!sim_flank_support(st, c, e, e, 1), "An unseen neighbor cannot supply flank support");
+    check(!sim_flank_support(ctx, st, c, e, e, 1), "An unseen neighbor cannot supply flank support");
     st.tiles[c].ext_hostile_unit_mask |= 1u << 3;
-    check(sim_flank_support(st, c, e, e, 1), "Keep visible flank support beyond the cluster");
+    check(sim_flank_support(ctx, st, c, e, e, 1), "Keep visible flank support beyond the cluster");
 }
 
 void test_pincer_envelopment_before_assault(const CombatDefinitions& defs) {
@@ -3024,6 +3205,8 @@ int main() {
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
+    run("test_rebuild_local_view", [&] { test_rebuild_local_view(defs); });
+    if (CandidateDecision::built) run("test_local_affiliations", [&] { test_local_affiliations(defs); });
     if (CandidateDecision::built) run("test_spent_defender_survives_only_if_not_killed", [&] {
         test_spent_defender_survives_only_if_not_killed(defs);
     });

@@ -111,32 +111,47 @@ bool sim_is_trench_or_bunker(std::int8_t inst) noexcept {
 bool sim_is_connected_trench(const ClusterContext& ctx, const LocalClusterState& st, int idx) noexcept {
     if (!ctx.dynamic_battlefield || idx < 0 || idx >= st.tile_count) return false;
     const auto& tile = st.tiles[static_cast<std::size_t>(idx)];
+    const auto& access = ctx.passage;
+    const bool pairs = access.theater_diplomacy;
     if (tile.terrain_id == 1 || !sim_is_trench_or_bunker(tile.installation) ||
-        tile.installation_durability < 30 || tile.owner_side == 0) {
-        return false;
-    }
+        tile.installation_durability < 30 || (pairs ? !tile.host : !tile.owner_side)) return false;
     const bool friendly_trench = (tile.owner_side == 1 || tile.owner_side == 3);
     int connected = 0;
     for (int d = 0; d < 6; ++d) {
-        const int nb = tile.nbr[static_cast<std::size_t>(d)];
+        const auto bit = static_cast<std::uint8_t>(1u << d);
+        const bool linked = (ctx.relations.original_links[idx] & bit) != 0;
+        const int nb = tile.nbr[d];
         if (nb >= 0) {
-            const auto& nt = st.tiles[static_cast<std::size_t>(nb)];
-            if (nt.terrain_id != 1 && sim_is_trench_or_bunker(nt.installation) &&
-                nt.installation_durability >= 30 && nt.owner_side != 0) {
-                const bool nb_friendly = (nt.owner_side == 1 || nt.owner_side == 3);
-                if (nb_friendly == friendly_trench) ++connected;
+            const auto& nt = st.tiles[nb];
+            if (nt.terrain_id == 1 || !sim_is_trench_or_bunker(nt.installation) ||
+                nt.installation_durability < 30) continue;
+            if (pairs) {
+                if (access.allied_hosts(tile, nt, linked)) ++connected;
+            } else if (nt.owner_side && (nt.owner_side == 1 || nt.owner_side == 3) == friendly_trench) {
+                ++connected;
             }
+        } else if (pairs) {
+            const auto actors = access.rights[tile.host].actors;
+            if (actors ? (actors & ctx.relations.at(idx, d).allies) != 0 : linked) ++connected;
         } else {
-            const std::uint8_t mask = friendly_trench ? tile.ext_friendly_trench_mask : tile.ext_hostile_trench_mask;
-            if ((mask & static_cast<std::uint8_t>(1u << d)) != 0) ++connected;
+            const auto mask = friendly_trench ? tile.ext_friendly_trench_mask : tile.ext_hostile_trench_mask;
+            if ((mask & bit) != 0) ++connected;
         }
     }
     return connected >= 2;
 }
 
-bool sim_dir_has_enemy_unit(const LocalClusterState& st, int idx, int dir, std::int8_t side) noexcept {
+bool sim_dir_has_enemy_unit(const ClusterContext& ctx, const LocalClusterState& st, int idx, int dir, std::int8_t side) noexcept {
     const auto& tile = st.tiles[static_cast<std::size_t>(idx)];
     const int nb = tile.nbr[static_cast<std::size_t>(dir)];
+    // Our side's mask already uses our perspective. Other actors need
+    // their own opposition, including neutral-to-us and guest formations.
+    if (ctx.passage.theater_diplomacy && side == 2) {
+        const auto actors = ctx.passage.rights[tile.force].actors;
+        if (nb < 0) return (ctx.relations.at(idx, dir).enemies & actors) != 0;
+        const auto& adjacent = st.tiles[nb];
+        return adjacent.occupant_side && (ctx.passage.rights[adjacent.force].hostile & actors);
+    }
     const bool is_friendly = (side == 1 || side == 3);
     if (nb >= 0) {
         const auto& neighbor = st.tiles[static_cast<std::size_t>(nb)];
@@ -147,7 +162,7 @@ bool sim_dir_has_enemy_unit(const LocalClusterState& st, int idx, int dir, std::
     return (mask & static_cast<std::uint8_t>(1u << dir)) != 0;
 }
 
-bool sim_flank_support(const LocalClusterState& st, int target, int approach,
+bool sim_flank_support(const ClusterContext& ctx, const LocalClusterState& st, int target, int approach,
                        int vacated, std::int8_t defender_side) noexcept {
     const auto& neighbors = st.tiles[target].nbr;
     for (int dir = 0; dir < 6; ++dir) {
@@ -155,27 +170,27 @@ bool sim_flank_support(const LocalClusterState& st, int target, int approach,
         const int opposite = (dir + 3) % 6;
         // This query precedes movement. The mover cannot cover both sides.
         if (vacated >= 0 && neighbors[opposite] == vacated) return false;
-        return sim_dir_has_enemy_unit(st, target, opposite, defender_side);
+        return sim_dir_has_enemy_unit(ctx, st, target, opposite, defender_side);
     }
     return false;
 }
 
-bool sim_has_opposed_enemies(const LocalClusterState& st, int idx, std::int8_t side) noexcept {
+bool sim_has_opposed_enemies(const ClusterContext& ctx, const LocalClusterState& st, int idx, std::int8_t side) noexcept {
     for (int d = 0; d < 3; ++d) {
-        if (sim_dir_has_enemy_unit(st, idx, d, side) &&
-            sim_dir_has_enemy_unit(st, idx, d + 3, side)) {
+        if (sim_dir_has_enemy_unit(ctx, st, idx, d, side) &&
+            sim_dir_has_enemy_unit(ctx, st, idx, d + 3, side)) {
             return true;
         }
     }
     return false;
 }
 
-bool sim_is_surrounded(const LocalClusterState& st, int idx, std::int8_t side) noexcept {
+bool sim_is_surrounded(const ClusterContext& ctx, const LocalClusterState& st, int idx, std::int8_t side) noexcept {
     const auto& tile = st.tiles[static_cast<std::size_t>(idx)];
     if (tile.active_nbr_mask == 0) return false;
     for (int d = 0; d < 6; ++d) {
         if ((tile.active_nbr_mask & static_cast<std::uint8_t>(1u << d)) == 0) continue;
-        if (!sim_dir_has_enemy_unit(st, idx, d, side)) return false;
+        if (!sim_dir_has_enemy_unit(ctx, st, idx, d, side)) return false;
     }
     return true;
 }
@@ -190,9 +205,9 @@ void sim_update_unit_morale_at(const ClusterContext& ctx, LocalClusterState& st,
     if (!u.alive) return;
 
     std::int8_t sit = 0;
-    if (sim_is_surrounded(st, idx, tile.occupant_side)) {
+    if (sim_is_surrounded(ctx, st, idx, tile.occupant_side)) {
         sit = 2;
-    } else if (sim_has_opposed_enemies(st, idx, tile.occupant_side) &&
+    } else if (sim_has_opposed_enemies(ctx, st, idx, tile.occupant_side) &&
                !sim_is_connected_trench(ctx, st, idx)) {
         sit = 1;
     }
@@ -368,10 +383,15 @@ int sim_expected_one_way_damage(const ClusterContext& ctx, const LocalClusterSta
     if (ctx.dynamic_battlefield &&
         (src.category == ArmyCategory::infantry || src.category == ArmyCategory::cavalry) &&
         sim_is_trench_or_bunker(dst_tile.installation) && dst_tile.installation_durability >= 30) {
-        const bool src_same_trench = sim_is_trench_or_bunker(src_tile.installation) &&
-            src_tile.owner_side != 0 && dst_tile.owner_side != 0 &&
-            ((src_tile.owner_side == 1 || src_tile.owner_side == 3) ==
-             (dst_tile.owner_side == 1 || dst_tile.owner_side == 3));
+        // Either actor may still be represented at the departure tile
+        // during candidate scoring. A host never confers its affiliations.
+        const bool allied = ctx.passage.theater_diplomacy
+            ? src.tile_idx >= 0 && dst.tile_idx >= 0 &&
+              ctx.passage.allied_forces(st.tiles[src.tile_idx], st.tiles[dst.tile_idx])
+            : src_tile.owner_side && dst_tile.owner_side &&
+              ((src_tile.owner_side == 1 || src_tile.owner_side == 3) ==
+               (dst_tile.owner_side == 1 || dst_tile.owner_side == 3));
+        const bool src_same_trench = sim_is_trench_or_bunker(src_tile.installation) && allied;
         if (!src_same_trench) {
             mult *= (dst_tile.installation_durability >= 70) ? 0.90f : 0.95f;
         }

@@ -287,8 +287,8 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             // Reward wounded unit moving away from adjacent enemies.
             int adj_e0 = 0, adj_e1 = 0;
             for (int d = 0; d < 6; ++d) {
-                if (sim_dir_has_enemy_unit(s0, f0.start_tile_idx, d, 1)) ++adj_e0;
-                if (sim_dir_has_enemy_unit(s1, f1.tile_idx, d, 1)) ++adj_e1;
+                if (sim_dir_has_enemy_unit(ctx, s0, f0.start_tile_idx, d, 1)) ++adj_e0;
+                if (sim_dir_has_enemy_unit(ctx, s1, f1.tile_idx, d, 1)) ++adj_e1;
             }
             if (adj_e1 < adj_e0) score += static_cast<double>((adj_e0 - adj_e1) * 14) * ctx.w_def;
         }
@@ -497,7 +497,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
             if (fu.category == ArmyCategory::artillery) sc += 65; // Cavalry/melee raids love exposed artillery!
             if (eff_counter >= eu.strength && eff_dealt < fu.strength) sc -= 80;
             // Bonus if from_idx creates opposed flank on fu.
-            if (d == 1 && sim_flank_support(s2, f_idx, from_idx, vacated, 1)) sc += 32;
+            if (d == 1 && sim_flank_support(ctx, s2, f_idx, from_idx, vacated, 1)) sc += 32;
             if (sc > best_score) {
                 best_score = sc;
                 best_kind = (from_idx == orig_idx) ? OepActionKind::attack_only : OepActionKind::move_attack;
@@ -527,7 +527,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
                 if (nb < 0) continue;
                 const auto& nt = s2.tiles[static_cast<std::size_t>(nb)];
                 if (nt.occupant_side != 1) continue;
-                if (sim_flank_support(s2, nb, land, vacated, 1)) land_bonus += 38;
+                if (sim_flank_support(ctx, s2, nb, land, vacated, 1)) land_bonus += 38;
             }
             if (land_bonus > best_score) {
                 best_score = land_bonus;
@@ -578,7 +578,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
             int adj_foes = 0;
             int adj_allies = 0;
             for (int d = 0; d < 6; ++d) {
-                if (sim_dir_has_enemy_unit(s2, f2.tile_idx, d, 1)) ++adj_foes;
+                if (sim_dir_has_enemy_unit(ctx, s2, f2.tile_idx, d, 1)) ++adj_foes;
                 const int nb = ft2.nbr[static_cast<std::size_t>(d)];
                 if (nb >= 0) {
                     const auto occ = s2.tiles[static_cast<std::size_t>(nb)].occupant_side;

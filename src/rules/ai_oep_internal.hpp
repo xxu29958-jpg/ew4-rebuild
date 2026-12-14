@@ -286,10 +286,23 @@ std::int64_t wavefront_key(const RootPotential&, int base, std::int64_t numerato
 struct LocalPassage {
     static_assert(kMaxClusterEnemy < 16 && 2 * kMaxClusterTiles + 1 < 256);
     struct Rights {
-        std::uint16_t transit = 0, hostile = 0;
+        std::uint16_t transit = 0, hostile = 0, allied = 0, actors = 0;
     };
     bool theater_diplomacy = false;
     std::array<Rights, 2 * kMaxClusterTiles + 2> rights{};
+    bool allied_hosts(const SimTile& a, const SimTile& b, bool initially_linked) const noexcept {
+        if (!a.host || !b.host) return false;
+        if (a.host == b.host) return true;
+        const auto& x = rights[a.host];
+        const auto& y = rights[b.host];
+        if (x.actors) return (x.actors & y.allied) != 0;
+        if (y.actors) return (y.actors & x.allied) != 0;
+        return initially_linked;
+    }
+    bool allied_forces(const SimTile& a, const SimTile& b) const noexcept {
+        return a.force && b.force &&
+               (a.force == b.force || (rights[a.force].actors & rights[b.force].allied));
+    }
     bool may_enter(const SimTile& tile, unsigned bit) const noexcept {
         const auto& r = rights[tile.host];
         return !theater_diplomacy || !tile.host || ((r.transit | r.hostile) & bit);
@@ -298,6 +311,31 @@ struct LocalPassage {
         // A simulated capture updates the host. Entry against an enemy alone grants no supply.
         return theater_diplomacy ? (rights[tile.host].transit & 1u) != 0
                                  : tile.owner_side == 1 || tile.owner_side == 3;
+    }
+};
+
+// Ownership only changes to a moving country. For other pairs keep the
+// original neighbors' affiliation. Outer neighbors cannot move in a rollout.
+struct LocalRelations {
+    struct Contact {
+        std::uint16_t enemies = 0, allies = 0;
+    };
+    std::array<std::uint8_t, kMaxClusterTiles> original_links{}, row{};
+    std::vector<std::array<Contact, 6>> outside;
+    void reset() {
+        original_links.fill(0);
+        row.fill(0);
+        outside.clear();
+    }
+    Contact& record(int i, int direction) {
+        if (!row[i]) {
+            outside.emplace_back();
+            row[i] = static_cast<std::uint8_t>(outside.size());
+        }
+        return outside[row[i] - 1][direction];
+    }
+    Contact at(int i, int direction) const noexcept {
+        return row[i] ? outside[row[i] - 1][direction] : Contact{};
     }
 };
 
@@ -320,6 +358,7 @@ struct LocalEquipmentSupport {
 struct ClusterContext {
     LocalEquipmentSupport support{};
     LocalPassage passage{};
+    LocalRelations relations{};
     RootPotential root_potential{};
     struct SurgeSeed {
         int reserve = -1, vanguard = -1, prep = -1;
@@ -624,11 +663,11 @@ int sim_damage_roll_count(const SimUnit& u) noexcept;
 int sim_effective_morale(const SimUnit& u) noexcept;
 bool sim_is_trench_or_bunker(std::int8_t inst) noexcept;
 bool sim_is_connected_trench(const ClusterContext& ctx, const LocalClusterState& st, int idx) noexcept;
-bool sim_dir_has_enemy_unit(const LocalClusterState& st, int idx, int dir, std::int8_t side) noexcept;
-bool sim_flank_support(const LocalClusterState& st, int target, int approach,
+bool sim_dir_has_enemy_unit(const ClusterContext& ctx, const LocalClusterState& st, int idx, int dir, std::int8_t side) noexcept;
+bool sim_flank_support(const ClusterContext& ctx, const LocalClusterState& st, int target, int approach,
                        int vacated, std::int8_t defender_side) noexcept;
-bool sim_has_opposed_enemies(const LocalClusterState& st, int idx, std::int8_t side) noexcept;
-bool sim_is_surrounded(const LocalClusterState& st, int idx, std::int8_t side) noexcept;
+bool sim_has_opposed_enemies(const ClusterContext& ctx, const LocalClusterState& st, int idx, std::int8_t side) noexcept;
+bool sim_is_surrounded(const ClusterContext& ctx, const LocalClusterState& st, int idx, std::int8_t side) noexcept;
 void sim_update_unit_morale_at(const ClusterContext& ctx, LocalClusterState& st, int idx) noexcept;
 void sim_update_neighbor_morale(const ClusterContext& ctx, LocalClusterState& st, int center_idx) noexcept;
 float sim_tile_defense_reduction(const ClusterContext& ctx, const LocalClusterState& st, int target_idx,

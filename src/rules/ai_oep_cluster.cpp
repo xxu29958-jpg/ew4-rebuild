@@ -53,12 +53,15 @@ void prepare_passage(const CombatSnapshot& board, ClusterContext& ctx) {
         }
     }
     for (int actor = 0; actor <= st.enemy_count; ++actor) {
-        const int mover = actor ? countries[st.tiles[st.enemies[actor - 1].tile_idx].force] : ctx.country;
+        const int key = actor ? st.tiles[st.enemies[actor - 1].tile_idx].force : 1;
+        const int mover = countries[key];
         const auto bit = static_cast<std::uint16_t>(1u << actor);
+        if (key) access.rights[key].actors |= bit;
         for (int k = 1; k <= count; ++k) {
             auto& rights = access.rights[k];
             if (countries_can_pass(board, mover, countries[k])) rights.transit |= bit;
             if (countries_hostile(board, mover, countries[k])) rights.hostile |= bit;
+            if (countries_allied(board, mover, countries[k])) rights.allied |= bit;
         }
     }
 }
@@ -90,7 +93,10 @@ bool build_cluster_context(const CombatSnapshot& position,
                            bool asymmetric_disabled,
                            const OepClusterConfig& config,
                            ClusterContext& ctx) {
-    ctx.passage = {};
+    // A prior attempt can return partway through construction. Reset
+    // every derived value, including the old world-to-local index, before
+    // reusing that output. The normal fresh context needs no second reset.
+    if (ctx.board) ctx = ClusterContext{};
     const bool candidate = CandidateDecision::active(country);
     ctx.board = &position;
     ctx.defs = &definitions;
@@ -631,6 +637,20 @@ bool build_cluster_context(const CombatSnapshot& position,
     support.any = false;
     support.by_origin.fill({});
     support.boundary.clear();
+    // Store only information the current observer may use. Project external
+    // affiliations once, relative to each actor, not to the observer's side.
+    auto& links = ctx.relations;
+    links.reset();
+    const auto affiliation = [&](int other, auto predicate) {
+        std::uint16_t mask = predicate(position, country, other) ? 1 : 0;
+        for (int s = 0; s < st.enemy_count; ++s) {
+            const auto& t = st.tiles[st.enemies[s].tile_idx];
+            const auto force = position.tiles[t.world_tile].force_country();
+            if (force && predicate(position, *force, other))
+                mask |= static_cast<std::uint16_t>(1u << (s + 1));
+        }
+        return mask;
+    };
     auto equipment = [&](const CombatTileSnapshot& cell, int side) {
         LocalEquipmentSupport::Bonus bonus{};
         if (!cell.unit || !cell.unit->commander || !cell.force_country()) return bonus;
@@ -638,13 +658,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         bonus.defense = equipment_bonus_safe(definitions, *cell.unit, 15, std::nullopt);
         if (!bonus.attack && !bonus.defense) return bonus;
         if (ctx.theater_rollout) {
-            const int source = *cell.force_country();
-            if (countries_allied(position, country, source)) bonus.recipients = 1;
-            for (int slot = 0; slot < st.enemy_count; ++slot) {
-                const auto& t = st.tiles[st.enemies[slot].tile_idx];
-                if (countries_allied(position, *position.tiles[t.world_tile].force_country(), source))
-                    bonus.recipients |= static_cast<std::uint16_t>(1u << (slot + 1));
-            }
+            bonus.recipients = affiliation(*cell.force_country(), countries_allied);
         } else if (side == 1 || side == 3) {
             bonus.recipients = 1;
         } else if (side == 2) {
@@ -667,6 +681,12 @@ bool build_cluster_context(const CombatSnapshot& position,
             t.active_nbr_mask |= static_cast<std::uint8_t>(1u << d);
             const std::int8_t li = ctx.tile_map.find(nw);
             t.nbr[static_cast<std::size_t>(d)] = li;
+            // A pair of stationary owners has no actor bit. A capture
+            // replaces one endpoint with an actor and uses its new rights.
+            if (ctx.passage.theater_diplomacy && li >= 0 && t.host && st.tiles[li].host &&
+                is_trench_or_bunker(t.installation) && is_trench_or_bunker(st.tiles[li].installation) &&
+                countries_allied(position, *position.tiles[t.world_tile].country, *ncell.country))
+                links.original_links[i] |= static_cast<std::uint8_t>(1u << d);
             if (li < 0) {
                 // External tile outside 96-tile local overlay: strictly fog-safe reads only!
                 const bool vis_nb = is_tile_directly_visible(position, vis, nw);
@@ -680,6 +700,8 @@ bool build_cluster_context(const CombatSnapshot& position,
                         t.ext_hostile_unit_mask |= static_cast<std::uint8_t>(1u << d);
                         side = 2;
                     }
+                    if (ctx.passage.theater_diplomacy)
+                        links.record(i, d).enemies = affiliation(fc, countries_hostile);
                     const auto bonus = equipment(ncell, side);
                     if (bonus.recipients) support.boundary.push_back({i, bonus});
                 }
@@ -688,6 +710,12 @@ bool build_cluster_context(const CombatSnapshot& position,
                      countries_allied(position, country, *ncell.country))) {
                     if (is_trench_or_bunker(ncell.installation) &&
                         (!position.dynamic_battlefield || ncell.installation_durability >= 30)) {
+                        if (ctx.passage.theater_diplomacy && ncell.terrain_id != 1 &&
+                            is_trench_or_bunker(t.installation)) {
+                            if (t.host && countries_allied(position, *position.tiles[t.world_tile].country, *ncell.country))
+                                links.original_links[i] |= static_cast<std::uint8_t>(1u << d);
+                            links.record(i, d).allies = affiliation(*ncell.country, countries_allied);
+                        }
                         if (*ncell.country == country || countries_allied(position, country, *ncell.country)) {
                             t.ext_friendly_trench_mask |= static_cast<std::uint8_t>(1u << d);
                         } else if (countries_hostile(position, country, *ncell.country)) {

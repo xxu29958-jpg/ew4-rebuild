@@ -177,7 +177,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             }
         }
         out_pincer = d == 1 && !sim_is_connected_trench(ctx, st, eu.tile_idx) &&
-                     sim_flank_support(st, eu.tile_idx, land_idx, src_idx, 2);
+                     sim_flank_support(ctx, st, eu.tile_idx, land_idx, src_idx, 2);
         if (out_pincer) sc += 22;
         out_standoff = false;
         if ((su.category == ArmyCategory::artillery || su.category == ArmyCategory::navy) && d >= 2) {
@@ -433,7 +433,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             const auto& et = st.tiles[static_cast<std::size_t>(eu.tile_idx)];
             if (ctx.grid.distance(cl.world_tile, et.world_tile) == 1 &&
                 !sim_is_connected_trench(ctx, st, eu.tile_idx) &&
-                sim_flank_support(st, eu.tile_idx, cl.local_idx, src_idx, 2)) {
+                sim_flank_support(ctx, st, eu.tile_idx, cl.local_idx, src_idx, 2)) {
                 creates_pincer = true;
                 tsc += 55;
             }
