@@ -360,6 +360,40 @@ void test_regular_recruit_upkeep(const CombatDefinitions& defs) {
     check(random.state() == game.platform_random.state(), "Recruitment consumed the settlement stream");
     cfg.construction_recruits[0][1] = {{5, 0}};
     check(!regular(true, 1).first, "No ordinary recruit fits");
+    // A higher-valued city with no sustainable grade must not hide a smaller usable site.
+    b.tiles[15].construction = b.tiles[10].construction;
+    b.tiles[15].construction->level = 1;
+    check(can_play_card(b, cfg, 1, 0, 15), "Legal secondary city");
+    const auto other = regular(true, 1).first;
+    check(other && other->card == 0 && other->intermediate == 15, "Unsustainable site hid a funded city");
+    auto entry_rng = game.platform_random;
+    const auto entry = plan_ai_action(b, cfg, game.battle, 1, game.bounds, entry_rng, AiPolicy::enhanced);
+    check(entry == other && entry_rng.state() == game.platform_random.state(),
+          "The normal enhanced planner did not retain the available city");
+    auto scheduled = game;
+    scheduled.position.countries.at(1).front.reviewed_round = scheduled.battle.round;
+    auto instant = scheduled;
+    const auto advance = [&](runtime::GameState& w, bool fast) {
+        return advance_ai_tick(w.position, cfg, w.battle, w.turn, w.headquarters, w.ai, w.bounds,
+                               w.battle_random, w.platform_random, fast, AiPolicy::enhanced, &w.strategy_random);
+    };
+    const auto tick = advance(scheduled, false);
+    check(tick.plan == entry && scheduled.ai.submitted && scheduled.ai.submitted->target == 15 &&
+              scheduled.ai.submitted->kind == AiCommandKind::card && !scheduled.position.tiles[15].unit,
+          "The ordinary scheduler must queue the funded city without spending in advance");
+    const auto settled = settle_ai_command(scheduled.position, cfg, scheduled.battle, scheduled.turn,
+                                           scheduled.headquarters, scheduled.ai, scheduled.battle_random,
+                                           scheduled.platform_random, AiPolicy::enhanced);
+    const auto fast = advance(instant, true);
+    check(instant.position.countries.at(1).last_command_instant &&
+              !scheduled.position.countries.at(1).last_command_instant, "Preserve the execution mode");
+    auto comparable = instant;
+    comparable.position.countries.at(1).last_command_instant = false;
+    check(std::get<CardPurchaseResult>(settled.action).purchased && fast.status == AiTickStatus::executed &&
+              comparable == scheduled && instant.position.tiles[15].unit && !instant.position.tiles[10].unit &&
+              country_food_consumption(instant.position, cfg, 1) == 8,
+          "Normal and instant execution must settle the same affordable recruit");
+    b.tiles[15].construction.reset();
     cfg.armies[1].consumption = 5;
     check(regular(true, 1) == regular(false, 1) && regular(true, 1).first, "Exact fit changed the legacy draw");
 
@@ -415,6 +449,68 @@ void test_regular_recruit_upkeep(const CombatDefinitions& defs) {
         else check(false, "Ship exceeded the single-port import budget");
     }
     check(light && skipped, "Keep the normal card 33 chance of declining the ship");
+}
+
+void test_recruitment_site_eligibility(const CombatDefinitions& defs) {
+    auto cfg = defs;
+    cfg.armies[0].consumption = 4;
+    cfg.cards[0] = {CardKind::recruit, 0, 0, 40, 10, 0};
+    cfg.cards[15] = {CardKind::recruit, 5, 0, 40, 10, 0};
+    cfg.construction_recruits[0][1] = {{5, 0}};
+    cfg.construction_income[0][1].food = 30;
+    for (int id : {37, 38, 39, 40, 44, 46}) cfg.cards[id] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    auto game = make_board();
+    auto& b = game.position;
+    b.countries.at(1).army_technology.fill(0);
+    b.geographic_sectors[10] = 0;
+    b.tiles[10].construction = ConstructionSnapshot{0, 2, -1, false, 0};
+    b.tiles[10].objective = 1;
+    b.tiles[15].construction = ConstructionSnapshot{0, 1, -1, false, 0};
+    initialize_dynamic_battlefield(b, cfg);
+    const auto choose = [&](const CombatSnapshot& board, bool enabled) {
+        CandidateDecision scope(1, enabled);
+        PlatformRandom dice(1);
+        const auto plan = plan_ai_production_category(board, cfg, 1, game.bounds, {},
+                                                     AiProductionCategory::land, dice);
+        return std::pair{plan, dice.state()};
+    };
+    const auto original = choose(b, false);
+    check(original.first && original.first->intermediate == 10 && choose(b, true) == original,
+          "Keep the legal preferred site and its original draw");
+    const auto check_other = [&](const CombatSnapshot& board, const char* message) {
+        check(!can_play_card(board, cfg, 1, 15, 10) && can_play_card(board, cfg, 1, 0, 15),
+              "Exactly the lower-ranked site must be usable");
+        const auto plan = choose(board, true).first;
+        if constexpr (!CandidateDecision::built) {
+            check(choose(board, true) == choose(board, false), "Disabled site selection changed");
+            return;
+        }
+        check(plan && plan->kind == AiPlanKind::card && plan->intermediate == 15 && plan->card == 0, message);
+        auto paid = board;
+        const auto& funds = board.countries.at(1).sector_budgets;
+        check(execute_card_purchase(paid, cfg, 1, plan->card, plan->intermediate).purchased,
+              "Alternative failed at settlement");
+        const auto& left = paid.countries.at(1).sector_budgets;
+        check(left.at(0) == funds.at(0) && left.at(1).money == funds.at(1).money - 40 &&
+                  left.at(1).industry == funds.at(1).industry - 10 &&
+                  paid.tiles[10].unit == board.tiles[10].unit, "Wrong local budget or garrison modified");
+    };
+    auto test = b;
+    test.countries.at(1).sector_budgets.at(0).money = 39;
+    check_other(test, "An unfunded sector hid an affordable alternative");
+    test = b;
+    test.countries.at(1).card_cooldowns.at(15) = 2;
+    check_other(test, "A cooling-down card took a site");
+    test = b;
+    test.tiles[10].construction->population = 80;
+    check_other(test, "Insufficient population hid a staffed alternative");
+    test = b;
+    test.tiles[10].unit = make_unit(test, 0, 40);
+    check_other(test, "A garrison excluded a legal empty city");
+    set_guest_country(test, 10, 0);
+    check_other(test, "A guest must not be moved or recruited over");
+    test.tiles[15].construction->durability = 10;
+    check(!choose(test, true).first, "No valid site must leave the scheduler free to continue");
 }
 
 void test_sector_purchase_without_national_target(const CombatDefinitions& defs) {
@@ -975,6 +1071,8 @@ int main() {
     const char* stage = "make_defs";
     try {
         const auto defs = make_defs();
+        stage = "test_recruitment_site_eligibility";
+        test_recruitment_site_eligibility(defs);
         stage = "test_regular_recruit_upkeep";
         test_regular_recruit_upkeep(defs);
         stage = "test_sector_purchase_without_national_target";

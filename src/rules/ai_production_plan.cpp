@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 namespace ew4::rules {
 namespace {
@@ -247,7 +248,7 @@ struct ProductionPlanner {
         for (const int id : position.grid.neighbors(source)) {
             if (id < 0) continue;
             const auto& tile = position.tiles.at(id);
-            if (step_aside() && !is_tile_directly_visible(position, vis, id)) continue;
+            if (CandidateDecision::active(country_id) && !is_tile_directly_visible(position, vis, id)) continue;
             if (!tile.active || tile.unit) continue;
             if (check_reach) {
                 if (tile.fire > 0) continue;
@@ -262,36 +263,55 @@ struct ProductionPlanner {
         }
         return candidates.empty() ? -1 : candidates.at(random.draw(static_cast<int>(candidates.size())));
     }
-    std::optional<int> recruit_card(int target, bool navy, std::optional<int> food_limit) {
+    struct RecruitOption {
+        int card;
+        int rank; // Within one army type, in descending grade order.
+    };
+    bool recruit_available(int target, int card, bool require_playable) const {
+        if (require_playable) return can_play_card(position, definitions, country_id, card, target);
+        // Original pricing for the baseline and the separate step-aside trial.
+        // The trial checks the vacated site only after its move is selected.
         const auto& tile = position.tiles.at(target);
+        const auto& payer = position.countries.at(*tile.country);
         const bool scoped = position.city_industry || position.player_sector >= 0;
+        if (!can_afford_card(payer, definitions, card, scoped ? &tile : nullptr)) return false;
+        if (!position.city_industry) return true;
+        const auto funds = sector_funds(position, country_id, site_sector(position, target));
+        const auto price = card_cost(definitions, card, &tile);
+        return funds.money >= price.money && funds.industry >= price.industry;
+    }
+    std::vector<RecruitOption> recruit_options(int target, bool navy, std::optional<int> food_limit,
+                                               bool require_playable) const {
+        const auto& tile = position.tiles.at(target);
         auto recruits = definitions.construction_recruits.at(tile.construction->type).at(tile.construction->level - 1);
         if (city_remounts(country(),tile)) recruits.push_back({6,0});
-        std::vector<int> candidates;
+        std::vector<RecruitOption> options;
         for (const auto& recruit : recruits) {
             if (country().army_technology.at(recruit.army_type) < 0) continue;
             int affordable = 0;
             for (int grade = navy ? 0 : recruit.grade; grade >= 0; --grade) {
                 const auto card = army_card(definitions, recruit.army_type, grade);
-                if (!card) continue;
-                const bool ok = scoped ? (can_afford_card(position.countries.at(*tile.country), definitions, *card, &tile)
-                                          && (!position.city_industry
-                                              || (sector_funds(position, country_id, site_sector(position, target)).money >= card_cost(definitions, *card, &tile).money
-                                                  && sector_funds(position, country_id, site_sector(position, target)).industry >= card_cost(definitions, *card, &tile).industry)))
-                                       : can_afford_card(position.countries.at(*tile.country), definitions, *card);
-                if (!ok) continue;
+                if (!card || !recruit_available(target, *card, require_playable)) continue;
                 if (food_limit) {
                     // Exclude the grade before the lottery. It must not demote a cheaper recruit.
                     const auto& spec = definitions.cards.at(*card);
                     const auto* profile = find_army(definitions, country().army_country_name, spec.army_type, spec.grade);
                     if (!profile || definitions.armies.at(profile->definition_index).consumption > *food_limit) continue;
                 }
-                ++affordable;
-                if (navy || affordable == 1 || random.draw(100) > (affordable == 2 ? 20 : 50)) candidates.push_back(*card);
+                options.push_back({*card, ++affordable});
             }
         }
-        if (candidates.empty()) return {};
-        const int card = candidates.at(random.draw(static_cast<int>(candidates.size()) * 20) / 20);
+        return options;
+    }
+    std::optional<int> draw_recruit(std::vector<RecruitOption>& options, bool navy) {
+        std::size_t count = 0;
+        for (const auto option : options) {
+            if (navy || option.rank == 1 || random.draw(100) > (option.rank == 2 ? 20 : 50)) {
+                options[count++] = option;
+            }
+        }
+        if (!count) return {};
+        const int card = options.at(random.draw(static_cast<int>(count) * 20) / 20).card;
         if (card == 33 && random.draw(10) <= 7) return {};
         return card;
     }
@@ -330,11 +350,14 @@ struct ProductionPlanner {
         const int score = base + reserve;
         const int roll = random.draw(100);
         if (score < 0 || (score < 4 && roll > 30 + score * 20)) return {};
-        int best = -1, target = -1, target_move = -1, move = -1, category = 0;
+        const bool compare_sites = exact && !step_aside();
+        std::vector<RecruitOption> options;
+        int best = -1, target = -1, target_move = -1, category = 0;
         for (const int id : country().territory_order) {
             const auto& tile = position.tiles.at(id);
             if (!tile.construction || (navy ? tile.construction->type != 3 : tile.construction->type < 0 || tile.construction->type > 2)) continue;
             if (scoped && !commands_site(position, country_id, id)) continue;
+            int move = -1;
             if (tile.unit) {
                 if ((position.delegated_turn || step_aside()) && !commands_unit(position, country_id, id)) continue;
                 const auto& unit = *tile.unit;
@@ -360,10 +383,23 @@ struct ProductionPlanner {
                 const int extra = random.draw(100);
                 accepted = accepted && extra > 49;
             }
-            if (accepted && budget - strength > best) { best = budget - strength; target = id; target_move = move; }
+            if (!accepted || budget - strength <= best) continue;
+            if (compare_sites) {
+                // Preserve the site scan's draw order even when a garrison cannot be moved.
+                if (tile.unit) continue;
+                // Price a potential leader before it can displace a usable site.
+                // Only the final site gets the grade and card draws.
+                auto available = recruit_options(id, navy, food_limit, true);
+                if (available.empty()) continue;
+                options = std::move(available);
+            }
+            best = budget - strength;
+            target = id;
+            target_move = move;
         }
         if (target < 0) return {};
-        const auto card = recruit_card(target, navy, food_limit);
+        if (!compare_sites) options = recruit_options(target, navy, food_limit, false);
+        const auto card = draw_recruit(options, navy);
         if (!card) return {};
         if (position.tiles.at(target).unit && step_aside()) {
             if (target_move < 0 || definitions.cards.at(*card).kind != CardKind::recruit) return {};
