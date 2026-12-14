@@ -160,7 +160,8 @@ struct NationalStrategyBelief {
 struct TheaterBeliefState {
     int country = -1;
     int round = 0;
-    std::uint64_t info_set_hash = 0; // Deterministic SplitMix64 hash of public + observed state ONLY
+    std::uint64_t info_set_hash = 0; // Full observation fingerprint for commit checks.
+    std::uint64_t enemy_sample_seed = 0; // Shared opponent draws only. Never validate or cache with this key.
     std::map<int, NationalStrategyBelief> hostile_strategies{};
     std::vector<PropagatedContact> vanished_contacts{};
     std::unordered_map<int, TileBelief> tile_beliefs{}; // Sparse: only unseen tiles with prob > 0

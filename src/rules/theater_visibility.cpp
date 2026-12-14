@@ -50,12 +50,18 @@ int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile) {
            (tile.objective == 1 ? 25 : 0);
 }
 
-std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, int round,
-                                    std::span<const std::uint8_t> visible,
-                                    const std::map<std::uint64_t, TheaterContact>& contacts, bool omit_ids) {
+ObservationHashes belief_detail::observation_hashes(const CombatSnapshot& board, int country, int round,
+                                                    std::span<const std::uint8_t> visible,
+                                                    const std::map<std::uint64_t, TheaterContact>& contacts,
+                                                    bool omit_ids) {
     std::uint64_t h = UINT64_C(0x243f6a8885a308d3);
-    splitmix64_mix(h, static_cast<std::uint64_t>(country + 1));
-    splitmix64_mix(h, static_cast<std::uint64_t>(round + 1));
+    std::uint64_t sample = h;
+    const auto mix = [&](std::uint64_t value) {
+        splitmix64_mix(h, value);
+        splitmix64_mix(sample, value);
+    };
+    mix(static_cast<std::uint64_t>(country + 1));
+    mix(static_cast<std::uint64_t>(round + 1));
     int max_cid = 0;
     for (const auto& [cid, nat] : board.countries) {
         (void)nat;
@@ -72,7 +78,7 @@ std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, in
         const bool seen = observed_tile(visible, tile);
         if (seen) footprint |= UINT64_C(1) << (tile % 64);
         if (tile % 64 == 63 || tile + 1 == tile_count) {
-            splitmix64_mix(h, footprint);
+            mix(footprint);
             footprint = 0;
         }
         if (!seen) continue;
@@ -80,17 +86,22 @@ std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, in
         if (!cell.unit || !cell.force_country()) continue;
         const int fc = *cell.force_country();
         if (fc == country || countries_allied(board, country, fc)) {
-            splitmix64_mix(h, (static_cast<std::uint64_t>(tile) << 32) |
-                              static_cast<std::uint64_t>(cell.unit->strength & 0xFFFF) |
-                              (static_cast<std::uint64_t>(cell.unit->movement & 0xFF) << 16));
+            // Allied sight still changes the footprint and contacts. Keep the
+            // formation in the commit fingerprint without rerolling enemy
+            // hypotheses just because a partner moved inside existing sight.
+            const auto formation = (static_cast<std::uint64_t>(tile) << 32) |
+                                   static_cast<std::uint64_t>(cell.unit->strength & 0xFFFF) |
+                                   (static_cast<std::uint64_t>(cell.unit->movement & 0xFF) << 16);
+            splitmix64_mix(h, formation);
+            if (fc == country) splitmix64_mix(sample, formation);
         }
         if (fc < 0 || static_cast<std::size_t>(fc) >= hostile_lut.size() || !hostile_lut[static_cast<std::size_t>(fc)]) {
             continue;
         }
-        splitmix64_mix(h, UINT64_C(0x55AA55AA00000000) ^
-                              (static_cast<std::uint64_t>(tile) << 20) ^
-                              static_cast<std::uint64_t>(cell.unit->strength) ^
-                              (static_cast<std::uint64_t>(fc) << 48));
+        mix(UINT64_C(0x55AA55AA00000000) ^
+            (static_cast<std::uint64_t>(tile) << 20) ^
+            static_cast<std::uint64_t>(cell.unit->strength) ^
+            (static_cast<std::uint64_t>(fc) << 48));
     }
     if (omit_ids) {
         std::vector<ContactObservation> observations;
@@ -98,19 +109,24 @@ std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, in
         for (const auto& entry : contacts) observations.push_back(contact_observation(entry.second));
         std::sort(observations.begin(), observations.end());
         for (const auto& observation : observations)
-            for (int value : observation) splitmix64_mix(h, static_cast<std::uint32_t>(value));
-        return h;
+            for (int value : observation) mix(static_cast<std::uint32_t>(value));
+        return {h, sample};
     }
     for (const auto& [cid, c] : contacts) {
-        splitmix64_mix(h, cid);
-        splitmix64_mix(h, (static_cast<std::uint64_t>(c.owner & 0xFF) << 48) ^
-                              (static_cast<std::uint64_t>(c.last_tile & 0xFFFFF) << 24) ^
-                              (static_cast<std::uint64_t>(c.strength & 0xFFFF) << 8) ^
-                              static_cast<std::uint64_t>(c.seen_round & 0xFF));
+        mix(cid);
+        mix((static_cast<std::uint64_t>(c.owner & 0xFF) << 48) ^
+            (static_cast<std::uint64_t>(c.last_tile & 0xFFFFF) << 24) ^
+            (static_cast<std::uint64_t>(c.strength & 0xFFFF) << 8) ^
+            static_cast<std::uint64_t>(c.seen_round & 0xFF));
     }
-    return h;
+    return {h, sample};
 }
 
+std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, int round,
+                                    std::span<const std::uint8_t> visible,
+                                    const std::map<std::uint64_t, TheaterContact>& contacts, bool omit_ids) {
+    return observation_hashes(board, country, round, visible, contacts, omit_ids).info_set;
+}
 
 EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
                                        const CombatDefinitions& defs,

@@ -505,7 +505,9 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         vanished, national_variance, out);
 
     // Deterministic info-set hash strictly over public + observed + updated_contacts.
-    out.info_set_hash = compute_info_set_hash(board, country, battle.round, visible, out.updated_contacts, omit_ids);
+    const auto hashes = observation_hashes(board, country, battle.round, visible, out.updated_contacts, omit_ids);
+    out.info_set_hash = hashes.info_set;
+    out.enemy_sample_seed = hashes.enemy_sample_seed;
     return out;
 }
 

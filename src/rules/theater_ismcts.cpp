@@ -1,5 +1,6 @@
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_reachability.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "search/bounded_search.hpp"
 
@@ -337,7 +338,8 @@ AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &bo
                                                         const AbstractTheaterWorld &observed, int iteration) {
     auto world = observed;
     world.sampled = true;
-    std::uint64_t rng = belief.info_set_hash + UINT64_C(0x9e3779b97f4a7c15) * iteration;
+    const auto seed = CandidateDecision::active(belief.country) ? belief.enemy_sample_seed : belief.info_set_hash;
+    std::uint64_t rng = seed + UINT64_C(0x9e3779b97f4a7c15) * iteration;
     auto uniform = [&]() { return static_cast<double>(splitmix64_next(rng) >> 11) * 0x1p-53; };
     std::map<int, size_t> national_draw;
     std::set<int> occupied;

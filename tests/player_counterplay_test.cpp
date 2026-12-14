@@ -3,6 +3,7 @@
 #include "rules/theater_joint_tree.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -251,6 +252,51 @@ void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &
         prev_visits = trace.nodes_evaluated;
         prev_expanded = trace.expanded_nodes;
     }
+}
+
+void test_allied_redeployment_and_enemy_samples(const CombatDefinitions& defs) {
+    auto a = two_fronts();
+    auto& ally = a.position.countries.emplace(2, CombatCountrySnapshot{1, true, 0.0f}).first->second;
+    ally.territory_order = {30, 31, 52};
+    for (int t : ally.territory_order) a.position.tiles[t].country = 2;
+    place_unit(a, 2, 30, 0, 90, 0);
+    const auto enemy = place_unit(a, 1, 54, 0, 180, 1);
+    auto b = a;
+    std::swap(b.position.tiles[30].unit, b.position.tiles[31].unit);
+    const auto observe = [&](const auto& g) {
+        const auto vis = compute_theater_visibility(g.position, defs, 0);
+        return build_theater_belief_state(g.position, defs, g.battle, 0, vis);
+    };
+    const auto evaluate = [&](const auto& g) {
+        return evaluate_theater_joint_tree(g.position, defs, g.battle, 0);
+    };
+    const CandidateDecision decision(0, true);
+    const auto p = observe(a), q = observe(b);
+    expect(p.info_set_hash != q.info_set_hash && !p.updated_contacts.contains(enemy) &&
+           p.hostile_strategies == q.hostile_strategies && p.sector_beliefs == q.sector_beliefs,
+           "An allied rear move must be visible without changing the opponent evidence");
+    const auto va = compute_theater_visibility(a.position, defs, 0);
+    const auto vb = compute_theater_visibility(b.position, defs, 0);
+    expect(std::equal(va.begin(), va.end(), vb.begin(), [](auto i, auto j) { return (i > 0) == (j > 0); }),
+           "Rear move changed the set of visible tiles");
+    const auto x = evaluate(a), y = evaluate(b);
+    expect(x.chosen() && y.chosen() && x.summaries == y.summaries && x.info_set_hash != y.info_set_hash,
+           "Expected two distinct positions with the same local needs");
+    auto committed = b.position;
+    commit_theater_joint_candidate(committed, defs, b.battle, 0, x);
+    expect(committed == b.position, "A decision from before the ally moved was committed");
+    commit_theater_joint_candidate(committed, defs, b.battle, 0, y);
+    expect(!committed.countries.at(0).theater_directives.empty(), "A fresh decision was rejected");
+
+    std::swap(b.position.tiles[31].unit, b.position.tiles[52].unit);
+    const auto revealed = observe(b);
+    expect(revealed.updated_contacts.contains(enemy) && revealed.hostile_strategies != p.hostile_strategies &&
+           evaluate(b).summaries != y.summaries, "An allied scout must still reveal the opposing force");
+    expect(p.enemy_sample_seed == q.enemy_sample_seed && p.enemy_sample_seed != revealed.enemy_sample_seed,
+           "Distinguish an observation change from a friendly move");
+    expect(!CandidateDecision::built || (x.candidates == y.candidates && x.nodes_evaluated == y.nodes_evaluated &&
+           x.chosen_candidate_id == y.chosen_candidate_id),
+           "An allied move inside existing sight rerolled the same enemy hypotheses");
 }
 
 void test_coalition_orders(const CombatDefinitions& defs) {
@@ -540,8 +586,14 @@ int main() {
         test_player_feint_and_recon_re_pivot(defs);
         test_supply_cut_and_flank_seam_counterplay(defs);
         test_ismcts_budget_scaling_and_zero_rng_pollution(defs);
+        test_allied_redeployment_and_enemy_samples(defs);
         test_coalition_orders(defs);
         test_shared_naval_objective(defs);
+        if constexpr (CandidateDecision::built) {
+            const CandidateDecision active(0, true);
+            test_coalition_orders(defs);
+            test_shared_naval_objective(defs);
+        }
         test_dedup_preserves_distinct_priority_and_budget_floors(defs);
         return 0;
     } catch (const std::exception &e) {

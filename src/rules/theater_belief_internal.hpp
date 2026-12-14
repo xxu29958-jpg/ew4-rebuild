@@ -11,6 +11,15 @@
 
 namespace ew4::rules::belief_detail {
 
+struct ObservationHashes {
+    std::uint64_t info_set;
+    std::uint64_t enemy_sample_seed;
+};
+
+ObservationHashes observation_hashes(const CombatSnapshot& board, int country, int round,
+                                     std::span<const std::uint8_t> visible,
+                                     const std::map<std::uint64_t, TheaterContact>& contacts, bool omit_ids);
+
 // Unit serials link observations across turns. Their numeric values and
 // allocation order convey no intelligence about a formation.
 using ContactObservation = std::array<int, 12>;
