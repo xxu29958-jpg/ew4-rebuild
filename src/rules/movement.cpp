@@ -22,6 +22,7 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
                                  ArmyCategory category, bool transported, bool geography,
                                  const MovementQuery& query) {
     checked_tile(position, destination);
+    movement_detail::check_query(position, query);
     if (entry_direction < 0 || entry_direction > 5) throw std::invalid_argument("Invalid entry direction");
     if (category < ArmyCategory::infantry || category > ArmyCategory::fort) throw std::invalid_argument("Invalid army category");
     if (!query.active_country) return -1;
@@ -69,25 +70,35 @@ bool movement_detail::expand(const CombatSnapshot& board, int source, int budget
         });
 }
 
-MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                              std::int32_t source, const MovementQuery& query) {
+namespace {
+MovementSearch find_march(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                          int source, const CombatUnitSnapshot* unit, const MovementQuery& query) {
     const auto& origin = checked_tile(position, source);
-    if (!origin.unit) return {};
-    return query_movement(position,definitions,source,*origin.unit,query);
-}
-
-MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                              std::int32_t source, const CombatUnitSnapshot& unit, const MovementQuery& query) {
-    checked_tile(position, source);
+    movement_detail::check_query(position, query);
+    if (!unit) {
+        if (!movement_detail::observes(position, query, source) || !origin.unit) return {};
+        unit = &*origin.unit;
+    }
     MovementSearch result;
-    const movement_detail::Access access(position, definitions, unit, query, false);
-    const int budget = access.allowance(position, source, query.budget_override > 0 ? query.budget_override : unit.movement);
+    const movement_detail::Access access(position, definitions, *unit, query, false);
+    const int budget = access.allowance(position, source, query.budget_override > 0 ? query.budget_override : unit->movement);
     result.capacity_reached = movement_detail::expand(position, source, budget, access, result.nodes);
     for (std::size_t i = 1; i < result.nodes.size(); ++i) {
         const int id = result.nodes[i].tile;
         if (access.can_stop(position, id)) result.destinations.push_back(id);
     }
     return result;
+}
+} // namespace
+
+MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              std::int32_t source, const MovementQuery& query) {
+    return find_march(position, definitions, source, nullptr, query);
+}
+
+MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              std::int32_t source, const CombatUnitSnapshot& unit, const MovementQuery& query) {
+    return find_march(position, definitions, source, &unit, query);
 }
 
 std::vector<std::int32_t> MovementSearch::path_to(std::int32_t destination) const {

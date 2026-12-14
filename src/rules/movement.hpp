@@ -35,7 +35,10 @@ struct MovementQuery {
     std::optional<std::int32_t> active_country;
     bool check_units = true;
     std::int32_t budget_override = -1; // Only a positive value overrides.
-    std::span<const std::uint8_t> visible{}; // Optional observation boundary for strategic forecasts.
+    // A supplied mask covers the entire grid. With no mask, classic and
+    // default settlement queries are unrestricted. An explicit theater
+    // fog_mask_units query without a mask can only price public terrain.
+    std::span<const std::uint8_t> visible{};
     MovementVisibilityMode visibility_mode = MovementVisibilityMode::restrict_to_visible;
     std::span<const MovementOccupancy> occupancy{};
 };
@@ -60,10 +63,11 @@ struct MovementSearch {
 
 // Raw original planning query. Does not authorize a player's command or test
 // morale, positive movement, country ownership, or UI/animation busy state.
-// Friendly units may be crossed; check_units excludes occupied destinations.
+// Friendly units may be crossed. check_units excludes occupied destinations.
+// Reading a live mover requires an observed source.
 MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
                               std::int32_t source, const MovementQuery& query);
-// Forecast the same march from an unoccupied origin with a prospective formation.
+// A supplied formation may forecast from an unseen origin without reading its occupant.
 MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
                               std::int32_t source, const CombatUnitSnapshot& unit, const MovementQuery& query);
 

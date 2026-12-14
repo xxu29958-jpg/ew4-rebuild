@@ -21,6 +21,7 @@ class ReachabilityCache {
     ReachabilityCache(const CombatSnapshot &board, const CombatDefinitions &defs,
                       const std::vector<std::uint8_t> &visible, int max_turns)
         : board_(board), defs_(defs), visible_(visible), max_turns_(std::max(1, max_turns)) {
+        movement_detail::require_view(board_, visible_);
         min_land_cost_ = std::max(0, defs.terrain_movement.at(0));
         for (const auto &tile : board.tiles)
             if (tile.active && tile.terrain_id != 1) min_land_cost_ = std::min(min_land_cost_, tile.movement_cost);

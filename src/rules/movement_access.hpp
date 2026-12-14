@@ -19,9 +19,23 @@ inline std::optional<int> occupant(const CombatTileSnapshot& cell, int tile, con
     return theater ? cell.force_country() : cell.country;
 }
 
-inline bool observes(const MovementQuery& query, int id) {
-    return query.visible.empty() || query.visibility_mode != MovementVisibilityMode::fog_mask_units ||
-           query.visible[static_cast<std::size_t>(id)] > 0;
+inline void require_view(const CombatSnapshot& board, std::span<const std::uint8_t> view) {
+    if (view.size() != board.tiles.size() || view.size() != static_cast<std::size_t>(board.grid.tile_count()))
+        throw std::invalid_argument("A movement observation must cover the entire grid");
+}
+
+inline void check_query(const CombatSnapshot& board, const MovementQuery& q) {
+    if (q.visibility_mode > MovementVisibilityMode::fog_mask_units)
+        throw std::invalid_argument("Unknown movement visibility mode");
+    if (!q.visible.empty()) require_view(board, q.visible);
+}
+
+inline bool observes(const CombatSnapshot& board, const MovementQuery& q, int id) {
+    if (q.visibility_mode == MovementVisibilityMode::unrestricted) return true;
+    if (!q.visible.empty()) return q.visible[static_cast<std::size_t>(id)] > 0;
+    // Empty default queries are used for settlement. An explicit theater
+    // forecast without observations has only the public map.
+    return !board.city_industry || q.visibility_mode != MovementVisibilityMode::fog_mask_units;
 }
 
 // The unit may have a different owner than its host. Both the single-edge
@@ -32,7 +46,8 @@ int entry(const CombatSnapshot& board, const MovementQuery& q, int destination, 
           Allows allows, BasicCost basic_cost) {
     if (!q.active_country) return -1;
     const auto& tile = board.tiles[static_cast<std::size_t>(destination)];
-    const bool observed = observes(q, destination);
+    const bool observed = observes(board, q, destination);
+    if (!observed && q.visibility_mode == MovementVisibilityMode::restrict_to_visible) return -1;
     if (observed && q.check_units) {
         if (forecast && tile.unit && !tile.country) return -1;
         if (const auto owner = occupant(tile, destination, q, theater); owner && !allows(*owner, false)) return -1;
@@ -82,7 +97,7 @@ struct Access {
                      }, [&] { return basic_cost; });
     }
     bool can_stop(const CombatSnapshot& board, int id) const {
-        if (!query.check_units || !observes(query, id)) return true;
+        if (!query.check_units || !observes(board, query, id)) return true;
         const auto& cell = board.tiles[static_cast<std::size_t>(id)];
         return forecast ? !cell.unit : !occupant(cell, id, query, theater);
     }

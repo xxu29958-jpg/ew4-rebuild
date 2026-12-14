@@ -108,7 +108,73 @@ void check_forecast_delay_boundary() {
                 "Multi-turn forecast disagrees on a delayed first step");
     }
 }
+void check_movement_visibility() {
+    const auto defs = definitions();
+    CombatSnapshot p{{2, 1}, {}, {}};
+    p.city_industry = true;
+    p.dynamic_battlefield = true;
+    p.countries[0] = {1, false, 0};
+    p.countries[1] = {2, true, 0};
+    p.tiles.resize(2);
+    for (auto& tile : p.tiles) tile.active = true;
+    p.tiles[0].country = 0;
+    p.tiles[0].unit = unit();
+    auto& hidden = p.tiles[1];
+    hidden.country = 1;
+    const std::vector<std::uint8_t> seen{1, 1}, partial{1, 0}, short_mask{1};
+    using Mode = MovementVisibilityMode;
+    const MovementQuery direct{0, true, -1, partial, Mode::restrict_to_visible};
+    const MovementQuery plan{0, true, -1, partial, Mode::fog_mask_units};
+    const MovementQuery blind{0, true, -1, {}, Mode::fog_mask_units};
+    const MovementQuery all{0, true, -1, partial, Mode::unrestricted};
+    const MovementQuery observed{0, true, -1, seen};
+    const auto price = [&](const MovementQuery& q) {
+        return movement_entry_cost(p, defs, 1, 3, ArmyCategory::infantry, false, false, q);
+    };
+    for (int state : {0, 1, 2}) {
+        if (state == 1) {
+            hidden.installation = 0;
+            hidden.installation_durability = 80;
+        }
+        if (state == 2) hidden.unit = unit();
+        const int full = state == 0 ? 3 : state == 1 ? 6 : -1;
+        require(price(all) == full && price(observed) == full && price({0, true, -1}) == full,
+                "Authoritative and observed entry must use the actual occupancy and delay");
+        require(price(direct) == -1 && query_movement(p, defs, 0, direct).destinations.empty(),
+                "A hidden destination must be blocked before testing occupancy or works");
+        require(price(plan) == 3 && price(blind) == 3, "Forecast disclosed hidden works or forces");
+        auto ordinary = query_movement(p, defs, 0, plan);
+        auto supplied = query_movement(p, defs, 0, unit(), blind);
+        require(ordinary.destinations == std::vector<int>{1} && ordinary.nodes == supplied.nodes &&
+                ordinary.destinations == supplied.destinations, "A supplied formation may cross public terrain");
+        for (auto q : {direct, plan, blind})
+            require(query_movement(p, defs, 1, q).nodes.empty(), "Hidden live origin disclosed a unit");
+        require(query_movement(p, defs, 0, blind).nodes.empty(), "An empty strategic view is not omniscient");
+        require(!query_movement(p, defs, 1, all).nodes.empty() == (state == 2),
+                "Explicit unrestricted live lookup was masked");
+    }
+    auto rejects = [](auto inspect) {
+        try { inspect(); }
+        catch (const std::invalid_argument&) { return true; }
+        return false;
+    };
+    for (Mode mode : {Mode::restrict_to_visible, Mode::fog_mask_units}) {
+        const MovementQuery malformed{0, true, -1, short_mask, mode};
+        require(rejects([&] { price(malformed); }) &&
+                rejects([&] { query_movement(p, defs, 0, malformed); }) &&
+                rejects([&] { query_movement(p, defs, 0, unit(), malformed); }),
+                "All move lookups require a complete nonempty mask");
+    }
+    require(rejects([&] { theater_search::ReachabilityCache cache(p, defs, short_mask, 2); }),
+            "Incomplete cache view was accepted");
+    require(rejects([&] { price({0, true, -1, seen, static_cast<Mode>(99)}); }),
+            "Unknown observation mode accepted");
+    p.city_industry = false;
+    require(price(blind) == -1 && !query_movement(p, defs, 0, blind).nodes.empty(),
+            "Optional legacy view no longer defaults to full information");
+}
 void embedded() {
+    check_movement_visibility();
     check_terrain_entry();
     check_forecast_delay_boundary();
     auto defs = definitions();
