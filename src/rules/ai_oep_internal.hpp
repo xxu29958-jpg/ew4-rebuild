@@ -144,7 +144,6 @@ struct SimTile {
     std::int16_t supply_value = 0;
     std::int16_t city_value = 0;
     std::int16_t choke_val = 0;
-    std::int8_t move_cost = 2;
     std::uint8_t river_edges = 0;
     std::uint8_t bridge_edges = 0;
     std::uint8_t sea_blocked_edges = 0;
@@ -344,6 +343,10 @@ struct ClusterContext {
     bool city_industry = false;
     bool theater_rollout = false;
     int inf_move_cost = 2;
+    // Terrain is immutable over a rollout. Keep its exact price out of the
+    // state copied for every genome and every reply.
+    std::array<int, kMaxClusterTiles> terrain_costs{};
+    bool has_free_land = false;
     DoctrineWeightProfile doctrine{};
     float w_off = 1.0f;
     float w_def = 1.0f;

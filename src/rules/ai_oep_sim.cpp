@@ -618,7 +618,10 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
     if (budget <= 0) return 0;
 
     std::array<std::int16_t, kMaxClusterTiles> best_rem;
-    best_rem.fill(-1);
+    constexpr std::int16_t unseen = -2;
+    const bool basic = u.category == ArmyCategory::infantry || u.geography;
+    const bool zero_step = ctx.theater_rollout && (basic ? ctx.inf_move_cost == 0 : ctx.has_free_land);
+    best_rem.fill(unseen);
     std::array<std::uint8_t, kMaxClusterTiles> in_queue{};
     std::array<std::int8_t, kMaxClusterTiles> queue{};
     int q_head = 0;
@@ -634,7 +637,7 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
         in_queue[static_cast<std::size_t>(cur)] = 0;
 
         const int cur_rem = best_rem[static_cast<std::size_t>(cur)];
-        if (cur_rem <= 0 && cur != start_idx) continue;
+        if (cur_rem < 0 || (cur_rem == 0 && !zero_step)) continue;
 
         const auto& cur_tile = st.tiles[static_cast<std::size_t>(cur)];
         const bool cur_sea = (cur_tile.terrain_id == 1);
@@ -672,21 +675,19 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
                         }
                     }
                 }
-                const int base = (u.category == ArmyCategory::infantry || u.geography)
-                    ? ctx.inf_move_cost
-                    : static_cast<int>(nt.move_cost);
-                cost = base + fort_delay;
+                const int base = basic ? ctx.inf_move_cost : ctx.terrain_costs[static_cast<std::size_t>(nxt)];
+                cost = movement_detail::terrain_plus_delay(base, fort_delay);
             }
             const movement_detail::MovementStep step{budget, cur_rem, cur == start_idx};
             const auto remaining = step.enter(cost, entry, nt.river_edges, nt.bridge_edges,
                                               u.transported && cur_sea != (nt.terrain_id == 1));
             if (!remaining) continue;
-            // A negative first-step balance still reaches the tile and cannot expand.
-            // Local entry costs are positive, so zero has the same continuation.
-            const int rem = static_cast<int>(std::max<std::int64_t>(0, *remaining));
+            // Negative first steps can stop but cannot traverse free edges.
+            // All negative balances have identical continuation and fit one sentinel.
+            const int rem = static_cast<int>(std::max<std::int64_t>(-1, *remaining));
             const auto previous = best_rem[static_cast<std::size_t>(nxt)];
             const bool pending = in_queue[static_cast<std::size_t>(nxt)] != 0;
-            if (previous < 0 || movement_detail::improves_route(pending || !ctx.theater_rollout, previous, rem)) {
+            if (previous == unseen || movement_detail::improves_route(pending || !ctx.theater_rollout, previous, rem)) {
                 best_rem[static_cast<std::size_t>(nxt)] = static_cast<std::int16_t>(rem);
                 if (!in_queue[static_cast<std::size_t>(nxt)]) {
                     queue[static_cast<std::size_t>(q_tail)] = nxt;
@@ -698,7 +699,7 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
     }
 
     for (int i = 0; i < st.tile_count; ++i) {
-        if (i != start_idx && best_rem[static_cast<std::size_t>(i)] >= 0 &&
+        if (i != start_idx && best_rem[static_cast<std::size_t>(i)] != unseen &&
             st.tiles[static_cast<std::size_t>(i)].occupant_side == 0) {
             out_tiles[static_cast<std::size_t>(count++)] = static_cast<std::int8_t>(i);
         }

@@ -102,7 +102,9 @@ bool build_cluster_context(const CombatSnapshot& position,
     ctx.city_industry = position.city_industry;
     ctx.theater_rollout = candidate && position.city_industry;
     const auto it_mv = definitions.terrain_movement.find(0);
-    ctx.inf_move_cost = (it_mv != definitions.terrain_movement.end() && it_mv->second > 0) ? it_mv->second : 2;
+    ctx.inf_move_cost = it_mv != definitions.terrain_movement.end() &&
+                        (it_mv->second > 0 || (ctx.theater_rollout && it_mv->second == 0)) ? it_mv->second : 2;
+    ctx.has_free_land = false;
     ctx.doctrine = resolve_doctrine_profile(definitions, position.countries.at(country), country);
     ctx.w_off = static_cast<float>(ctx.doctrine.offense_tempo) / 100.0f;
     ctx.w_def = static_cast<float>(ctx.doctrine.depth_defense) / 100.0f;
@@ -421,7 +423,9 @@ bool build_cluster_context(const CombatSnapshot& position,
         t.choke_val = (ctx.dynamic_battlefield && cell.terrain_id != 1)
             ? static_cast<std::int16_t>(chokepoint_value(position, definitions, world_tile))
             : std::int16_t{0};
-        t.move_cost = static_cast<std::int8_t>(std::clamp(cell.movement_cost, 1, 16));
+        const int terrain_cost = ctx.theater_rollout ? cell.movement_cost : std::clamp(cell.movement_cost, 1, 16);
+        ctx.terrain_costs[static_cast<std::size_t>(idx)] = terrain_cost;
+        if (cell.terrain_id != 1 && terrain_cost == 0) ctx.has_free_land = true;
         t.river_edges = cell.river_edges;
         t.bridge_edges = static_cast<std::uint8_t>(cell.bridge_edges[0] | cell.bridge_edges[1] | cell.bridge_edges[2]);
         t.sea_blocked_edges = cell.sea_blocked_edges;

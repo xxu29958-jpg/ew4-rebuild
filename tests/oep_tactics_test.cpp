@@ -12,6 +12,7 @@
 #include "rules/fortification_mechanics.hpp"
 #include "rules/headquarters.hpp"
 #include "rules/morale.hpp"
+#include "rules/movement.hpp"
 #include "rules/movement_action.hpp"
 #include "rules/platform_random.hpp"
 #include "rules/strategy_random.hpp"
@@ -24,6 +25,7 @@
 #include <chrono>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -1355,6 +1357,73 @@ void test_blitz_entry(const CombatDefinitions& defs) {
         }
     }
     check(!mismatches, "Simulated blitz entered an unreachable site or missed a legal occupation");
+}
+
+// A short, fully observed corridor. Both projections of the same actor must
+// accept exactly the vacant stops authorized by live movement.
+void test_local_movement_costs(const CombatDefinitions& base) {
+    using namespace oep_detail;
+    if (!CandidateDecision::built) return;
+    constexpr int huge = std::numeric_limits<int>::max();
+    struct Case {
+        int definition, allowance, basic, first, second, installation;
+        bool reaches_second;
+    };
+    constexpr Case cases[]{
+        {0, 4, huge, 2, 2, -1, false}, {0, 4, huge, 2, 2, 0, false},
+        {0, 1, 0, 2, 2, -1, true}, {2, 2, 2, 2, 0, -1, true},
+        {2, 2, 2, 3, 0, -1, false}, {2, 18, 2, 16, 2, -1, true},
+        {2, 18, 2, 17, 2, -1, false}, {2, 6, 2, 2, 2, -1, true},
+    };
+    int mismatches = 0;
+    for (const auto& c : cases) {
+        auto defs = base;
+        defs.terrain_movement[0] = c.basic;
+        defs.armies[c.definition].movement = c.allowance;
+        auto tb = make_board(9, 5, true);
+        auto& b = tb.pos;
+        for (int i = 0; i < 45; ++i) if (i < 12 || i > 15) b.tiles[i].terrain_id = 1;
+        b.tiles[12].unit = make_unit(b, defs, c.definition, 100);
+        b.tiles[15].unit = make_unit(b, defs, 0, 100);
+        b.tiles[13].movement_cost = c.first;
+        b.tiles[14].movement_cost = c.second;
+        if (c.installation >= 0) b.tiles[13].installation = c.installation;
+        const std::vector<std::uint8_t> vis(b.tiles.size(), 1);
+        const auto live = query_movement(b, defs, 12, {0, true, -1, vis});
+        check(live.destinations == (c.reaches_second ? std::vector<int>{13, 14} : std::vector<int>{13}),
+              "Cost fixture disagrees with the movement contract");
+        for (int dst : {13, 14}) {
+            auto actual = tb;
+            const auto moved = execute_movement(actual.pos, defs, 0, 12, dst, actual.battle,
+                                                actual.battle_rng, actual.platform_rng);
+            check((moved.status == MovementStatus::applied) == (dst == 13 || c.reaches_second),
+                  "Movement query disagrees with settlement");
+        }
+        for (int observer : {0, 1}) {
+            const CandidateDecision enabled(observer, true);
+            const auto scan = scan_board_tactically(b, defs, observer, tb.bounds, vis, nullptr);
+            const auto tiers = classify_unit_tiers_with_scan(b, defs, observer, tb.bounds, nullptr, vis, scan);
+            ClusterContext ctx{};
+            check(build_cluster_context(b, defs, observer, tb.bounds, nullptr, vis, scan, tiers,
+                                        observer ? 15 : 12, false, {}, ctx) && ctx.theater_rollout &&
+                      ctx.initial_state.friendly_count == 1 && ctx.initial_state.enemy_count == 1,
+                  "Both observers must project the same corridor");
+            const auto& st = ctx.initial_state;
+            std::array<std::int8_t, kMaxClusterTiles> vacant{};
+            const auto& unit = observer ? st.enemies[0] : st.friendlies[0];
+            const int n = sim_reachable_vacant_tiles(ctx, st, unit, observer ? 2 : 1, vacant);
+            std::vector<int> stops;
+            for (int i = 0; i < n; ++i) stops.push_back(st.tiles[vacant[i]].world_tile);
+            std::sort(stops.begin(), stops.end());
+            if (stops != live.destinations) {
+                ++mismatches;
+                std::cerr << "Projected cost mismatch for side " << observer << ", basic " << c.basic
+                          << ", first " << c.first << ", second " << c.second
+                          << ", installation " << c.installation << '\n';
+            }
+        }
+    }
+    check(!mismatches, "Tactical and authoritative movement disagree on payable cost");
 }
 
 void test_passage(const CombatDefinitions& defs) {
@@ -2961,6 +3030,7 @@ int main() {
     if (CandidateDecision::built) run("test_moving_flank_support", [&] { test_moving_flank_support(defs); });
     run("test_opponent_turn_order", [&] { test_opponent_turn_order(defs); });
     run("test_peer_order_endpoint", [&] { test_peer_order_endpoint(defs); });
+    run("test_local_movement_costs", [&] { test_local_movement_costs(defs); });
     run("test_omitted_visible_foe", [&] { test_omitted_visible_foe(defs); });
     run("1. test_three_unit_combined_arms_city_capture", [&] { test_three_unit_combined_arms_city_capture(defs); });
     run("2. test_pincer_envelopment_before_assault", [&] { test_pincer_envelopment_before_assault(defs); });
