@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gemini 独立研究"
+  short_description: "通过 Google 官方 agy 安全提交数学问题和反例，再由 Codex 独立复核"
+  default_prompt: "使用 $gemini-research 将一项已获准分享的独立研究问题交给 Gemini，再由 Codex 核验结论。"
