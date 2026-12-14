@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-14 · 启用试玩 84ace85
+
+[双端回执](../evidence/ai-coordination-20261212/release63.md)覆盖士气、常规供粮、地点选择、规则报价和交接修正。Windows 挑战与安卓从正常入口走两轮，确认退出冷启、快进、94 条事件和 7 对状态。逐步复核 428 条命令与上版一致。未重跑旧长测，待独立复核、普通手机、最终版完整 24 小时及 Owner 体验。
+
 ## 2026-12-14 · 交回合与续卡
 
 [#100](https://github.com/xxu29958-jpg/ew4-rebuild/issues/100) 在 8fbbab6 消除空决策重入，38 次交接全态和随机流保持一致。[#101](https://github.com/xxu29958-jpg/ew4-rebuild/issues/101) 在 49bf13b 恢复经典续卡时序，原版 140 步通过，战区旧单仍需校验。见[运行与兼容回执](../evidence/ai-coordination-20261212/finish61.md)。普通手机和最终版完整长测未验。
