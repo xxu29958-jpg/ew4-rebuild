@@ -68,7 +68,9 @@
 
 [情景取数与回合](streams122.md)及[表格复算](streams122.py)覆盖两种取数方案和双方实际调度。
 
-当前试玩见 [1364ccb 双端与战术补位](release120.md)和[核验程序](verify-release120.py)。双端至第 3 回合，88 条事件和 7 对全态一致。前版 [cdc7867 双端与西班牙出动顺序](release101.md)、[其核验程序](verify-release101.py)及 [84ace85](release63.md) 保留。普通手机及最终版 24 小时未签收。
+当前试玩见 [d24a490 双端、同分裁决与局部压力](release123.md)和[公开复核](verify-release123.py)。
+
+前版 [1364ccb 双端与战术补位](release120.md)和[核验程序](verify-release120.py)。双端至第 3 回合，88 条事件和 7 对全态一致。前版 [cdc7867 双端与西班牙出动顺序](release101.md)、[其核验程序](verify-release101.py)及 [84ace85](release63.md) 保留。普通手机及最终版 24 小时未签收。
 
 [96 节点配对重算](competition70.md)与[核验入口](verify-competition70.py)按完整指令识别同一普通方案，分开统计降级、改令与共同轮次。
 
