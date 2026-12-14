@@ -528,13 +528,18 @@ struct OepEvaluationCache {
         dst.has_ply3 = src.has_ply3;
     }
 
-    bool restore(const OepEvaluationKey& key, OepGenome& g) const noexcept {
+    const OepGenome* lookup(const OepEvaluationKey& key) const noexcept {
         for (int i = 0; i < count; ++i) {
-            if (deep[i].key != key) continue;
-            copy_scores(g, deep[i].result);
-            return true;
+            if (deep[i].key == key) return &deep[i].result;
         }
-        return false;
+        return nullptr;
+    }
+
+    bool restore(const OepEvaluationKey& key, OepGenome& g) const noexcept {
+        const auto* result = lookup(key);
+        if (!result) return false;
+        copy_scores(g, *result);
+        return true;
     }
 
     Entry& shallow_slot(const OepEvaluationKey& key, const OepEvaluationKey* orders = nullptr) noexcept {
@@ -560,6 +565,31 @@ struct OepEvaluationCache {
         if (count < static_cast<int>(deep.size())) deep[count++] = {key, g};
     }
 };
+
+// A parent keeps its complete genes and evaluation history. Only the rank
+// used for inheritance and tournaments reflects an already known response.
+struct OepParent {
+    const OepGenome* genome;
+    std::int64_t rank;
+    OepEvaluationKey key{};
+
+    bool operator<(const OepParent& other) const noexcept {
+        if (rank != other.rank) return rank > other.rank;
+        if (genome->ply1_score != other.genome->ply1_score) return genome->ply1_score > other.genome->ply1_score;
+        // A borrowed improvement must not displace an equally ranked
+        // incumbent and turn its paid evaluation into a new request.
+        const bool promoted = rank > genome->rank_key;
+        const bool other_promoted = other.rank > other.genome->rank_key;
+        if (promoted != other_promoted) return other_promoted;
+        return genome->signature < other.genome->signature;
+    }
+};
+
+// The population is sorted by the stored scores. Return a temporary view
+// for inheritance, leaving the evaluated proposals and the refill ledger intact.
+void rank_oep_parents(const ClusterContext& ctx, std::span<const OepGenome> population,
+                      const OepEvaluationCache* cache, OepIdentity identity,
+                      std::span<OepParent> parents, int elites, int pool) noexcept;
 
 struct Ply1SimMetrics {
     int score = 0;

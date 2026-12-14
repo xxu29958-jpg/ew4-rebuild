@@ -648,6 +648,147 @@ void test_oep_shared_refill_budget(const CombatDefinitions& defs) {
           "A middle and a final replacement spent the same saved comparison twice");
 }
 
+void test_parent_feedback(const CombatDefinitions& defs) {
+    // Identical entries in the population used two different scores after
+    // one had already been evaluated against a reply. The shallow copy
+    // excluded a different parent. Keep the original action and search caps.
+    const CandidateDecision active(0, true);
+    auto tb = make_board(9, 5, true);
+    tb.battle.round = 1;
+    auto& b = tb.pos;
+    b.tiles[22].unit = make_unit(b, defs, 0, 57);
+    b.tiles[14].unit = make_unit(b, defs, 2, 88);
+    b.tiles[21].unit = make_unit(b, defs, 0, 60);
+    b.tiles[12].unit = make_unit(b, defs, 0, 80);
+    FrontOrder order;
+    order.target = 22;
+    order.sector = 0;
+    const AiUnitRequest lead{21, {AiCategory::attack, AiCategory::tactical_move, AiCategory::wait}};
+    const auto vis = compute_theater_visibility(b, defs, 0);
+    const auto before = b;
+    OepClusterDiagnostics d{};
+    const auto plan = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, lead, &order,
+                                               vis, nullptr, &d);
+    check(plan && d.ran_oep && d.cluster_friendly_count == 2 && d.cluster_enemy_count == 2 && b == before,
+          "Expected the unmodified two-on-two parent comparison");
+    check(d.best_ply1_score == 156 && d.best_ply2_delta == -84 && d.selected_rank == 85,
+          "A shallow copy bypassed the known reply in the breeding pool");
+    check(d.total_ply1_evals + d.ply1_replays <= 64 && d.ply1_replays <= 9 &&
+          d.total_ply2_evals <= 10 && d.total_ply3_evals <= 10,
+          "Parent selection exceeded the configured proposal or reply budget");
+    apply_plan(tb, defs, 0, *plan);
+}
+
+void test_parent_coverage() {
+    using namespace ew4::rules::oep_detail;
+    ClusterContext ctx{};
+    ctx.initial_state.friendly_count = 3;
+    const auto id = OepIdentity::simulation;
+    // The winning wait is legal. Three idle permutations of it also rise
+    // when its shallow copies inherit the reply. Keep the other choices.
+    std::array<OepGenome, 9> pop{};
+    for (int i = 0; i < 9; ++i) {
+        auto& g = pop[i];
+        g.order = {0, 1, 2};
+        g.signature = i;
+        g.rank_key = g.ply1_score = 40 - i;
+        if (i > 0 && i < 6) {
+            g.action_idx[0] = static_cast<std::int8_t>(i);
+            ctx.actions[0][i].kind = OepActionKind::move_only;
+        } else {
+            g.ply1_score = 20;
+            g.rank_key = i == 0 ? 41 : 20;
+            g.has_ply2 = i == 0;
+            if (i == 6) g.order = {1, 0, 2};
+            if (i == 7) g.order = {2, 1, 0};
+            if (i == 8) g.order = {0, 2, 1};
+        }
+    }
+    pop[0].signature = 42; // Even a lower signature must not evict the paid wait.
+    OepEvaluationCache cache{};
+    cache.remember(evaluation_key(ctx, pop[0], id), pop[0]);
+    std::array<OepParent, 9> parents{};
+    rank_oep_parents(ctx, pop, &cache, id, parents, 4, 6);
+    for (int i = 0; i < 6; ++i)
+        check(parents[i].genome == &pop[i], "A better score for a copy crowded out a distinct parent");
+    for (int i = 6; i < 9; ++i)
+        check(parents[i].rank == 41 && parents[i].genome == &pop[i],
+              "An idle permutation lost its feedback or its original genes");
+
+    // A genuinely stronger option can still enter. A duplicated proposal
+    // already near the top leaves room for another copy, even after repair.
+    auto changed = pop;
+    changed[0] = pop[1];
+    changed[0].blitz_idx[0] = 1; // Same move with an inactive continuation.
+    changed[0].signature = 0;
+    rank_oep_parents(ctx, changed, &cache, id, parents, 4, 6);
+    check(parents[0].genome == &changed[6] && parents[1].genome == &changed[7] &&
+          parents[2].genome == &changed[0] && parents[3].genome == &changed[2] &&
+          parents[4].genome == &changed[3] && parents[5].genome == &changed[4],
+          "Do not reserve a seat for a particular action or discard all copies");
+}
+
+void test_parent_ranking_is_local() {
+    using namespace ew4::rules::oep_detail;
+    ClusterContext ctx{};
+    ctx.initial_state.friendly_count = 3;
+    ctx.actions[0][1].kind = OepActionKind::move_only;
+    ctx.actions[1][1].kind = OepActionKind::attack_only;
+    ctx.actions[1][1].target_idx = 3;
+    ctx.blitz_options[1][1] = {OepActionKind::attack_only, 4, 1};
+    OepGenome paid{};
+    paid.order = {0, 1, 2};
+    paid.action_idx = {1, 1, 0};
+    paid.ply1_score = -18;
+    paid.rank_key = -968;
+    paid.has_ply2 = true;
+    paid.signature = 44;
+    auto copy = paid;
+    copy.has_ply2 = false;
+    copy.rank_key = -18;
+    auto same = copy;
+    same.order = {2, 0, 1};
+    same.blitz_idx[0] = 1; // No follow-up on a pure move.
+    same.signature = 45;
+    auto other = copy;
+    other.blitz_idx[1] = 1; // A second strike on a different target can matter.
+    other.signature = 46;
+    other.ply1_score = -36;
+    other.rank_key = -36;
+    auto reversed = copy;
+    reversed.order = {1, 0, 2};
+    reversed.signature = 47;
+    reversed.ply1_score = -50;
+    reversed.rank_key = -50;
+
+    const std::array pop{copy, same, other, reversed, paid};
+    std::array<OepParent, pop.size()> parents{};
+    OepEvaluationCache cache{};
+    const auto id = OepIdentity::simulation;
+    cache.remember(evaluation_key(ctx, paid, id), paid);
+    rank_oep_parents(ctx, pop, &cache, id, parents, 2, 4);
+    check(parents[0].genome == &pop[2] && parents[1].genome == &pop[3] &&
+          parents[2].rank == -968 && parents[3].rank == -968 && parents[4].rank == -968,
+          "Copies must share the response without affecting distinct orders or a possible second strike");
+    check(pop[0].rank_key == -18 && !pop[0].has_ply2 && pop[4].has_ply2 && cache.count == 1,
+          "Parent selection must not mark any new evaluation as paid");
+    check(parents[4].genome == &pop[1] && parents[4].genome->blitz_idx[0] == 1,
+          "Breeding must keep the actual genes and signature tie break");
+
+    // A good reply is just as binding as a bad one. Replace only the test cache.
+    auto good = paid;
+    good.rank_key = 32;
+    OepEvaluationCache fresh{};
+    fresh.remember(evaluation_key(ctx, good, id), good);
+    const auto unscored = std::span(pop).first(4);
+    rank_oep_parents(ctx, unscored, &fresh, id, parents, 2, 3);
+    check(parents[0].rank == 32 && parents[1].rank == 32 && parents[2].rank == -36,
+          "A new decision should use its own favorable feedback");
+    rank_oep_parents(ctx, pop, nullptr, id, parents, 2, 4);
+    check(parents[0].genome == &pop[0] && parents[0].rank == -18 && parents[4].rank == -968,
+          "Without decision reuse the original pool order must survive");
+}
+
 void test_movement_without_a_strike(const CombatDefinitions& defs) {
     const CandidateDecision active(0, true);
     auto run = [&](bool support, int defender, int round) {
@@ -679,8 +820,11 @@ void test_movement_without_a_strike(const CombatDefinitions& defs) {
     const auto unused = run(true, 10, 4);
     check(open.ply1_replays == 4 && open.selected_rank == -33,
           "A move was deepened twice solely because of an unused cavalry follow-up");
-    check(shared.ply1_replays <= 6 && shared.selected_rank == -46,
-          "Both the mid round and the final used a single inactive follow-up saving");
+    // The greedy plan still scores -46. Using known replies during breeding
+    // finds the stationary attack after the same opener, within six replays.
+    check(shared.ply1_replays == 6 && shared.baseline_score == -46 && shared.chosen_lead_tile == 12 &&
+          shared.best_ply1_score == 49 && shared.best_ply2_delta == -104 && shared.selected_rank == -39,
+          "The shared inactive follow-up budget or the two-unit comparison regressed");
     check(unused.ply1_replays <= 7 && unused.selected_rank > 356,
           "An unused middle-round comparison should still reach the eligible alternative");
 }
@@ -2645,6 +2789,9 @@ int main() {
     if (CandidateDecision::built) run("test_rollout_movement_order", [&] { test_rollout_movement_order(defs); });
     if (CandidateDecision::built) run("test_single_unit_budget", [&] { test_single_unit_budget(defs); });
     if (CandidateDecision::built) run("test_movement_without_a_strike", [&] { test_movement_without_a_strike(defs); });
+    if (CandidateDecision::built) run("test_parent_feedback", [&] { test_parent_feedback(defs); });
+    run("test_parent_coverage", [&] { test_parent_coverage(); });
+    run("test_parent_ranking_is_local", [&] { test_parent_ranking_is_local(); });
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });

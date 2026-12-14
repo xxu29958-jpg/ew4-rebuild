@@ -343,9 +343,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         selected_fixture_seed = pop[static_cast<std::size_t>(seed_slot)];
 
     const auto better = [](const OepGenome& a, const OepGenome& b) {
-        if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
-        if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
-        return a.signature < b.signature;
+        return OepParent{&a, a.rank_key} < OepParent{&b, b.rank_key};
     };
     auto sort_pop = [&](int count) {
         std::sort(pop.begin(), pop.begin() + count, better);
@@ -358,7 +356,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
         evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
         if (scores) scores->remember(evaluation_key(ctx, g, reply_identity), g);
     };
-    // Keep the original breeding pool and its mid-generation feedback.
     // Deferred alternatives compete only after all finalists have been scored.
     std::optional<decltype(pop)> deferred;
     int original_calls = 1; // greedy baseline
@@ -450,25 +447,27 @@ std::optional<AiPlan> plan_oep_tactical_action(
             sort_pop(pop_size);
         }
 
-        // Keep top E elites verbatim.
+        // The proposal and its paid status survive verbatim. A shallow copy
+        // cannot outrank a known bad reply or miss a known good one.
+        std::array<OepParent, 24> parents;
+        rank_oep_parents(ctx, std::span(pop).first(pop_size), reclaim && scores->count ? &*scores : nullptr,
+                         reply_identity, parents, elites, parent_pool);
         for (int e = 0; e < elites; ++e) {
-            next_pop[static_cast<std::size_t>(e)] = pop[static_cast<std::size_t>(e)];
+            next_pop[static_cast<std::size_t>(e)] = *parents[e].genome;
         }
 
         // Generate P - E offspring via 50% tournament selection + OX1 + Action Crossover + 3 Mutations + Repair.
         auto tournament_pick = [&]() -> const OepGenome& {
             const int i1 = rng.next_int(parent_pool);
             const int i2 = rng.next_int(parent_pool);
-            return (pop[static_cast<std::size_t>(i1)].rank_key >= pop[static_cast<std::size_t>(i2)].rank_key)
-                ? pop[static_cast<std::size_t>(i1)]
-                : pop[static_cast<std::size_t>(i2)];
+            return *(parents[i1].rank >= parents[i2].rank ? parents[i1].genome : parents[i2].genome);
         };
 
         for (int i = elites; i < pop_size; ++i) {
             // Under opt-in mode 2 (n_units >= 4), spend the final offspring slot of the last generation on a
-            // ceteris-paribus relief variant of pop[0] so zero extra Ply-1 evaluations are added.
+            // ceteris-paribus relief variant of the top parent so zero extra Ply-1 evaluations are added.
             if (coord_oep_relief_on && n_units >= 4 && gen == gens - 1 && i == pop_size - 1) {
-                if (auto rel = build_relief_variant(pop[0])) {
+                if (auto rel = build_relief_variant(*parents[0].genome)) {
                     eval_ply1(*rel);
                     budget_relief_cand = *rel;
                     next_pop[static_cast<std::size_t>(i)] = *rel;
