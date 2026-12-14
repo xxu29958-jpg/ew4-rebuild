@@ -67,6 +67,14 @@ struct Panel {
     bool complete;
 };
 
+// A domain that annotates a proposal during play can supply a cheap
+// restore operation. Ordinary const transitions require no snapshot.
+template<class Model, class Candidate>
+auto trial_checkpoint(Model& model, Candidate& candidate) {
+    if constexpr (requires { model.checkpoint(candidate); }) return model.checkpoint(candidate);
+    else return [] {};
+}
+
 template<class Report, class Event>
 void record_event(Report& report, const Event& event) {
     if constexpr (requires { report.record(event); }) report.record(event);

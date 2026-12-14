@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -25,6 +26,7 @@ struct Limits {
     bool diverse;
     int probe_index = -1; // Optional extra root in the fixed-width comparison.
     bool stable_roots = false; // Respect the prefix boundary, then order by the adapter's semantic key.
+    bool reject_unresolved = true; // Legacy reproductions can opt out of the incomplete-response guard.
 };
 
 // The optional root competes under the same cut as everyone else. If it
@@ -102,7 +104,9 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         int ply3_replies = 0;
     };
 
+    using Restore = decltype(trial_checkpoint(model, candidates.front()));
     struct CandTrack {
+        std::optional<Restore> restore{};
         typename Model::Notes notes{};
         Binding best_actor{};
         int worst_binding_val = std::numeric_limits<int>::max();
@@ -120,6 +124,16 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         std::map<int, DrawCacheEntry> cache{};
     };
     std::vector<CandTrack> track(candidates.size());
+    // A play may annotate a proposal before another root truncates the
+    // same draw. Discard those annotations along with the excluded values.
+    const auto settle = [&](const std::vector<int>& pool, bool complete) {
+        if (!config.reject_unresolved) return;
+        for (int i : pool) {
+            auto& restore = track[i].restore;
+            if (!complete && restore) (*restore)();
+            restore.reset();
+        }
+    };
 
     auto pick_worst_rx = [&](const std::vector<Response> &rxs) -> const Response * {
         if (rxs.empty()) return nullptr;
@@ -262,6 +276,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 } else {
                     ++cursor;
                     typename Model::Notes dummy_notes;
+                    if (config.reject_unresolved) tk.restore.emplace(trial_checkpoint(model, c));
                     auto [after, base] = model.play(det, c, dummy_notes);
                     ce.has_ply1 = true;
                     ce.after = std::move(after);
@@ -311,6 +326,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             trial_vals[idx] = val;
             trial_replies[idx] = rep_cnt;
         }
+        settle(pool, all_ok);
         record_event(trace, Panel{Phase::contender, draw_idx, static_cast<int>(pool.size()), all_ok});
         if (all_ok) {
             for (std::size_t idx = 0; idx < pool.size(); ++idx) {
@@ -411,6 +427,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                         } else {
                             ++cursor;
                             typename Model::Notes dummy_notes;
+                            if (config.reject_unresolved) tk.restore.emplace(trial_checkpoint(model, c));
                             auto [after, base] = model.play(det, c, dummy_notes);
                             ce.has_ply1 = true;
                             ce.after = std::move(after);
@@ -472,18 +489,26 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 trial_vals[idx] = val;
                 trial_replies[idx] = rep_tot;
             }
+            settle(finalists, all_ok);
             record_event(trace, Panel{Phase::final_panel, draw_idx, static_cast<int>(finalists.size()), all_ok});
             if (all_ok) {
                 for (std::size_t idx = 0; idx < finalists.size(); ++idx) {
                     const int i = finalists[idx];
-                    auto &c = candidates[static_cast<std::size_t>(i)];
                     auto &tk = track[static_cast<std::size_t>(i)];
                     tk.s3_vals.push_back(trial_vals[idx]);
                     tk.s3_replies += trial_replies[idx];
-                    const auto &ce = tk.cache[draw_idx];
-                    if (ce.has_rx && trial_vals[idx] < tk.worst_binding_val) {
-                        tk.worst_binding_val = trial_vals[idx];
-                        model.bind(c, ce.base, ce.worst_rx, ce.best_counter, draw_idx, tk.best_actor);
+                    // Binding is also an effect. With two contender draws,
+                    // the first upgraded draw can still be rejected if the
+                    // second fails. Publish in original draw order only
+                    // after the whole required prefix has been upgraded.
+                    if (config.reject_unresolved && draw_idx + 1 < stage2_draws) continue;
+                    const int first = config.reject_unresolved && draw_idx + 1 == stage2_draws ? 0 : draw_idx;
+                    for (int d = first; d <= draw_idx; ++d) {
+                        const auto& ce = tk.cache[d];
+                        if (ce.has_rx && tk.s3_vals[d] < tk.worst_binding_val) {
+                            tk.worst_binding_val = tk.s3_vals[d];
+                            model.bind(candidates[i], ce.base, ce.worst_rx, ce.best_counter, d, tk.best_actor);
+                        }
                     }
                 }
                 trace.max_search_depth = std::max(trace.max_search_depth, 4);

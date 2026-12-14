@@ -559,6 +559,11 @@ class TheaterModel {
     void deepen(int limit, int& cursor, Screen& state, JointCandidate& c) {
         deepen_candidate_adversarial(board, defs, country, by_id, routes, capped(limit), cursor, state, c);
     }
+    auto checkpoint(JointCandidate& c) const {
+        // Emergency defense can waive a switch cost on just one sampled
+        // state. Do not carry that waiver into earlier completed samples.
+        return [&c, penalty = c.switch_penalty] { c.switch_penalty = penalty; };
+    }
     auto play(const State& state, JointCandidate& c, Notes& log) {
         return simulate_friendly_action_on_world(board, defs, round, country, visible, state, reserves,
                                                  by_id, routes, config, c, log);
@@ -659,6 +664,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
         std::max(config.min_canonical_root_visits, trial.min_root_visits(country) ? 1 : 0),
         screen_close_gap, trial.screen_mode(country), single_ply, search, use_staged,
         config.staged_signature_diversity || trial.staged_sig_div(country)};
+    limits.reject_unresolved = CandidateDecision::active(country);
     TheaterModel model(board, defs, round, country, visible, belief, sectors, reserves, by_id, routes, config, initial);
     if (CandidateDecision::active(country)) {
         search::schedule_portfolio(limits, trace.candidates, [&](std::size_t i, const JointCandidate& root) {

@@ -219,6 +219,94 @@ void boundary(bool verbose) {
             partial.find(2).total_score == b.find(2).total_score, "partial comparison");
 }
 
+// Route 2 has a competitor on the third lane. A short search only sees
+// blocked lanes. A genuine absence, a cutoff and a paid response differ.
+struct Lanes : Network {
+    bool absent;
+    std::array<int, 3> clear{}, pending{};
+    auto checkpoint(Job& j) {
+        return [this, i = j.id, prior = pending.at(j.id)] { pending.at(i) = prior; };
+    }
+    auto play(State s, const Job& j, Notes& n) {
+        ++pending.at(j.id);
+        return Network::play(s, j, n);
+    }
+    void uncontested(const Job& job) { ++clear.at(job.id); }
+    std::vector<Response> responses(State state, int base, int cap, int& cursor, bool* truncated) const {
+        if (absent || state.job == 1) return {};
+        for (int i = 0; i < 3; ++i) if (!charge_node(cursor, cap, truncated)) return {};
+        return {{state, base - 100, 0}};
+    }
+    std::vector<Counter> counters(Response, int, int&) const { return {}; }
+};
+
+void incomplete_reply() {
+    for (int cap : {3, 6, 7, 8}) for (bool absent : {false, true}) {
+        Report r;
+        r.candidates = {Job(1, 120), Job(2, 180)};
+        Lanes model{{Load::costless}, absent};
+        Limits limits{cap, 4, 2, 0, 25, 0, false, true, false, false};
+        schedule_portfolio(limits, r.candidates, [](std::size_t, const Job& j) { return j.role; });
+        run(model, limits, 2, r);
+        reconcile(r, cap);
+        for (int i : {1, 2}) require(model.pending[i] == r.find(i).root_visits, "aborted change survived");
+        if (cap == 3) {
+            require(r.winner() == 2 && r.adjudication_panel_horizon == 1 && !r.find(1).root_visits,
+                    "no confirmed tree trial should fall back to the screen");
+        } else if (absent) {
+            require(r.winner() == 2 && model.clear[2] > 0, "genuinely unopposed");
+        } else {
+            require(r.winner() == 1 && !model.clear[2], "incomplete reply credited as unopposed");
+            if (cap == 6) require(r.find(2).nodes_evaluated == 4 && !r.find(2).root_visits &&
+                                 !r.trials.back().complete && r.adjudication_finalists == 1, "missing charge");
+            else require(r.find(2).root_visits == 1 && r.find(2).total_score == 80, "observed response");
+        }
+    }
+}
+
+struct Annotated : Network {
+    std::array<int, 10> last{}, bindings{};
+    bool fail_upgrade = false;
+    auto checkpoint(Job& job) {
+        return [this, id = job.id, saved = last[job.id]] { last[id] = saved; };
+    }
+    auto play(State s, const Job& j, Notes& notes) {
+        last[j.id] = s.draw;
+        return Network::play(s, j, notes);
+    }
+    std::vector<Response> follow(Counter c, int cap, int& cursor, bool* truncated) const {
+        if (!fail_upgrade) return Network::follow(c, cap, cursor, truncated);
+        if (c.state.draw == 1) {
+            // All routes remain blocked through the end of the slice.
+            while (charge_node(cursor, cap, truncated)) {}
+            return {};
+        }
+        if (!charge_node(cursor, cap, truncated)) return {};
+        return {{c.state, c.score - 100, 1}};
+    }
+    void bind(Job& j, int, Response, Counter, int, Binding&) { ++bindings[j.id]; }
+};
+
+void incomplete_panel() {
+    for (bool fail_upgrade : {false, true}) {
+        Report r;
+        r.candidates = {Job(1, 120), Job(2, 118)};
+        if (!fail_upgrade) for (int i = 3; i <= 8; ++i) r.candidates.emplace_back(i, i <= 6 ? 70 - i : 9 - i);
+        Annotated model{{Load::partial}};
+        model.fail_upgrade = fail_upgrade;
+        Limits limits{96, 4, 8, 0, 25, 0, false, true, true, false};
+        if (!fail_upgrade) limits.screen_mode = 1;
+        run(model, limits, r.candidates.size(), r);
+        reconcile(r, 96);
+        require(!r.panels.back().complete && r.adjudication_panel_draws == 2, "partial panel accepted");
+        require(r.adjudication_panel_horizon == (fail_upgrade ? 3 : 4), "wrong comparison basis");
+        for (int i : {1, 2}) {
+            require(model.last[i] == 1, "annotation from an excluded panel");
+            require(model.bindings[i] == 1, "binding from a discarded upgrade");
+        }
+    }
+}
+
 void ordering(bool verbose) {
     int checks = 0;
     for (int n : {4, 6, 7, 8}) for (int wide : {0, 1, 3}) for (int budget : {64, 78, 90, 95, 96, 97, 128})
@@ -276,6 +364,8 @@ int main(int argc, char**) {
     try {
         boundary(argc > 1);
         ordering(argc > 1);
+        incomplete_reply();
+        incomplete_panel();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

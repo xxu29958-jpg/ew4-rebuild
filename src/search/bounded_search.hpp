@@ -45,6 +45,7 @@ inline int lower_quartile(const IsNode &node, const std::vector<ReturnSample> &s
 template <typename Key>
 std::pair<int, int> select_child(std::vector<IsNode> &arena, int parent, int count, Key key, bool maximize) {
     int first_new = -1, choice = -1, selected_node = -1;
+    std::pair<int, int> pending{-1, -1};
     double best = -std::numeric_limits<double>::infinity();
     for (int i = 0; i < count; ++i) {
         const int action = key(i);
@@ -57,6 +58,12 @@ std::pair<int, int> select_child(std::vector<IsNode> &arena, int parent, int cou
         }
         auto &node = arena[child];
         ++node.availability;
+        // A previous attempt may have exhausted its slice before observing
+        // any reply. Try fresh siblings first. Never divide by zero visits.
+        if (node.visits == 0) {
+            if (pending.first < 0) pending = {i, child};
+            continue;
+        }
         const double exploitation = static_cast<double>(maximize ? node.sum : -node.sum) / node.visits;
         const double ucb = exploitation + 45.0 * std::sqrt(std::log(node.availability) / node.visits);
         if (ucb > best) {
@@ -71,6 +78,7 @@ std::pair<int, int> select_child(std::vector<IsNode> &arena, int parent, int cou
         arena[parent].first_child = idx;
         return {first_new, idx};
     }
+    if (pending.first >= 0) return pending;
     return {choice, selected_node};
 }
 
@@ -281,11 +289,16 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             int depth = 1;
             int eval_cursor = trace.nodes_evaluated + 1; // +1 for Ply-1 forward simulation below
             typename Model::Notes notes;
+            auto restore = trial_checkpoint(model, c);
             auto [after, base] = model.play(det, c, notes);
             int value = base;
-            auto reactions = eval_cursor < transitions.max_node_budget
-                                 ? model.responses(after, base, transitions.max_node_budget, eval_cursor, nullptr)
+            bool cut = eval_cursor >= transitions.max_node_budget;
+            auto reactions = !cut
+                                 ? model.responses(after, base, transitions.max_node_budget, eval_cursor,
+                                                   config.reject_unresolved ? &cut : nullptr)
                                  : std::vector<typename Model::Response>{};
+            const bool unknown = config.reject_unresolved && config.max_adversary_responses > 0 &&
+                                 cut && reactions.empty();
             cand_replies[i] += static_cast<int>(reactions.size());
             if (!reactions.empty()) {
                 const auto [r, child] = select_child(
@@ -325,21 +338,27 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 } else {
                     value = std::min(base, model.value(rx));
                 }
-            } else {
+            } else if (!unknown) {
                 model.uncontested(c);
             }
-            for (int k = 0; k < depth; ++k) {
-                auto &node = arena[path[k]];
-                backpropagate(node, value, samples);
+            if (unknown) {
+                // No response found before cutoff is not evidence of safety.
+                // Charge this iteration but retain only supported samples.
+                restore();
+            } else {
+                for (int k = 0; k < depth; ++k) {
+                    auto &node = arena[path[k]];
+                    backpropagate(node, value, samples);
+                }
+                backpropagate(arena.front(), value, samples);
+                cand_max_ply[i] = std::max(cand_max_ply[i], depth);
             }
-            backpropagate(arena.front(), value, samples);
-            cand_max_ply[i] = std::max(cand_max_ply[i], depth);
             const int spent = std::max(1, eval_cursor - trace.nodes_evaluated);
             trace.max_search_depth = std::max(trace.max_search_depth, depth);
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
             record_event(trace, Trial{Phase::tree, i, draw, trace.nodes_evaluated - spent,
-                                      trace.nodes_evaluated, transitions.max_node_budget, 0, value, true});
+                                      trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown});
             ++iterations;
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
             if (budget - trace.nodes_evaluated < min_tail) break;
@@ -350,7 +369,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         int visited_roots = 0;
         for (int i : legal) {
             auto &c = candidates[i];
-            if (roots[i] < 0) {
+            if (roots[i] < 0 || arena[roots[i]].visits == 0) {
                 c.search_horizon = 1;
                 c.allocator_stage_reached = 1;
                 continue;
@@ -373,7 +392,19 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         trace.adjudication_finalists = visited_roots;
         trace.adjudication_panel_horizon = trace.max_search_depth;
         trace.adjudication_panel_reply_cap = config.max_adversary_responses;
-        if (iterations) std::erase_if(legal, [&](int i) { return roots[i] < 0; });
+        if (visited_roots > 0) {
+            std::erase_if(legal, [&](int i) { return roots[i] < 0 || arena[roots[i]].visits == 0; });
+        } else if (iterations) {
+            trace.adjudication_mode = "tree_screen_fallback";
+            trace.adjudication_panel_reply_cap = 0;
+            trace.adjudication_finalists = static_cast<int>(legal.size());
+            trace.adjudication_panel_draws = 1;
+            for (int i : legal) {
+                auto& c = candidates[i];
+                c.belief_draws = c.effective_visits = c.risk_support = 1;
+                model.finish_screen(c, screens[i]);
+            }
+        }
     }
     trace.chosen_candidate_id = *std::max_element(legal.begin(), legal.end(), [&](int a, int b) {
         const auto& x = candidates[a];
