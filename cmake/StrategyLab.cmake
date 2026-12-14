@@ -10,6 +10,10 @@ endforeach()
 unset(lab_root)
 
 function(strategy_lab_add_tests)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME portable-module-boundaries COMMAND "${Python3_EXECUTABLE}" -B -I -S
+                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_modules.py")
+    endif()
     # The search fixtures cannot even see the math headers. The others use both.
     set(search_only bounded-search group-selection evolution portfolio)
     foreach(test IN ITEMS ${search_only} risk-random probability spatial allocation forecast methods itinerary cover mixture)

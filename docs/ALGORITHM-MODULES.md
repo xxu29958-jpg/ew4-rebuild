@@ -1,0 +1,63 @@
+# 算法复用清单
+
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 21 个 C++20 头文件和 15 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+
+## 决策与搜索
+
+| 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
+|---|---|---|---|---|
+| [search/bounded_search.hpp](../src/search/bounded_search.hpp) | 有限树、初筛与组合调度 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
+| [search/panel_search.hpp](../src/search/panel_search.hpp) | 共同抽样、逐轮淘汰、费用回传 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/headroom94.md) |
+| [search/results.hpp](../src/search/results.hpp) | 候选、访问、阶段、试算记录 | [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) | [planner.hpp](../examples/dispatch/planner.hpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
+| [search/risk.hpp](../src/search/risk.hpp) | 经验分布下尾均值与风险合成 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
+| [search/adversary.hpp](../src/search/adversary.hpp) | 预算内对手回应、延伸与状态复用 | [ai_oep_rollout](../src/rules/ai_oep_rollout.cpp) | [planner](../examples/dispatch/planner.cpp) | [配送仅复用计费。延伸复用另验](../evidence/ai-coordination-20261212/response110.md) |
+| [search/assignment.hpp](../src/search/assignment.hpp) | 可达分配、准入与按承诺去重 | [theater_joint_tree](../src/rules/theater_joint_tree.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/root115.md) |
+| [search/group_selection.hpp](../src/search/group_selection.hpp) | 先按组比较，再为有机会胜出的组求解 | [ai_production_plan](../src/rules/ai_production_plan.cpp) | [generate](../examples/dispatch/generate.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
+| [search/evolution.hpp](../src/search/evolution.hpp) | 筛选、重排、精英与父代、深入复评 | [ai_oep_tactics](../src/rules/ai_oep_tactics.cpp) | [generate](../examples/dispatch/generate.cpp) | [补位额度与入城语义只在原游戏](../evidence/ai-coordination-20261212/entry111.md) |
+| [search/permutation.hpp](../src/search/permutation.hpp) | 受限序列交叉、变异与先释放后占用 | [ai_oep_search](../src/rules/ai_oep_search.cpp) | [generate](../examples/dispatch/generate.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
+
+## 数值、空间、概率与表现
+
+| 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
+|---|---|---|---|---|
+| [algorithms/random.hpp](../src/algorithms/random.hpp) | 确定性抽样、分流、组合散列 | [strategy_random.hpp](../src/rules/strategy_random.hpp) | [rules](../examples/dispatch/rules.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
+| [algorithms/probability.hpp](../src/algorithms/probability.hpp) | 离散后验、整数舍入与状态转移 | [theater_belief](../src/rules/theater_belief.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
+| [algorithms/mixture.hpp](../src/algorithms/mixture.hpp) | 互斥解释、负观测、来源边缘分布 | [theater_belief](../src/rules/theater_belief.cpp) | [traffic](../examples/dispatch/traffic.cpp) | [配送前向在线，来源追溯离线](../evidence/ai-coordination-20261212/mixture112.md) |
+| [algorithms/graph.hpp](../src/algorithms/graph.hpp) | 连通、可达、半径与有界距离 | [theater_belief_propagation](../src/rules/theater_belief_propagation.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
+| [algorithms/partition.hpp](../src/algorithms/partition.hpp) | 带权二中心与局部归属 | [theater_scsa](../src/rules/theater_scsa.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
+| [algorithms/wavefront.hpp](../src/algorithms/wavefront.hpp) | 小整数有向边的反向距离 | [ai_oep_wavefront](../src/rules/ai_oep_wavefront.cpp) | [network](../examples/dispatch/network.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
+| [algorithms/itinerary.hpp](../src/algorithms/itinerary.hpp) | 单程有序展开、定长前沿和多期路线 | [theater_reachability.hpp](../src/rules/theater_reachability.hpp) | [timetable](../examples/dispatch/timetable.cpp) | [配送只用于时刻表和条件核验](../evidence/ai-coordination-20261212/transit117.md) |
+| [algorithms/allocation.hpp](../src/algorithms/allocation.hpp) | 容量、分摊、重复绑定与抵达估值 | [country_turn](../src/rules/country_turn.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
+| [algorithms/cover.hpp](../src/algorithms/cover.hpp) | 两项前置条件和同一来源不可重复分配 | [ai_oep_clearance](../src/rules/ai_oep_clearance.cpp) | [regions](../examples/dispatch/regions.cpp) | [配送为离线可行性审查](../evidence/ai-coordination-20261212/cover108.md) |
+| [algorithms/forecast.hpp](../src/algorithms/forecast.hpp) | 相对价值、概率、特征转换与连续量 | [theater_scsa_geometry](../src/rules/theater_scsa_geometry.cpp) | [outlook_test](../examples/dispatch/outlook_test.cpp) | [配送报价用期望值，跨期预测离线](../evidence/ai-coordination-20261212/vectors116.md) |
+| [algorithms/bayesian.hpp](../src/algorithms/bayesian.hpp) | 标准化、逻辑回归、岭回归与不确定性 | [calibrated_combat_model](../src/rules/calibrated_combat_model.cpp) | [estimate.hpp](../examples/dispatch/estimate.hpp) | [对照](../evidence/ai-coordination-20261212/deployment114.md) |
+| [algorithms/motion.hpp](../src/algorithms/motion.hpp) | 运动采样与转向插值 | [battle_motion](../src/presentation/battle_motion.cpp) | [network](../examples/dispatch/network.cpp) | [仅用于表现](../evidence/ai-coordination-20261212/methods80.md) |
+
+## 训练、校准与对照研究
+
+本组全部为离线工具。三个入口在研究账本内重算已有证据。正式客户端不加载 Python、外部模型或实验数据。
+
+| 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
+|---|---|---|---|---|
+| [strategy_lab/observations.py](../tools/strategy_lab/observations.py) | 有序观测、整数标识和去重 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/harvest113.md) |
+| [strategy_lab/bayesian.py](../tools/strategy_lab/bayesian.py) | 似然、正则、校准和估计 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
+| [strategy_lab/calibration.py](../tools/strategy_lab/calibration.py) | 任务、分组、训练与留出 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
+| [strategy_lab/cpp_export.py](../tools/strategy_lab/cpp_export.py) | 按任务生成部署头文件 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
+| [strategy_lab/deployment.py](../tools/strategy_lab/deployment.py) | 参数舍入、缺值与部署误差复算 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [outlook](../examples/dispatch/outlook.py) | [对照](../evidence/ai-coordination-20261212/deployment114.md) |
+| [strategy_lab/diversity.py](../tools/strategy_lab/diversity.py) | MAP-Elites、下尾代价、续训 | [map_elites_doctrines](../tools/map_elites_doctrines.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
+| [strategy_lab/optimization.py](../tools/strategy_lab/optimization.py) | 区间损失与 CMA-ES | [metagame_alpha_rank](../tools/metagame_alpha_rank.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
+| [strategy_lab/alpha_rank.py](../tools/strategy_lab/alpha_rank.py) | 策略平稳分布与参数扫描 | [alpha_rank_dynamics](../tools/alpha_rank_dynamics.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/relay90.md) |
+| [strategy_lab/league.py](../tools/strategy_lab/league.py) | 完整矩阵、换位与统计 | [metagame_alpha_rank](../tools/metagame_alpha_rank.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/relay90.md) |
+| [strategy_lab/competition.py](../tools/strategy_lab/competition.py) | 同输入机会核算与普通候选对比 | [verify-portfolio84](../evidence/ai-coordination-20261212/verify-portfolio84.py) | [adapter](../examples/dispatch/adapter.py) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
+| [strategy_lab/panels.py](../tools/strategy_lab/panels.py) | 共同轮次、可恢复范围和启动门槛 | [verify-headroom94](../evidence/ai-coordination-20261212/verify-headroom94.py) | [ledger](../examples/dispatch/ledger.py) | [对照](../evidence/ai-coordination-20261212/envelope102.md) |
+| [strategy_lab/replay.py](../tools/strategy_lab/replay.py) | 按唯一标识逐条核对记录 | [verify-transfer75](../evidence/ai-coordination-20261212/verify-transfer75.py) | [witness](../examples/dispatch/witness.py) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
+| [strategy_lab/artifacts.py](../tools/strategy_lab/artifacts.py) | 实验身份、摘要与完整结果复用 | [observation_runs](../tools/observation_runs.py) | [adapter](../examples/dispatch/adapter.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
+| [strategy_lab/statistics.py](../tools/strategy_lab/statistics.py) | 配对差、按独立组整体重采样 | [observatory_v2_stats](../tools/endgame_core/observatory_v2_stats.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
+| [strategy_lab/validation.py](../tools/strategy_lab/validation.py) | 指标有效性、缺失与结论 | [common](../tools/v34_eval/common.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/relay90.md) |
+
+## 接入方保留的工作
+
+- 1805 继续定义国家关系、指挥权限、可见地图与历史观测、经济和征募、兵种和任务、可执行目标、结算、存档布局与玩法胜负。配送网络独立定义容量、争单、报价、交通与回款。把适用规则产生的事实投影给算法，命令分别经过各自的权威提交入口。
+- 训练头的结构、特征语义、缺值策略、裁剪、阈值和已发布参数各自绑定。可共享拟合、误差与预测算法。没有通用的 1805 权重包。配送早期负载对新路网的预测未证实优于均值，不作为上线依据。
+- 模块的声明依赖和独立编译由[隔离检查](../tests/portable_modules.py)验证。文件清单由[导出器](../tools/export_strategy_lab.py)核对。两者不检查每个模板在所有可能规则下的含义，也不能替代合法性、预算和两方行动对照。
+- [候选竞争](../evidence/ai-coordination-20261212/portfolio84.md)、[战术补位](../evidence/ai-coordination-20261212/entry111.md)、[结算与跨图验证](../evidence/ai-coordination-20261212/transit117.md)各有不同的适用范围。迁移并不自动证明高难度、长局表现或移动设备验收通过。

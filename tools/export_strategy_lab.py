@@ -1,4 +1,4 @@
-"""Export an isolated C++20 / Python research kit from committed sources, never the worktree."""
+"""Export a C++20 / Python research kit or a library subset from Git or a verified kit."""
 from __future__ import annotations
 
 import argparse
@@ -8,12 +8,17 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from strategy_modules import select  # noqa: E402
+
 RECORDS = "evidence/ai-coordination-20261212/"
 FIXTURES = ("bounded_search", "group_selection", "evolution", "portfolio",
             "risk_random", "probability", "spatial", "allocation", "forecast", "methods", "itinerary", "cover", "mixture")
 INCLUDE = {"cmake/StrategyLab.cmake", "tools/export_strategy_lab.py", "tests/portable_panels.py",
+           "tools/strategy_modules.py", "tests/portable_modules.py", "tests/portable_research.py",
            "tests/portable_calibration.py", "tests/portable_calibration_test.cpp",
            "examples/dispatch/CMakeLists.txt", "examples/dispatch/README.md",
            "examples/dispatch/events.tsv", "examples/dispatch/networks.txt",
@@ -39,7 +44,7 @@ def git(*args, data=None):
     return subprocess.run(["git", "-C", ROOT, *args], check=True, input=data, stdout=subprocess.PIPE).stdout
 
 
-def collect(revision):
+def collect(revision, *, library=False):
     commit = git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
     check(re.fullmatch("[0-9a-f]{40,64}", commit), "bad revision")
     # No archive extraction, checkout filters, unstaged content, links or submodules.
@@ -50,12 +55,14 @@ def collect(revision):
             continue
         meta, path = line.split(b"\t", 1)
         name = path.decode("utf8", "surrogateescape")
-        if not accepts(name):
+        if not accepts(name) or (library and not (name == "cmake/StrategyLab.cmake" or
+                                                   any(re.fullmatch(p, name) for p in MODULES[:2]))):
             continue
         mode, kind, oid = meta.split()
         check(mode in {b"100644", b"100755"} and kind == b"blob", f"non-regular entry {name}")
         objects[name] = oid
-    check(INCLUDE <= objects.keys(), f"missing inputs {sorted(INCLUDE - objects.keys())}")
+    if not library:
+        check(INCLUDE <= objects.keys(), f"missing inputs {sorted(INCLUDE - objects.keys())}")
     content = BytesIO(git("cat-file", "--batch", data=b"\n".join(objects.values()) + b"\n"))
     files = {}
     for name, oid in objects.items():
@@ -70,24 +77,36 @@ def collect(revision):
 
 def verify(folder):
     doc = json.loads((folder / "SOURCE.json").read_bytes())
-    check(doc["format"] == 1 and re.fullmatch("[0-9a-f]{40,64}", doc["commit"]), "bad manifest")
-    check(INCLUDE <= doc["inputs"].keys(), "missing manifest entries")
+    check(doc["format"] in (1, 2) and re.fullmatch("[0-9a-f]{40,64}", doc["commit"]), "bad manifest")
+    if doc["format"] == 1:
+        check(INCLUDE <= doc["inputs"].keys(), "missing manifest entries")
+    files = {}
     for name, digest in doc["inputs"].items():
         check(accepts(name), "invalid source path")
         path = folder / name
         check(path.resolve().is_relative_to(folder.resolve()) and not path.is_symlink(), "linked source")
-        check(sha256(path.read_bytes()).hexdigest() == digest, "changed source " + name)
+        files[name] = path.read_bytes()
+        check(sha256(files[name]).hexdigest() == digest, "changed source " + name)
+    if doc["format"] == 2:
+        components, expected = select(files, doc["components"])
+        check(components == doc["components"] and expected == files, "invalid library contents")
     for sub in ("src", "tools", "examples", "cmake", "tests", "evidence"):
         for path in (folder / sub).rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
                 check(path.relative_to(folder).as_posix() in doc["inputs"], "unrecorded input " + str(path))
-    print("verified source", doc["commit"], len(doc["inputs"]), "files")
+    print("verified source", doc["commit"], len(files), "files")
+    return doc["commit"], files
 
 
-def export(folder, revision):
-    commit, files = collect(revision)
-    folder.mkdir(parents=True, exist_ok=False)
+def export(folder, revision="HEAD", *, library=None, from_kit=None):
+    commit, files = collect(revision, library=library is not None) if from_kit is None else verify(from_kit)
     info = dict(format=1, commit=commit, inputs={})
+    if library is not None:
+        roots, files = select(files, library)
+        info.update(format=2, components=roots)
+    elif from_kit is not None:
+        raise ValueError("use --library to select components from an existing kit")
+    folder.mkdir(parents=True, exist_ok=False)
     for name, body in files.items():
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,8 +124,13 @@ if __name__ == "__main__":
     option = parser.add_mutually_exclusive_group()
     option.add_argument("--verify", action="store_true", help="Offline source check, no Git required")
     option.add_argument("--revision", default="HEAD")
+    option.add_argument("--from-kit", type=Path, help="Use an already exported and verified source directory")
+    parser.add_argument("--library", nargs="*", metavar="MODULE",
+                        help="Only the library (all, or e.g. search/bounded_search.hpp strategy_lab/calibration.py)")
     args = parser.parse_args()
+    if args.verify and args.library is not None:
+        parser.error("use either --verify or --library")
     if args.verify:
         verify(args.folder)
     else:
-        export(args.folder, args.revision)
+        export(args.folder, args.revision, library=args.library, from_kit=args.from_kit)

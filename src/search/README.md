@@ -8,6 +8,8 @@
 | 先比较来源，仅为有机会领先的来源准备可行选项 | [select_group](group_selection.hpp) | [交付时段与承运方](../../tests/group_selection_test.cpp) | [征募报价](../rules/ai_production_plan.cpp) |
 | 组合方案需要多代筛选、反馈和有限的深入比较 | [evolve、rank_parents、refill_finalists](evolution.hpp) | [作业排程](../../tests/evolution_test.cpp) | [战术调度](../rules/ai_oep_tactics.cpp)、[行动等价](../rules/ai_oep_internal.hpp)与[父代反馈](../rules/ai_oep_search.cpp) |
 
+[完整清单](../../docs/ALGORITHM-MODULES.md)还包括对抗回应、承诺去重、可达性分配、风险、序列重排与观测记录。只取有限搜索时可用[按需导出](../../examples/dispatch/README.md#按需取出公共代码)。只需要 bounded_search.hpp、panel_search.hpp、results.hpp 和 risk.hpp。它们可以脱离游戏与离线工具编译。
+
 ## 接入顺序
 
 1. 选与问题匹配的示例，从只含该头文件及同目录依赖的环境开始。示例里的状态、选项和评分属于接入方。无需引入游戏资源，也无需实现未使用的搜索方式。
@@ -31,6 +33,8 @@
 - `review` 负责按本次预算取得深入结果。`rank` 把只读的当前代投影成临时父代视图。视图中 `genome` 指向本代的原提案，`rank` 是当前比较值，`key` 表示等价性。可用 `rank_parents` 将已有反馈用于本代。原提案和费用归属不变。保留精英区与父代池中不同选择的数量，具体哪些提案进入下一轮由排序决定。
 - `breed` 每次返回一个已评分的子代。它收到领先方案、是否为最后一席、选择父代的函数。每次选择抽两个父代，同分取先抽到的一个。需要两个父代时，分成两句取值以明确随机数次序。不得在回调外保存临时引用。
 - `refill_finalists` 先保留不同的入围方案。同一等价键的多个代表由接入方决定保留哪一个。常规名额重复才可补入其他选择，额外提案重复不会扩大预算。能复用一次计算，与拥有两次额外比较机会是两回事。
+
+若在完整比较后还有成对的真实余量，可用 [review_spares](evolution.hpp) 核算额外尝试。调用方要证明哪些计算已节省，并把每次尝试计入消耗。1805 的[补位对照](../../evidence/ai-coordination-20261212/entry111.md)保留原深入请求后才动用余量。
 
 ## 如何检查
 

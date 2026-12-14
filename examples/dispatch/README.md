@@ -119,6 +119,24 @@ python -B -I -S tools/export_strategy_lab.py ../relay-source
 python -B -I -S tools/export_strategy_lab.py . --verify
 ```
 
+## 按需取出公共代码
+
+从已解压的完整源码或演示包执行。用 `--library` 单独取出公共库，后面也可列所需文件。只要函数的声明依赖就会一起带出，包括生成 C++ 预测器时要用的头文件。不需要执行 Git。每个目标都用新目录。
+
+```text
+python -B -I -S tools/export_strategy_lab.py ../library --from-kit . --library
+python -B -I -S tools/export_strategy_lab.py ../search-only --from-kit . --library search/bounded_search.hpp
+python -B -I -S tools/export_strategy_lab.py ../training --from-kit . --library strategy_lab/calibration.py strategy_lab/deployment.py
+python -B -I -S tools/export_strategy_lab.py ../training --verify
+python -B -I -S tests/portable_modules.py --json
+```
+
+在原仓库中去掉 `--from-kit .` 即从已提交版本读取。仅导出库时不带游戏、模型参数、对局、素材、示例、测试或导出脚本。包内 SOURCE.json 的 components 列出选择的模块，inputs 为完整依赖和摘要。用完整包的导出脚本核对。清单可以发现文件变动，独立的发行摘要仍需从包外取得。
+
+- C++ 项目包含导出的 cmake/StrategyLab.cmake，按选择链接 `strategy_lab::algorithms` 或 `strategy_lab::search`。搜索包只包含搜索算法所需的头文件。调用方提供候选、代价、比较、观测与提交接口。
+- Python 3.10 以上将导出目录下的 tools 加入模块查找路径。例如 `from strategy_lab.calibration import Task, holdout`。Python 预测器的生成代码另需 `strategy_lab/cpp_export.py`。运行 C++ 预测不需要 Python。
+- `tests/portable_modules.py` 将每个 Python 模块及其直接或间接依赖单独复制后导入，同时检查 C++ 引用。加 `--compiler cl.exe` 或 `--compiler clang++` 逐头编译。编译器需要在终端可用。生产项目可只带公共代码，完整包保留示例与回归工具。
+
 ## 原始命令、训练与实验
 
 以下两条示例使用 Windows PowerShell。默认演示用 canal 4215 和甲方先手。控制台输入为每行一局，依次给出路网、种子、先手、甲方策略、乙方策略。六个策略值按顺序表示尾部风险比例、希望保留的资金、远期折减、争单偏好、是否使用训练模型、是否提出额外区域方案。后两项用 0 或 1。每次决策最多 96 个搜索节点，可不花完。每天两方各提交一次，车辆出发即付成本，只有最先准时到达者收款，同日到达由先手获款。
