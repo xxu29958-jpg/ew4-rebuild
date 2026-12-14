@@ -1,10 +1,12 @@
 # 1805 AI 分阶段验证 · 2026-12-12
 
+当前试玩见 [cc2f141 被挡住的走法与双方应变](blocked53.md)、[逐步记录与双端证据](blocked53-method.md)和[离线核验](verify-blocked53.py)。三轮同输入保留原有比较，消除 511 次重复，补看 109 个不同走法。两轮试玩还包含下列父代修正。
+
 [父代反馈与两版攻防](parents52.md) · [核对表格](verify-parents52.py)。adb40f5 处理 [#95](https://github.com/xxu29958-jpg/ew4-rebuild/issues/95)，起始落点被占的另一类重复计算见 [#96](https://github.com/xxu29958-jpg/ew4-rebuild/issues/96)。
 
-[巴伐利亚进城与补防](innsbruck51.md)补全当前试玩两轮中双方的实发命令与城主，另查下一代筛选时相同行动的两种分数 [#95](https://github.com/xxu29958-jpg/ew4-rebuild/issues/95)。
+[巴伐利亚进城与补防](innsbruck51.md)补全 854f034 试玩两轮中双方的实发命令与城主，另查下一代筛选时相同行动的两种分数 [#95](https://github.com/xxu29958-jpg/ew4-rebuild/issues/95)。
 
-当前试玩见[854f034 盟军调动与敌情抽样](draw50.md)和[离线核查](verify-draw50.py)。上一版见[c8312c2 战区付款与运输落点](transport48.md)和[对应复核](verify-transport48.py)。
+上一版见[854f034 盟军调动与敌情抽样](draw50.md)和[离线核查](verify-draw50.py)。更早版本见[c8312c2 战区付款与运输落点](transport48.md)和[对应复核](verify-transport48.py)。
 
 [bea5a25 骑兵连击与普通候选](choice47.md)和[该版复核](verify-choice47.py)仍保留。[dd3380a 等待顺序与普通战术方案](diversity45.md)、[3e45c89 指令与合法落点](directive44.md)、[61bdc77 通行与预备队接续](return43.md)及[00536af 国家层 96 节点预算](budget96.md)保留各自对照。[上一版离线复核](verify-diversity45.py)仍可独立运行。
 
