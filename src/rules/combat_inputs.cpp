@@ -1,4 +1,5 @@
 #include "rules/combat_inputs.hpp"
+#include "rules/combat_factors.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/fortification_mechanics.hpp"
@@ -227,14 +228,6 @@ std::int32_t adjacent_bonus(const CombatSnapshot& position, const CombatDefiniti
     return checked_sum(sum);
 }
 
-bool ignores_terrain(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
-                     ArmyCategory category) {
-    if (category == ArmyCategory::infantry) return commander_has_skill(definitions, unit, 14);
-    if (category == ArmyCategory::cavalry) return commander_has_skill(definitions, unit, 9);
-    if (category == ArmyCategory::artillery) return commander_has_skill(definitions, unit, 5);
-    return false;
-}
-
 DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                 std::int32_t from, std::int32_t to, bool counterattack,
                                 const TileRelocation* reloc = nullptr) {
@@ -244,54 +237,22 @@ DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefin
     const auto& target = unit_at(position, to, reloc);
     const auto& source_definition = army(definitions, source);
     const auto& target_definition = army(definitions, target);
-    constexpr std::array<std::array<float, 5>, 6> weapon_factors{{
-        {1.0f, 1.0f, 1.0f, 0.9f, 0.8f},
-        {1.0f, 1.0f, 1.0f, 1.25f, 1.2f},
-        {1.3f, 1.45f, 1.0f, 0.9f, 0.8f},
-        {0.95f, 0.85f, 0.95f, 1.25f, 1.2f},
-        {1.1f, 1.2f, 1.0f, 1.5f, 1.5f},
-        {1.0f, 1.0f, 1.0f, 0.9f, 0.8f}
-    }};
+    const auto site = [](const CombatTileSnapshot& tile) {
+        return damage_detail::Site{tile.construction ? tile.construction->type : -1,
+                                   tile.terrain_id == 1, tile.vegetation != 0};
+    };
+    const bool at_sea = source_tile.terrain_id == 1 && source_definition.category != ArmyCategory::navy;
     DamageDirectionInput result;
-    result.multiplier = weapon_factors[static_cast<std::size_t>(source_definition.weapon)]
-                                      [static_cast<std::size_t>(target_definition.category)];
-    if (source_tile.terrain_id == 1 && source_definition.category != ArmyCategory::navy
-        && !commander_has_skill(definitions, source, 17) && !commander_has_item_function(definitions, source, 12)) {
-        result.multiplier *= 0.8f;
-    }
-    if (source.equipment == OrdnanceId::gribeauval_carriage) result.multiplier *= 1.14f;
-    if (source.equipment == OrdnanceId::siege_mortar && (target_tile.construction || target_definition.category == ArmyCategory::fort))
-        result.multiplier *= 1.45f;
-    if (source.equipment == OrdnanceId::rifled_carbine && (source_tile.vegetation || source_tile.construction))
-        result.multiplier *= 1.18f;
-    if (source.equipment == OrdnanceId::heavy_cuirass) result.multiplier *= 1.12f;
-    if (target.equipment == OrdnanceId::heavy_cuirass) result.multiplier *= .82f;
-    if (target_definition.category == ArmyCategory::navy && commander_has_skill(definitions, target, 16)) {
-        result.multiplier *= 0.9f;
-    }
-    if (target_definition.category == ArmyCategory::fort && commander_has_skill(definitions, source, 4)) {
-        result.multiplier *= 1.5f;
-    }
-    if (source_definition.type == 12) {
-        if (target_definition.category == ArmyCategory::fort) {
-            result.multiplier *= 1.8f;
-        } else if (target_tile.construction) {
-            // Preserve the x86_64 asymmetry at 0x8176f: on a counterattack the
-            // building-type query uses the source tile, despite the target check.
-            const auto& checked_tile = counterattack ? source_tile : target_tile;
-            const auto type = checked_tile.construction ? checked_tile.construction->type : -1;
-            if (type != 4) result.multiplier *= 1.4f;
-        }
-    }
-    if (source_definition.type == 21) {
-        if (target_definition.category == ArmyCategory::navy) {
-            result.multiplier += result.multiplier;
-        } else if (target_tile.terrain_id != 1) {
-            result.multiplier *= 0.5f;
-        }
-    }
+    result.multiplier = damage_detail::direction_factor(
+        {source_definition.category, source_definition.weapon, source_definition.type, source.equipment,
+         at_sea && (commander_has_skill(definitions, source, 17) ||
+                    commander_has_item_function(definitions, source, 12)),
+         target_definition.category == ArmyCategory::fort && commander_has_skill(definitions, source, 4)},
+        {target_definition.category, target.equipment,
+         target_definition.category == ArmyCategory::navy && commander_has_skill(definitions, target, 16)},
+        site(source_tile), site(target_tile), counterattack);
     result.multiplier *= fortification_assault_multiplier(position, from, to, source_definition.category, reloc);
-    if (!ignores_terrain(definitions, source, source_definition.category)) {
+    if (!damage_detail::ignores_terrain(definitions, source, source_definition.category)) {
         result.target_defense_reduction = tile_defense_reduction(position, definitions, to,
             source_definition.category, commander_has_skill(definitions, source, 29), reloc);
     }
@@ -373,15 +334,10 @@ DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const Combat
     result.strength = unit.strength;
     result.maximum_strength = unit.maximum_strength;
     result.grade = type.grade;
-    result.minimum_attack = type.minimum_attack;
-    result.maximum_attack = type.maximum_attack;
-    if (category < 3) {
-        constexpr std::array<int, 3> minimum_skills{13, 11, 7};
-        constexpr std::array<int, 3> maximum_skills{12, 10, 8};
-        result.has_steady_skill = commander_has_skill(definitions, unit, minimum_skills[category]);
-        if (result.has_steady_skill) result.minimum_attack = checked_sum(std::int64_t{result.minimum_attack} + 1);
-        if (commander_has_skill(definitions, unit, maximum_skills[category])) result.maximum_attack = checked_sum(std::int64_t{result.maximum_attack} + 1);
-    }
+    const auto faces = damage_detail::attack_faces(definitions, unit, type);
+    result.minimum_attack = checked_sum(faces.minimum);
+    result.maximum_attack = checked_sum(faces.maximum);
+    result.has_steady_skill = faces.steady;
     result.morale = unit.morale;
     result.veteran_level = unit.veteran_level;
     if (unit.commander) result.commander_category_ability = unit.commander->abilities[category];
@@ -389,8 +345,7 @@ DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const Combat
     result.equipment_defense = equipment_bonus(definitions, unit, 10, type.category);
     result.adjacent_attack = adjacent_bonus(position, definitions, tile, 14, reloc);
     result.adjacent_defense = adjacent_bonus(position, definitions, tile, 15, reloc);
-    result.use_full_strength_rolls = (type.category == ArmyCategory::infantry && commander_has_skill(definitions, unit, 15))
-                                    || commander_has_item_function(definitions, unit, 4);
+    result.use_full_strength_rolls = damage_detail::full_rolls(definitions, unit, type.category);
     result.has_skill_31 = commander_has_skill(definitions, unit, 31);
     result.has_skill_32 = commander_has_skill(definitions, unit, 32);
     return result;

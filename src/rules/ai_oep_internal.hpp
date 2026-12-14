@@ -24,16 +24,6 @@ inline constexpr int kMaxBlitzOptions = 4;
 inline constexpr int kMaxEpistemicThreats = 12;
 inline constexpr int kHashTableSize = 256; // Power of 2 > 2 * kMaxClusterTiles
 
-// Exact weapon-vs-category multiplier table from combat_inputs.cpp.
-inline constexpr std::array<std::array<float, 5>, 6> kWeaponFactors{{
-    {1.0f, 1.0f, 1.0f, 0.9f, 0.8f},
-    {1.0f, 1.0f, 1.0f, 1.25f, 1.2f},
-    {1.3f, 1.45f, 1.0f, 0.9f, 0.8f},
-    {0.95f, 0.85f, 0.95f, 1.25f, 1.2f},
-    {1.1f, 1.2f, 1.0f, 1.5f, 1.5f},
-    {1.0f, 1.0f, 1.0f, 0.9f, 0.8f}
-}};
-
 // Local fog-safe SplitMix64 PRNG — never touches BattleRandom / PlatformRandom / StrategyRandom.
 using algorithms::SplitMix64;
 
@@ -667,8 +657,6 @@ int estimate_move_hex_radius(const CombatSnapshot& board, const CombatDefinition
                              int tile, const CombatUnitSnapshot& unit) noexcept;
 int equipment_bonus_safe(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
                          int function, std::optional<ArmyCategory> target);
-bool unit_ignores_terrain(const CombatDefinitions& defs, const CombatUnitSnapshot& unit,
-                          ArmyCategory category);
 int unit_max_movement_value(const CombatDefinitions& defs, const CombatUnitSnapshot& unit);
 BoardTacticalScan scan_board_tactically(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                         int country, AiSearchBounds bounds, std::span<const std::uint8_t> vis,

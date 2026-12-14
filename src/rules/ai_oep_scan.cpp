@@ -90,14 +90,6 @@ int equipment_bonus_safe(const CombatDefinitions& definitions, const CombatUnitS
     return sum;
 }
 
-bool unit_ignores_terrain(const CombatDefinitions& defs, const CombatUnitSnapshot& unit,
-                          ArmyCategory category) {
-    if (category == ArmyCategory::infantry) return commander_has_skill(defs, unit, 14);
-    if (category == ArmyCategory::cavalry) return commander_has_skill(defs, unit, 9);
-    if (category == ArmyCategory::artillery) return commander_has_skill(defs, unit, 5);
-    return false;
-}
-
 int unit_max_movement_value(const CombatDefinitions& defs, const CombatUnitSnapshot& unit) {
     const int base = defs.armies.at(unit.definition_index).movement;
     if (base <= 0) return 0;

@@ -8,6 +8,7 @@
 #include "rules/city_simulation.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/damage_formula.hpp"
+#include "rules/combat_factors.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
 #include "rules/movement_step.hpp"
@@ -79,14 +80,8 @@ int mission_progress(const ClusterContext& ctx, const SimUnit& unit, int source_
 }
 
 int sim_damage_roll_count(const SimUnit& u) noexcept {
-    constexpr std::array<int, 6> thresholds{5, 15, 30, 50, 65, 80};
-    const int pct = u.use_full_strength_rolls
-        ? 100
-        : (static_cast<int>(u.strength) * 100) / std::max(1, static_cast<int>(u.max_strength));
-    for (int idx = static_cast<int>(u.grade) + 3; idx >= 0; --idx) {
-        if (pct > thresholds[static_cast<std::size_t>(idx)]) return idx + 2;
-    }
-    return 1;
+    return damage_detail::roll_count(u.strength, std::max(1, static_cast<int>(u.max_strength)), u.grade,
+                                      u.use_full_strength_rolls);
 }
 
 int sim_effective_morale(const SimUnit& u) noexcept {
@@ -327,59 +322,20 @@ int sim_expected_one_way_damage(const ClusterContext& ctx, const LocalClusterSta
         expected_sum = static_cast<float>(src_rolls) * face_avg;
     }
 
-    // Flat modifiers matching damage_formula.cpp verbatim.
-    int src_morale_atk = 0;
-    if (src.morale == 1) src_morale_atk = src_rolls;
-    else if (src.morale == -1) src_morale_atk = -src_rolls;
-    else if (src.morale < -1) src_morale_atk = -2 * src_rolls;
+    const damage_detail::Modifiers attack{src.morale, src.cmd_cat_ability, src.veteran_level,
+        src.equip_attack, src.equip_defense, adjacent_support(ctx, st, src_idx, src, src_side, true), 0};
+    const damage_detail::Modifiers defense{dst.morale, dst.cmd_cat_ability, dst.veteran_level,
+        dst.equip_attack, dst.equip_defense, 0, adjacent_support(ctx, st, dst_idx, dst, dst_side, false)};
+    const float raw = expected_sum + static_cast<float>(attack.attack(src_rolls) - defense.defense(dst_rolls));
 
-    int dst_morale_def = 0;
-    if (dst.morale == -1) dst_morale_def = -dst_rolls;
-    else if (dst.morale < -1) dst_morale_def = -2 * dst_rolls;
-
-    const int src_adj_atk = adjacent_support(ctx, st, src_idx, src, src_side, true);
-    const int dst_adj_def = adjacent_support(ctx, st, dst_idx, dst, dst_side, false);
-
-    const int atk_flat = src_morale_atk
-        + static_cast<int>(src.cmd_cat_ability) * std::min(src_rolls, 5)
-        + static_cast<int>(src.equip_attack) + src_adj_atk;
-    const int def_flat = dst_morale_def
-        + static_cast<int>(dst.equip_defense) + dst_adj_def
-        + 2 * std::min(static_cast<int>(dst.veteran_level), 5);
-
-    const float raw = expected_sum + static_cast<float>(atk_flat - def_flat);
-
-    // Direction multipliers matching combat_inputs.cpp:235-286 verbatim.
-    float mult = kWeaponFactors[static_cast<std::size_t>(std::clamp<int>(src.weapon, 0, 5))]
-                               [static_cast<std::size_t>(std::clamp<int>(static_cast<int>(dst.category), 0, 4))];
-    if (src_tile.terrain_id == 1 && src.category != ArmyCategory::navy && !src.has_skill_17_or_item12) {
-        mult *= 0.8f;
-    }
-    if (src.equipment == OrdnanceId::gribeauval_carriage) mult *= 1.14f;
-    if (src.equipment == OrdnanceId::siege_mortar &&
-        (dst_tile.construction_type >= 0 || dst.category == ArmyCategory::fort)) {
-        mult *= 1.45f;
-    }
-    if (src.equipment == OrdnanceId::rifled_carbine &&
-        (src_tile.vegetation > 0 || src_tile.construction_type >= 0)) {
-        mult *= 1.18f;
-    }
-    if (src.equipment == OrdnanceId::heavy_cuirass) mult *= 1.12f;
-    if (dst.equipment == OrdnanceId::heavy_cuirass) mult *= 0.82f;
-    if (dst.category == ArmyCategory::navy && dst.has_skill_16) mult *= 0.9f;
-    if (dst.category == ArmyCategory::fort && src.has_skill_4) mult *= 1.5f;
-    if (src.army_type == 12) {
-        if (dst.category == ArmyCategory::fort) {
-            mult *= 1.8f;
-        } else if (dst_tile.construction_type >= 0) {
-            const auto& checked = is_counterattack ? src_tile : dst_tile;
-            if (checked.construction_type != 4) mult *= 1.4f;
-        }
-    }
-    if (src.army_type == 21) {
-        if (dst.category == ArmyCategory::navy) mult += mult;
-        else if (dst_tile.terrain_id != 1) mult *= 0.5f;
-    }
+    const auto site = [](const SimTile& t) {
+        return damage_detail::Site{t.construction_type, t.terrain_id == 1, t.vegetation > 0};
+    };
+    float mult = damage_detail::direction_factor(
+        {src.category, std::clamp<int>(src.weapon, 0, 5), src.army_type, src.equipment,
+         src.has_skill_17_or_item12, src.has_skill_4},
+        {static_cast<ArmyCategory>(std::clamp(static_cast<int>(dst.category), 0, 4)), dst.equipment,
+         dst.has_skill_16}, site(src_tile), site(dst_tile), is_counterattack);
     if (ctx.dynamic_battlefield &&
         (src.category == ArmyCategory::infantry || src.category == ArmyCategory::cavalry) &&
         sim_is_trench_or_bunker(dst_tile.installation) && dst_tile.installation_durability >= 30) {
@@ -402,7 +358,7 @@ int sim_expected_one_way_damage(const ClusterContext& ctx, const LocalClusterSta
         def_red = sim_tile_defense_reduction(ctx, st, dst_idx, src.category, src.has_skill_29, dst);
     }
 
-    const float scaled_f = (1.0f - def_red) * mult * raw;
+    const float scaled_f = damage_detail::scale(raw, mult, def_red);
     int dmg = std::max(1, static_cast<int>(scaled_f));
     if (primary_skills && dst.has_skill_32) {
         dmg = std::max(1, static_cast<int>(std::lround(0.90 * static_cast<double>(dmg) + 0.10)));

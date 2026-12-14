@@ -50,13 +50,7 @@ DamageRolls roll_damage(const DamageUnitInput& unit, std::int32_t count,
 
 std::int32_t damage_roll_count(const DamageUnitInput& unit) {
     validate_unit(unit);
-    constexpr std::array<std::int32_t, 6> thresholds{5, 15, 30, 50, 65, 80};
-    const auto percent = unit.use_full_strength_rolls ? std::int64_t{100}
-        : static_cast<std::int64_t>(unit.strength) * 100 / unit.maximum_strength;
-    for (std::int32_t index = unit.grade + 3; index >= 0; --index) {
-        if (percent > thresholds[static_cast<std::size_t>(index)]) return index + 2;
-    }
-    return 1;
+    return damage_detail::roll_count(unit.strength, unit.maximum_strength, unit.grade, unit.use_full_strength_rolls);
 }
 
 DamageResult calculate_damage(const DamageExchangeInput& input, BattleRandom& random) {

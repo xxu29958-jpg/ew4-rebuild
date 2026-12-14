@@ -6,6 +6,7 @@
 #include "rules/attack_targets.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/commander_synergy.hpp"
+#include "rules/combat_factors.hpp"
 #include "rules/damage_formula.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
@@ -62,17 +63,10 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
     su.min_range = static_cast<std::int8_t>(std::clamp(army.minimum_range, 0, 8));
     su.max_range = static_cast<std::int8_t>(std::clamp(army.maximum_range, 1, 8));
 
-    int min_atk = army.minimum_attack;
-    int max_atk = army.maximum_attack;
-    if (cat_idx < 3) {
-        constexpr std::array<int, 3> min_skills{13, 11, 7};
-        constexpr std::array<int, 3> max_skills{12, 10, 8};
-        su.has_steady_skill = commander_has_skill(defs, u, min_skills[cat_idx]);
-        if (su.has_steady_skill) ++min_atk;
-        if (commander_has_skill(defs, u, max_skills[cat_idx])) ++max_atk;
-    }
-    su.min_attack = static_cast<std::int16_t>(std::clamp(min_atk, 0, 30000));
-    su.max_attack = static_cast<std::int16_t>(std::clamp(max_atk, 0, 30000));
+    const auto faces = damage_detail::attack_faces(defs, u, army);
+    su.has_steady_skill = faces.steady;
+    su.min_attack = static_cast<std::int16_t>(std::clamp<std::int64_t>(faces.minimum, 0, 30000));
+    su.max_attack = static_cast<std::int16_t>(std::clamp<std::int64_t>(faces.maximum, 0, 30000));
     if (u.commander) {
         su.has_commander = true;
         su.cmd_cat_ability = static_cast<std::int16_t>(u.commander->abilities[cat_idx]);
@@ -84,8 +78,7 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
     su.attack_blocked = u.attack_blocked;
     su.transported = u.transported;
     su.is_objective = (u.objective == 1);
-    su.use_full_strength_rolls = (army.category == ArmyCategory::infantry && commander_has_skill(defs, u, 15))
-                                 || commander_has_item_function(defs, u, 4);
+    su.use_full_strength_rolls = damage_detail::full_rolls(defs, u, army.category);
     su.has_skill_3 = commander_has_skill(defs, u, 3);
     su.has_skill_4 = commander_has_skill(defs, u, 4);
     su.has_skill_16 = commander_has_skill(defs, u, 16);
@@ -94,7 +87,7 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
     su.has_skill_29 = commander_has_skill(defs, u, 29);
     su.has_skill_31 = commander_has_skill(defs, u, 31);
     su.has_skill_32 = commander_has_skill(defs, u, 32);
-    su.ignores_terrain = unit_ignores_terrain(defs, u, army.category);
+    su.ignores_terrain = damage_detail::ignores_terrain(defs, u, army.category);
     su.geography = commander_has_skill(defs, u, 1) || commander_has_item_function(defs, u, 0);
     su.is_garrison_reserved = garrison_reserved;
     su.turns_isolated = static_cast<std::int8_t>(std::clamp(u.turns_isolated, 0, 20));
