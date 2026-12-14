@@ -13,6 +13,37 @@ inline float normalized_ratio(double amount, double scale, double low = 0., doub
     return static_cast<float>(std::clamp(amount / scale, low, high));
 }
 
+// Nonnegative, finite measurements in a common unit. Smoothing and the
+// reference scale are positive adapter parameters, not fitted on the holdout.
+struct LogContrast {
+    double first, second, smoothing;
+    double log_ratio() const noexcept {
+        return std::log((first + smoothing) / (second + smoothing));
+    }
+    double log_scale(double unit) const noexcept {
+        return std::log((first + second + 2.0 * smoothing) / unit);
+    }
+};
+
+// Divide by the entropy of the full alphabet, including channels with zero
+// observations. The adapter specifies the no-observations value and cutoffs.
+// Precondition: nonnegative masses with finite sum and nonnegative cutoffs.
+template<std::size_t N>
+inline float normalized_entropy(const std::array<double, N>& mass, float empty,
+                                double mass_floor = 0., double share_floor = 0.) noexcept {
+    static_assert(N > 1);
+    double total = 0.;
+    for (double value : mass) total += value;
+    if (total <= mass_floor) return empty;
+    double h = 0.;
+    for (double value : mass) {
+        const double p = value / total;
+        if (p > share_floor) h -= p * std::log(p);
+    }
+    const double inverse = N == 3 ? 0.9102392266268373 : 1. / std::log(static_cast<double>(N));
+    return static_cast<float>(std::clamp(h * inverse, 0., 1.));
+}
+
 inline float combined_uncertainty(float first, float second, float x, float y, double continuous_weight) noexcept {
     const double probability = 0.5 * (static_cast<double>(first) + second);
     const double continuous = 0.5 * (static_cast<double>(x) + y);
@@ -146,7 +177,7 @@ struct RelativeValue {
     void accumulate(double& total, int primary, double support, int rival, int initial, int initial_rival) const {
         if (rival > 0) {
             const double available = static_cast<double>(primary) + support;
-            const double ratio = std::log((available + smoothing) / (rival + smoothing));
+            const double ratio = LogContrast{available, static_cast<double>(rival), smoothing}.log_ratio();
             total += amplitude * std::tanh(ratio * slope);
             total += std::clamp((available - rival) / difference_scale, -difference_cap, difference_cap);
         } else {

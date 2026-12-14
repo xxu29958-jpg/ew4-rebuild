@@ -11,6 +11,31 @@ void require(bool ok) {
     if (!ok) throw std::runtime_error("contest or continuation");
 }
 
+void feature_transforms() {
+    using namespace algorithms;
+    const LogContrast empty{0., 0., .25};
+    require(empty.log_ratio() == 0. && empty.log_scale(.5) == 0.);
+    for (int a = 0; a <= 64; ++a) {
+        for (int b = 0; b <= 64; ++b) {
+            const LogContrast forward{double(a), double(b), .5}, reverse{double(b), double(a), .5};
+            require(std::abs(forward.log_ratio() + reverse.log_ratio()) < 1e-14);
+            require(forward.log_scale(7.) == reverse.log_scale(7.));
+            const double sum = std::exp(forward.log_scale(7.)) * 7.;
+            require(std::abs(sum / (1. + std::exp(reverse.log_ratio())) - .5 - a) < 1e-12);
+        }
+    }
+    require(normalized_entropy(std::array{.25, .25}, .2f, .5) == .2f);
+    require(normalized_entropy(std::array{.25, .25}, .2f, 0., .5) == 0.f);
+    require(normalized_entropy(std::array{0., 0., 0.}, .45f) == .45f);
+    require(normalized_entropy(std::array{1., 1., 1.}, 0.f) == 1.f);
+    require(normalized_entropy(std::array{0., 0., 1., 1.}, 0.f) == .5f);
+    require(normalized_entropy(std::array{1., 0., 0.}, .25f) == 0.f);
+    require(normalized_entropy(std::array{1., 2., 3.}, .25f) ==
+            normalized_entropy(std::array{3., 6., 9.}, .25f));
+    require(normalized_ratio(-27., 13., -2., 2.) == -2.f);
+    require(normalized_ratio(50., 25., 0., 1.25) == 1.25f);
+}
+
 void completion() {
     using namespace algorithms;
     constexpr RetentionPolicy contract{.97f, .7f, .27f, .01f, .98f, .14f, .03f, .5f, .5f, .2f, .65f};
@@ -107,6 +132,7 @@ void adversary() {
 } // namespace
 
 int main() {
+    feature_transforms();
     completion();
     adversary();
     std::cout << "96 residual budgets, 8 continuation masks and alternative costs passed\n";

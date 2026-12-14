@@ -36,17 +36,8 @@ float CombinedArmsProfile::combined_arms_balance() const noexcept {
     const double inf = static_cast<double>(std::max(0, inf_strength));
     const double cav = static_cast<double>(std::max(0, cav_strength));
     const double art = static_cast<double>(std::max(0, art_strength));
-    const double tot = inf + cav + art;
-    if (tot <= 1e-6) {
-        return navy_strength > 0 ? 0.45f : 0.0f;
-    }
-    double h = 0.0;
-    for (double v : {inf, cav, art}) {
-        const double p = v / tot;
-        if (p > 1e-9) h -= p * std::log(p);
-    }
-    constexpr double kInvLog3 = 0.9102392266268373; // 1.0 / ln(3)
-    return static_cast<float>(std::clamp(h * kInvLog3, 0.0, 1.0));
+    return algorithms::normalized_entropy(std::array{inf, cav, art},
+        navy_strength > 0 ? 0.45f : 0.0f, 1e-6, 1e-9);
 }
 
 void add_unit_to_arms(CombinedArmsProfile& arms, std::int64_t& hp_sum, std::int64_t& max_hp_sum, ArmyCategory cat,
@@ -658,65 +649,44 @@ CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, F
     const double own_tot = std::max(1.0, arms_total_d(sf.own_arms));
     const double foe_tot = std::max(1.0, arms_total_d(sf.enemy_arms));
 
-    fv.x[kFeatLogForceRatio] = static_cast<float>(std::log((eff_own + 30.0) / (eff_foe + 30.0)));
-    fv.x[kFeatLogTotalScale] = static_cast<float>(std::log((eff_own + eff_foe + 60.0) / 200.0));
-    fv.x[kFeatOwnArtillerySiege] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.own_arms.siege_power) / own_tot, 0.0, 1.25));
-    fv.x[kFeatOwnCavalryShare] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.own_arms.cav_strength) / own_tot, 0.0, 1.0));
-    fv.x[kFeatFriendlyEntrench] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.geometry.friendly_entrenchment_pct) / 100.0, 0.0, 1.0));
-    fv.x[kFeatEnemyArtilleryShare] = static_cast<float>(std::clamp(
-        (static_cast<double>(sf.enemy_arms.art_strength) + 0.5 * static_cast<double>(sf.enemy_arms.fort_strength)) /
-            foe_tot,
-        0.0, 1.0));
-    fv.x[kFeatEnemyCavalryShare] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.enemy_arms.cav_strength) / foe_tot, 0.0, 1.0));
-    fv.x[kFeatCorridorChokepoint] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.geometry.corridor_chokepoint_score) / 100.0, 0.0, 1.0));
-    fv.x[kFeatStrategicDepth] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.geometry.strategic_depth_hexes) / 8.0, 0.0, 1.0));
-    fv.x[kFeatFallbackWidth] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.geometry.fallback_corridor_width) / 6.0, 0.0, 1.0));
-    fv.x[kFeatApproachWidth] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.geometry.approach_width) / 6.0, 0.0, 1.0));
-    fv.x[kFeatCoastalExposure] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.geometry.coastal_exposure_pct) / 100.0, 0.0, 1.0));
-    fv.x[kFeatFlankExposure] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.geometry.flank_exposure_pct) / 100.0, 0.0, 1.0));
+    const algorithms::LogContrast balance{eff_own, eff_foe, 30.0};
+    using algorithms::normalized_ratio;
+    fv.x[kFeatLogForceRatio] = static_cast<float>(balance.log_ratio());
+    fv.x[kFeatLogTotalScale] = static_cast<float>(balance.log_scale(200.0));
+    fv.x[kFeatOwnArtillerySiege] = normalized_ratio(sf.own_arms.siege_power, own_tot, 0.0, 1.25);
+    fv.x[kFeatOwnCavalryShare] = normalized_ratio(sf.own_arms.cav_strength, own_tot);
+    fv.x[kFeatFriendlyEntrench] = normalized_ratio(sf.geometry.friendly_entrenchment_pct, 100.0);
+    fv.x[kFeatEnemyArtilleryShare] =
+        normalized_ratio(sf.enemy_arms.art_strength + 0.5 * sf.enemy_arms.fort_strength, foe_tot);
+    fv.x[kFeatEnemyCavalryShare] = normalized_ratio(sf.enemy_arms.cav_strength, foe_tot);
+    fv.x[kFeatCorridorChokepoint] = normalized_ratio(sf.geometry.corridor_chokepoint_score, 100.0);
+    fv.x[kFeatStrategicDepth] = normalized_ratio(sf.geometry.strategic_depth_hexes, 8.0);
+    fv.x[kFeatFallbackWidth] = normalized_ratio(sf.geometry.fallback_corridor_width, 6.0);
+    fv.x[kFeatApproachWidth] = normalized_ratio(sf.geometry.approach_width, 6.0);
+    fv.x[kFeatCoastalExposure] = normalized_ratio(sf.geometry.coastal_exposure_pct, 100.0);
+    fv.x[kFeatFlankExposure] = normalized_ratio(sf.geometry.flank_exposure_pct, 100.0);
 
     const double dur_tier =
         sf.geometry.target_fort_durability_pct < 30 ? 0.0 : (sf.geometry.target_fort_durability_pct < 70 ? 0.55 : 1.0);
     fv.x[kFeatTargetFortDefense] = static_cast<float>(
         std::clamp((static_cast<double>(sf.geometry.target_fort_level) / 6.0) * dur_tier, 0.0, 1.0));
     fv.x[kFeatCombinedArms] = sf.own_arms.combined_arms_balance();
-    fv.x[kFeatAvgHealthRatio] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.own_arms.avg_health_permille) / 1000.0, 0.1, 1.0));
-    fv.x[kFeatMarchHorizon] =
-        static_cast<float>(std::clamp(static_cast<double>(std::max(1, march_turns)) / 8.0, 0.0, 1.0));
+    fv.x[kFeatAvgHealthRatio] = normalized_ratio(sf.own_arms.avg_health_permille, 1000.0, 0.1, 1.0);
+    fv.x[kFeatMarchHorizon] = normalized_ratio(std::max(1, march_turns), 8.0);
     fv.x[kFeatSubfrontSplit] =
-        subfront_count > 1
-            ? static_cast<float>(std::clamp(static_cast<double>(secondary_enemy_pressure) / 250.0, 0.25, 1.0))
-            : 0.0f;
-    fv.x[kFeatSupplyHealth] = static_cast<float>(std::clamp(static_cast<double>(sf.supply_health) / 100.0, 0.0, 1.0));
-    const double cmd_mod = static_cast<double>(mission == FrontMission::advance ? commander_attack_mod : commander_defense_mod);
-    fv.x[kFeatCommanderMod] = static_cast<float>(std::clamp(cmd_mod / 25.0, -2.0, 2.0));
-    fv.x[kFeatAlliedSupport] = static_cast<float>(std::clamp(
-        static_cast<double>(sf.allied_strength) /
-            std::max(80.0, static_cast<double>(sf.own_strength) + static_cast<double>(sf.enemy_strength)),
-        0.0, 1.5));
+        subfront_count > 1 ? normalized_ratio(secondary_enemy_pressure, 250.0, 0.25, 1.0) : 0.0f;
+    fv.x[kFeatSupplyHealth] = normalized_ratio(sf.supply_health, 100.0);
+    const int cmd_mod = mission == FrontMission::advance ? commander_attack_mod : commander_defense_mod;
+    fv.x[kFeatCommanderMod] = normalized_ratio(cmd_mod, 25.0, -2.0, 2.0);
+    fv.x[kFeatAlliedSupport] = normalized_ratio(sf.allied_strength,
+        std::max(80.0, static_cast<double>(sf.own_strength) + sf.enemy_strength), 0.0, 1.5);
     fv.x[kFeatMissionAdvance] = (mission == FrontMission::advance) ? 1.0f : 0.0f;
     fv.x[kFeatMissionDefend] = (mission == FrontMission::defend) ? 1.0f : 0.0f;
     fv.x[kFeatMissionWithdraw] =
         (mission == FrontMission::regroup || mission == FrontMission::restore_supply) ? 1.0f : 0.0f;
     fv.x[kFeatIsolationSupplyCut] =
-        supply_cut
-            ? 1.0f
-            : static_cast<float>(std::clamp(
-                  static_cast<double>(std::max(0, isolated_units)) / static_cast<double>(std::max(1, sf.own_units)),
-                  0.0, 1.0));
-    fv.x[kFeatIntelConfidence] =
-        static_cast<float>(std::clamp(static_cast<double>(sf.intel_confidence) / 100.0, 0.0, 1.0));
+        supply_cut ? 1.0f : normalized_ratio(std::max(0, isolated_units), std::max(1, sf.own_units));
+    fv.x[kFeatIntelConfidence] = normalized_ratio(sf.intel_confidence, 100.0);
     return fv;
 }
 

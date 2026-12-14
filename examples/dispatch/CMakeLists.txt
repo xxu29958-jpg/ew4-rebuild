@@ -65,6 +65,26 @@ if(NOT RELAY_COLLECT_ONLY)
     find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
         strategy_lab_add_calibration_test()
+        if(NOT CMAKE_CROSSCOMPILING)
+            # The extractor receives only public counts. Recompile the same
+            # transformation with a model fitted without any holdout labels.
+            add_executable(relay_counts outlook_test.cpp)
+            target_link_libraries(relay_counts PRIVATE strategy_lab::algorithms)
+            set(outlook "${CMAKE_CURRENT_BINARY_DIR}/outlook_fit.hpp")
+            set(offline "${CMAKE_CURRENT_SOURCE_DIR}/outlook.py")
+            file(GLOB lab_python CONFIGURE_DEPENDS "${PORTABLE_ROOT}/tools/strategy_lab/*.py")
+            add_custom_command(OUTPUT "${outlook}"
+                COMMAND "${Python3_EXECUTABLE}" -I -S -B "${offline}" $<TARGET_FILE:relay_counts>
+                        --emit "${outlook}"
+                DEPENDS relay_counts "${offline}" fit.py events.tsv ${lab_python}
+                VERBATIM)
+            add_executable(relay_outlook outlook_test.cpp "${outlook}")
+            target_compile_definitions(relay_outlook PRIVATE RELAY_OUTLOOK_FIT)
+            target_include_directories(relay_outlook PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+            target_link_libraries(relay_outlook PRIVATE strategy_lab::algorithms)
+            add_test(NAME relay_outlook COMMAND "${Python3_EXECUTABLE}" -I -S -B "${offline}"
+                     $<TARGET_FILE:relay_counts> --predictor $<TARGET_FILE:relay_outlook>)
+        endif()
         add_test(NAME relay_panel_bounds COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/portable_panels.py")
         add_test(NAME relay_archive COMMAND "${Python3_EXECUTABLE}" -B -I -S

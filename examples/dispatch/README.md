@@ -78,6 +78,16 @@ python -B -I -S examples/dispatch/witness.py my-match --exe build/relay.exe --be
 
 [整数核验](traffic.py)用发车和到达记录重建两边的视野，再按路网度数的公倍数精确计算两天的联合质量。核对每张概率表、舍入和订单中的拥堵概率。输出的 `traffic_seen` 和 `traffic_unseen` 分别记录直接命中和没有看到拥堵。能追溯前一站计入 `origin_inferred`，其中仍有多个来源的计入 `multiple_origins`。两者均不等于查到了真实位置。
 
+### 从前三天的派单预测后五天的相对结果
+
+```text
+python -B -I -S examples/dispatch/outlook.py build/relay_counts.exe --predictor build/relay_outlook.exe --report outlook.json
+```
+
+这是独立的离线任务。[脚本](outlook.py)按接单日归组，前三天只输入双方各车公开承接的件数、接单数、双方竞争的同一单数。[同一段 C++](outlook_test.cpp)将这些计数变为两方的对数比、总规模、各自的分布熵、接单频率与重合度。程序没有收到种子、地图名、传感器、送达情况、结算顺序或末态。
+
+从第四天起，每一方送成的单比对方多就记为 1。平局双方均为 0。另一项预测为本方后五天送成数除以本方后五天接单数，未接单记为缺失。超时和被抢单都不计入送成。两个视角按同一种子一起训练、留出并抽样。固定的比较对象是训练组标签均值，`deployed_squared_error_delta` 为部署模型减去该基准的平方误差，负值较好。默认核对原有 128 局的表格摘要。另一组完整记录可用 `--events` 和独立留存的 LF 版 `--sha256`，先以 `--emit` 写入专用头文件 outlook_fit.hpp，再用它和 RELAY_OUTLOOK_FIT 宏重新编译这个核验程序。两种任务的字段与拟合身份不能混用。正式派单不读取这一模型。
+
 ## 如何接入新规则
 
 在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。
