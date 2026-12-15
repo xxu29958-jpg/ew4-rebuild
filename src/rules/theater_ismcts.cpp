@@ -566,10 +566,9 @@ class TheaterModel {
         return [&c, penalty = c.switch_penalty] { c.switch_penalty = penalty; };
     }
     bool same_projection(const JointCandidate& a, const JointCandidate& b) const {
-        // The projection reads only ordered directives. With the decision-view
-        // waiver, play's only candidate output is already fixed by screening.
-        // The intent, authority and execution bindings remain proposal-local.
-        return CandidateDecision::active(country) && a.directives == b.directives;
+        // Screening already fixed each charge and its own execution identity.
+        // Share only the ordered inputs to the forward model for this decision.
+        return CandidateDecision::active(country) && same_forward_orders(initial, a.directives, b.directives);
     }
     auto play(const State& state, JointCandidate& c, Notes& log) {
         return simulate_friendly_action_on_world(board, defs, round, country, visible, state, reserves,

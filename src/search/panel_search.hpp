@@ -135,6 +135,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         Counter best_counter{};
         int ply3_val = 0;
         int ply3_replies = 0;
+        int contender_cost = 0;
         int final_source = -1;
         int final_value = 0;
         int final_replies = 0;
@@ -313,6 +314,13 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
     const int full_rc = config.max_adversary_responses;
     int stage2_draws = 0;
     int ordinary_avoided = 0, probe_avoided = 0;
+    // Keep one admission allowance per offer, even when their forecasts
+    // are interchangeable. Include requests already answered by a route
+    // cache in the producer's nominal cost. None of this bills a node.
+    const auto reserve_avoided = [&](int i, int cost) {
+        auto& avoided = i == config.probe_index ? probe_avoided : ordinary_avoided;
+        avoided += std::min(limit - avoided, cost);
+    };
     const auto admission_left = [&] {
         return budget - trace.nodes_evaluated - ordinary_avoided - probe_avoided;
     };
@@ -331,6 +339,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             if (tk.projection != i) {
                 // The producer occurs first in this pool. Failure breaks the
                 // loop before any consumer can read an incomplete result.
+                reserve_avoided(i, ce.contender_cost);
                 trial_vals[idx] = ce.ply3_val;
                 trial_replies[idx] = ce.ply3_replies;
                 ++tk.total_visits;
@@ -359,8 +368,8 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             if (!trunc) {
                 auto rxs = cursor < budget ? ce.path.responses(model, ce.after, ce.base, budget, cursor, &trunc)
                                            : (trunc = true, std::vector<Response>{});
-                auto& avoided = i == config.probe_index ? probe_avoided : ordinary_avoided;
-                avoided += std::min(limit - avoided, avoided_probes(ce.path));
+                ce.contender_cost = std::min(limit, avoided_probes(ce.path));
+                reserve_avoided(i, ce.contender_cost);
                 rep_cnt = static_cast<int>(rxs.size());
                 if (!trunc) {
                     if (const auto *wrx = pick_worst_rx(rxs)) {
@@ -388,6 +397,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
                 c.nodes_evaluated += spent;
             }
+            ce.contender_cost += spent;
             record_event(trace, Trial{Phase::contender, i, draw_idx, cursor - spent, cursor,
                                       budget, reused, val, !trunc});
             if (trunc) {
@@ -425,7 +435,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             stage2_draws = 1;
             // Only spend a second Stage-2 Ply-3 draw when ample budget remains to ALSO
             // complete >= 2 full Ply-4 draws in Stage 3 (e.g., high-budget references).
-            if (admission_left() >= distinct * 10 + 40) {
+            if (admission_left() >= static_cast<int>(s2_pool.size()) * 10 + 40) {
                 if (run_ply3_draw_for_pool(s2_pool, 1)) {
                     stage2_draws = 2;
                 }

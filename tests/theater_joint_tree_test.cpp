@@ -3749,6 +3749,24 @@ void test_staged_stage1_signature_diversity_trial(const CombatDefinitions& defs)
                std::equal(clean.candidates.begin(), clean.candidates.end(), rejected.candidates.begin()),
                "A rejected eighth row changed the search of seven legal roots");
         if (CandidateDecision::built) {
+            // All eight priorities have the same effect on this decision.
+            // Their commitment identities and final bindings must survive.
+            int final_votes = 0;
+            int deeper_payers = 0;
+            for (std::size_t i = 0; i < eight.size(); ++i) {
+                const auto& c = full.candidates.at(i);
+                expect(c.directives == eight[i].directives && c.nodes_evaluated >= 1,
+                       "A common forecast must leave each screened commitment intact");
+                if (c.search_horizon != full.adjudication_panel_horizon) continue;
+                ++final_votes;
+                expect(full.chosen() && c.total_score == full.chosen()->total_score &&
+                           c.belief_draws == full.adjudication_panel_draws,
+                       "Every equivalent finalist needs the same complete evidence");
+                deeper_payers += c.nodes_evaluated > 1;
+            }
+            expect(final_votes == full.adjudication_finalists && final_votes >= 2 && deeper_payers <= 1 &&
+                       full.nodes_evaluated <= 96,
+                   "Repeated evaluation of the same paid transition across distinct priorities");
             auto duplicate = seven;
             duplicate.push_back(seven[2]);
             duplicate.back().label = "unrelated_diagnostic";

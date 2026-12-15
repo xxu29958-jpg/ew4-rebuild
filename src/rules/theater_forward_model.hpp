@@ -91,7 +91,6 @@ struct AbstractSectorState {
     int min_reserve_eta = 99;
     int commander_attack_mod = 0;
     int commander_defense_mod = 0;
-    int priority = 0;
     int target_tile = -1;
     int key_city_tile = -1;
     FrontMission mission = FrontMission::defend;
@@ -184,6 +183,11 @@ AbstractTheaterWorld build_observed_world(const AbstractTheaterWorld &initial,
 
 AbstractTheaterWorld sample_belief_determinization(const CombatSnapshot &board, const TheaterBeliefState &belief,
                                                    const AbstractTheaterWorld &observed, int iteration);
+
+// Compare validated orders for the enabled forward model within one decision.
+// Equality never permits merging their identities or executable directives.
+bool same_forward_orders(const AbstractTheaterWorld& initial, std::span<const TheaterDirective> a,
+                         std::span<const TheaterDirective> b);
 
 std::pair<AbstractTheaterWorld, int>
 simulate_friendly_action_on_world(const CombatSnapshot &board, const CombatDefinitions &defs, int battle_round,

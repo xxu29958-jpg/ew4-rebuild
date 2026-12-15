@@ -26,6 +26,14 @@ for group in sorted({(k,t)for k,m,t in all_failed}):
         subset=[key for key in cases if table[key][4]==value]
         sample.add(min(subset))
         sample.add(max(subset))
+if root.name=="shared":
+    # Same underlying calculation, different commitments. Only these
+    # old contenders can reach the changed admission test (see 194).
+    all_failed=set()
+    sample={(k,m,t)for (k,m,t),r in table.items()
+            if data['inputs'][k]=='gbr-4225648176-01_r12_s10251' and m and t==11
+            and (r[1]>>5)&1 and (r[1]>>8)&1}
+    assert len(sample)==330 and all(table[x][4]==0 for x in sample)
 need={}
 for k,m,t in sorted(all_failed if root.name=="all"else sample):
     need.setdefault(data['inputs'][k],set()).add(m*2+t-10)
@@ -40,7 +48,7 @@ body=edit(body,'            keys.push_back(mask);\n            for (int arm : {1
                 keys.push_back(tag);''')
 save("test.cpp",body)
 
-print("interrupted",len(need),sum(map(len,need.values())))
+print("requested",len(need),sum(map(len,need.values())))
 if len(sys.argv)>5:
     import subprocess
     from narrow177 import samples

@@ -659,6 +659,84 @@ struct Quotes : Network {
     };
 };
 
+// Four separately authorized jobs can have exactly the same route and
+// replies. A shared forecast does not release their admission allowance.
+struct SharedQuotes : Quotes {
+    bool share;
+    int first = 1;
+    bool same_projection(const Job& a, const Job& b) const {
+        return share && first <= a.id && a.id <= 4 && first <= b.id && b.id <= 4 && a.benefit == b.benefit;
+    }
+    std::pair<State, int> play(State s, const Job& j, Notes&) const {
+        return {{s.draw, first <= j.id && j.id <= 4 ? first : j.id}, j.benefit};
+    }
+};
+
+void admission_after_sharing() {
+    const auto quote = [](bool reuse, bool share) {
+        SharedQuotes model{{{Load::aligned}, reuse}, share};
+        Limits limits{96, 4, 8, 0, 25, 1, false, true, true, false};
+        Report r;
+        for (int i = 1; i <= 12; ++i) r.candidates.emplace_back(i, i <= 4 ? 120 : 120 - i);
+        run(model, limits, 8, r);
+        reconcile(r, 96);
+        return r;
+    };
+    for (bool cache : {false, true}) {
+        const auto plain = quote(cache, false);
+        const auto shared = quote(cache, true);
+        require(plain.contender_nodes_spent == (cache ? 26 : 36) &&
+                    shared.contender_nodes_spent == (cache ? 14 : 18), "wrong bill for the common route");
+        require(plain.adjudication_finalists == 2 && shared.adjudication_finalists == 2,
+                "reusing the quote changed admission");
+        require(plain.winner() == shared.winner() && shared.adjudication_panel_draws > plain.adjudication_panel_draws,
+                "common route did not preserve the choices and deepen the comparison");
+    }
+    int comparisons = 0, twice = 0, extra = 0;
+    // Vary the admission threshold around both cuts. A later producer can
+    // itself skip already answered quotes. The extra bid can pay or receive.
+    for (int cap = 88; cap <= 174; ++cap) for (int first : {1, 2}) {
+        for (int probe : {0, 1, 2, 4, 6}) for (bool reversed : {false, true}) {
+            const auto submit = [&](bool cache, bool share) {
+                SharedQuotes model{{{Load::aligned}, cache}, share, first};
+                Limits limits{cap, 4, 8, 0, 25, 1, false, true, true, false};
+                Report r;
+                for (int i = 1; i <= 12; ++i)
+                    r.candidates.emplace_back(i, i <= 4 ? 120 : 120 - i,
+                                              i == probe ? Role::optional : Role::ordinary);
+                if (reversed) std::reverse(r.candidates.begin(), r.candidates.begin() + 8);
+                schedule_portfolio(limits, r.candidates, [](std::size_t, const Job& j) { return j.role; });
+                run(model, limits, 8, r);
+                reconcile(r, cap);
+                return r;
+            };
+            const auto ref = submit(false, false);
+            require(ref.adjudication_panel_horizon == 4, "insufficient reference coverage");
+            for (bool cache : {false, true}) {
+                const auto shared = submit(cache, true);
+                require(ref.adjudication_finalists == shared.adjudication_finalists &&
+                        ref.adjudication_panel_draws <= shared.adjudication_panel_draws, "changed finalist access");
+                for (const auto& j : shared.candidates)
+                    require(j.allocator_stage_reached == ref.find(j.id).allocator_stage_reached,
+                            "changed booking eligibility");
+                const auto contenders = [](const Report& r) {
+                    std::vector<std::tuple<int, int, int>> out;
+                    for (const auto& t : r.trials) if (t.phase == Phase::contender && t.complete)
+                        out.emplace_back(r.candidates.at(t.candidate).id, t.draw, t.value);
+                    return out;
+                };
+                const auto sequence = contenders(ref);
+                require(!sequence.empty() && sequence == contenders(shared), "changed second comparison");
+                twice += std::get<1>(sequence.back()) == 1;
+                extra += shared.adjudication_panel_draws > ref.adjudication_panel_draws;
+                ++comparisons;
+            }
+        }
+    }
+    require(twice > 0 && twice < comparisons && extra > 0, "missing gate boundaries");
+    std::cout << "offer comparisons " << comparisons << ", two rounds " << twice << ", longer " << extra << '\n';
+}
+
 void admission_cost() {
     const auto quote = [](bool reuse) {
         Quotes model{{Load::aligned}, reuse};
@@ -706,6 +784,7 @@ int main(int argc, char**) {
         constant_schedules();
         path_ownership();
         admission_cost();
+        admission_after_sharing();
         shared_bookings();
         first_sweep();
         small_ledgers();

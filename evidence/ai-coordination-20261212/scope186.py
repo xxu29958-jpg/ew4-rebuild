@@ -42,7 +42,7 @@ for k,u in obtained.items():
         assert a.events[-2][9]=="0" and a.events[-2][5]==a.events[-2][6]
 changed={k for k in relevant if baseline[k].chosen!=obtained[k].chosen}
 
-def measure(label,refs):
+def measure(label,refs,target=target,assets=assets):
     rows=[[k,r[1],index[k]]for k,r in refs.items()]
     src=target/(label+".exe")
     log,output,receipt=[target/(label+"."+p)for p in ("log","tsv","ok")]

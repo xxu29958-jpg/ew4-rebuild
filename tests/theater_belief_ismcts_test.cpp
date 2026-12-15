@@ -1266,6 +1266,65 @@ void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
     expect(simulate(2) == std::pair{std::uint64_t{0}, 0}, "Primary objective must match the requested destination");
 }
 
+void test_forward_order_equivalence(const CombatDefinitions&) {
+    using namespace theater_search;
+    SectorCommanderInfluence commander;
+    commander.lead_commander_id = 11;
+    commander.merit_recognition = 8;
+    AbstractTheaterWorld initial;
+    auto& s = initial.sectors.emplace_back();
+    s.sector = 6;
+    s.commander = &commander;
+    s.local_funds = {60, 10};
+    auto& t = initial.sectors.emplace_back();
+    t.sector = 8;
+    t.commander = &commander;
+    t.local_funds = {60, 10};
+    TheaterDirective d;
+    d.sector = 6;
+    d.mission = FrontMission::defend;
+    d.priority = 85;
+    d.target = 4847;
+    d.budget_floor = {80, 25, 0};
+    d.assigned_reserves = {1221, 1257, 1318, 1258};
+    auto e = d;
+    e.sector = 8;
+    e.assigned_reserves.clear();
+    e.target = 840;
+    std::vector<TheaterDirective> original{d, e};
+    const auto test = [&](auto change, bool same) {
+        auto other = original;
+        change(other);
+        expect(other != original && same_forward_orders(initial, original, other) == same &&
+                   same_forward_orders(initial, other, original) == same,
+               "Forward order equivalence must reflect exactly the inputs used for this view");
+    };
+    test([](auto& v) { v[0].reserve_departures = {{1221, 6792}, {1257, 6145}}; }, true);
+    test([](auto& v) { v[0].reviewed_round = 91; v[1].committed_round = 40; }, true);
+    test([](auto& v) { v[0].budget_floor = {60, 10, 4}; }, true);
+    test([](auto& v) { v[0].budget_floor.money = 59; }, false);
+    test([](auto& v) { v[1].budget_floor.industry = 9; }, false);
+    test([](auto& v) { v[0].priority = 59; }, true); // Assigned, full recognition.
+    test([](auto& v) { v[1].priority = 60; }, true);
+    test([](auto& v) { v[1].priority = 59; }, false);
+    test([](auto& v) { v[1].sector = 9; }, false);
+    test([](auto& v) { ++v[0].target; }, false);
+    test([](auto& v) { v[0].mission = FrontMission::advance; }, false);
+    test([](auto& v) { ++v[0].assigned_reserves[2]; }, false);
+    test([](auto& v) { std::swap(v[0].assigned_reserves[0], v[0].assigned_reserves[1]); }, false);
+    test([](auto& v) { std::swap(v[0], v[1]); }, false);
+    test([](auto& v) { v.pop_back(); }, false);
+    // A different local balance or commander's record must be taken
+    // from the current decision, even for the very same two requests.
+    initial.sectors[0].local_funds = {100, 10};
+    test([](auto& v) { v[0].budget_floor = {60, 10, 4}; }, false);
+    test([](auto& v) { v[0].budget_floor = {81, 25, 0}; }, true);
+    commander.merit_recognition = 0;
+    test([](auto& v) { v[1].priority = 59; }, true);
+    initial.sectors[1].player_owned = true;
+    test([](auto& v) { v[1].priority = 59; }, false);
+}
+
 void test_funded_support(const CombatDefinitions& defs) {
     using namespace theater_search;
     const auto assess = [&](int seat, int own, int ally, ResourceAmounts balance, int send = 0,
@@ -3718,6 +3777,7 @@ int main(int argc, char** argv) {
         run("test_empty_response_and_prior_withdrawal", test_empty_response_and_prior_withdrawal);
         run("test_restore_supply_local_strength", test_restore_supply_local_strength);
         run("test_order_time_threat", test_order_time_threat);
+        run("test_forward_order_equivalence", test_forward_order_equivalence);
         run("test_funded_support", test_funded_support);
         run("test_retarget_site_prior", test_retarget_site_prior);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);

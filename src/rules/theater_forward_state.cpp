@@ -472,6 +472,48 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
     return world;
 }
 
+namespace {
+
+// Only the effects used by this projection. Eligibility, departure history,
+// original funding requests and priority stay with each executable order.
+struct ForwardOrder {
+    int sector;
+    FrontMission mission;
+    int target;
+    const std::vector<std::uint64_t>& assigned_reserves;
+    int support;
+    int recognition;
+
+    bool operator==(const ForwardOrder& b) const {
+        return sector == b.sector && mission == b.mission && target == b.target &&
+               assigned_reserves == b.assigned_reserves && support == b.support && recognition == b.recognition;
+    }
+};
+
+// The local balance and commander are fixed for the decision, including
+// every sampled world. Transfer and recipient checks still run on that world.
+ForwardOrder project_order(const TheaterDirective& request, const AbstractSectorState& sector, bool active) {
+    std::array<int, 2> funds{request.budget_floor.money, request.budget_floor.industry};
+    if (active) funds = algorithms::covered_request<2>(funds, sector.local_funds);
+    const int support = std::min(28, funds[0] / 6 + funds[1] / 2);
+    const auto* officer = sector.commander;
+    const int merit = officer && officer->lead_commander_id >= 0 ? officer->merit_recognition : 0;
+    const int recognition = merit / (request.priority >= 60 || !request.assigned_reserves.empty() ? 2 : 4);
+    return {request.sector, request.mission, request.target, request.assigned_reserves, support, recognition};
+}
+
+} // namespace
+
+bool same_forward_orders(const AbstractTheaterWorld& initial, std::span<const TheaterDirective> a,
+                         std::span<const TheaterDirective> b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [&](const auto& x, const auto& y) {
+        if (x.sector != y.sector) return false;
+        const auto* sector = initial.find(x.sector);
+        if (!sector || sector->player_owned) return x == y;
+        return project_order(x, *sector, true) == project_order(y, *sector, true);
+    });
+}
+
 std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     const CombatSnapshot& board, const CombatDefinitions& defs, int battle_round, int country,
     const std::vector<std::uint8_t>& visible, const AbstractTheaterWorld& base_world,
@@ -494,9 +536,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     const bool track_source = world.use_bayesian_eval && (defs.ai_ablation.operator_trial.reinforcement(country) & 16);
 
     const bool active = CandidateDecision::active(country);
-    const auto apply_support = [](AbstractSectorState& sector, AbstractSubFront& line,
-                                  int money, int industry) {
-        const int boost = std::min(28, money / 6 + industry / 2);
+    const auto apply_support = [](AbstractSectorState& sector, AbstractSubFront& line, int boost) {
         sector.own_strength = sat_add_int(sector.own_strength, boost);
         line.own_strength = sat_add_int(line.own_strength, boost);
         if (sector.land_own_strength > 0 || !sector.has_naval_force)
@@ -505,11 +545,11 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
 
     // 1. Apply explicit cross-theater and intratheater reserve movements with ETA attenuation and home debit.
     //    Under SCSA, directives and incoming reserves route strictly to `primary_subfront` (no teleportation!).
-    for (const auto& dir : directives) {
-        auto* dst = world.find(dir.sector);
+    for (const auto& request : directives) {
+        auto* dst = world.find(request.sector);
         if (!dst) continue;
+        const auto dir = project_order(request, *dst, active);
         dst->mission = dir.mission;
-        dst->priority = dir.priority;
         dst->target_tile = dir.target;
         const int pri_idx = std::clamp(dst->primary_subfront, 0, std::clamp(dst->subfront_count, 1, 2) - 1);
         auto& pri_ssf = dst->sim_subfronts[static_cast<std::size_t>(pri_idx)];
@@ -608,22 +648,19 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 }
             }
         }
-        if (!active)
-            apply_support(*dst, pri_ssf.state, dir.budget_floor.money, dir.budget_floor.industry);
+        if (!active) apply_support(*dst, pri_ssf.state, dir.support);
     }
 
     // The order retains its full request for a future allocation. Credit
     // current support only to a force left on the line after all transfers.
     if (active) {
-        for (const auto& dir : directives) {
-            auto* dst = world.find(dir.sector);
+        for (const auto& request : directives) {
+            auto* dst = world.find(request.sector);
             if (!dst || dst->player_owned) continue;
             const int idx = std::clamp(dst->primary_subfront, 0, std::clamp(dst->subfront_count, 1, 2) - 1);
             auto& line = dst->sim_subfronts[static_cast<std::size_t>(idx)].state;
             if (line.own_strength <= 0) continue;
-            const auto support = algorithms::covered_request<2>(
-                {dir.budget_floor.money, dir.budget_floor.industry}, dst->local_funds);
-            apply_support(*dst, line, support[0], support[1]);
+            apply_support(*dst, line, project_order(request, *dst, active).support);
         }
     }
 
@@ -665,9 +702,10 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     int commander_mod = 0;
     int hyst_pen = 0;
     int stall_pen = 0;
-    for (const auto& dir : directives) {
-        auto* st = world.find(dir.sector);
+    for (const auto& request : directives) {
+        auto* st = world.find(request.sector);
         if (!st || st->player_owned) continue;
+        const auto dir = project_order(request, *st, active);
 
         const auto& syn = *st->commander;
         if (syn.lead_commander_id >= 0) {
@@ -687,7 +725,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             }
             commander_mod += committed_res ? -static_cast<int>(syn.traits.reserve_threshold) * 2 + syn.nobility_weight / 2
                                            : static_cast<int>(syn.traits.reserve_threshold) * 2 + syn.nobility_weight / 4;
-            commander_mod += (dir.priority >= 60 || committed_res) ? syn.merit_recognition / 2 : syn.merit_recognition / 4;
+            commander_mod += dir.recognition;
         }
 
         // Hysteresis penalty against flipping prior theater commitments (lifted once an offensive objective is captured,
