@@ -23,7 +23,9 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
         (!credited_only || s.lead_enemy_front != -2)) {
         const int lead_eta = reach_cache.route_attack(s.lead_enemy_tile, dst_tile).turns;
         if (lead_eta < 99) {
-            return {s.lead_enemy_unit_id, s.lead_enemy_tile, s.lead_enemy_strength, lead_eta, false};
+            ReachableActor lead{s.lead_enemy_unit_id, s.lead_enemy_tile, s.lead_enemy_strength, lead_eta, false};
+            lead.accounted_front = s.lead_enemy_front;
+            return lead;
         }
     }
     if (!calibrated) return {};
@@ -49,7 +51,7 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
                              (actor.strength == best.strength && (eta < best.eta ||
                               (eta == best.eta && actor.id < best.id))))) {
                 best = {actor.id, actor.tile, actor.strength, eta, actor.is_virtual, actor.owner, actor.category,
-                        actor.movement, actor.transported, actor.min_range, actor.max_range};
+                        actor.movement, actor.transported, actor.min_range, actor.max_range, actor.accounted_front};
             }
         }
     };
@@ -309,21 +311,18 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     if (candidate.id != 0 && candidate.eta < 99) {
                         const int strength = std::min(other.enemy_strength, candidate.strength);
                         if (balance) {
-                            source_front = -1;
-                            if (!candidate.is_virtual) {
-                                if (candidate.id == other.lead_enemy_unit_id) source_front = other.lead_enemy_front;
-                                else for (const auto& actor : other.visible_enemies)
-                                    if (actor.id == candidate.id) { source_front = actor.accounted_front; break; }
-                            }
-                            if (source_front < 0)
+                            source_front = candidate.accounted_front;
+                            // Only a fixture without a roster may infer the source from a final anchor.
+                            if (source_front == -1)
                                 source_front = resolve_subfront_for_tile(board, w, other, candidate.tile);
+                            if (source_front < 0 || source_front >= std::clamp(other.subfront_count, 1, 2)) continue;
                             const auto& src = other.sim_subfronts[static_cast<std::size_t>(source_front)];
                             const auto& dst = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
                             const int arriving = static_cast<int>(
                                 (static_cast<std::int64_t>(strength) * arrival_percent(candidate.eta)) / 100LL);
-                            balanced_transfer = std::min({arriving, src.state.enemy_strength,
-                                std::numeric_limits<int>::max() - dst.state.enemy_strength,
-                                std::numeric_limits<int>::max() - dst.initial_enemy_strength});
+                            balanced_transfer = algorithms::transfer_limit<3>(
+                                arriving, {src.state.enemy_strength, src.initial_enemy_strength, other.enemy_strength},
+                                {dst.state.enemy_strength, dst.initial_enemy_strength, tgt->enemy_strength});
                             if (balanced_transfer <= 0) continue;
                             // Debit the selected line once, after ETA adjustment. The sector
                             // aggregate will be derived from the two subfronts below.
@@ -357,7 +356,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                             if (balance) {
                                 eff_xfer = balanced_transfer;
                                 // Carry the casualty baseline as well. Retreat is not attrition.
-                                src.initial_enemy_strength = std::max(0, src.initial_enemy_strength - eff_xfer);
+                                src.initial_enemy_strength -= eff_xfer;
                                 pri_dst.initial_enemy_strength += eff_xfer;
                             }
                             src.state.enemy_strength = std::max(0, src.state.enemy_strength - eff_xfer);

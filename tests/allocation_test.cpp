@@ -57,6 +57,39 @@ void requests() {
     require(free == 0 && reserved == 11);
 }
 
+void stock_relocation() {
+    // A shop can reassign counted crates between two depots. Both the count
+    // and the reference for stocktaking move, preserving existing shrinkage.
+    constexpr int high = std::numeric_limits<int>::max();
+    constexpr Amounts<3> shipment{21, 19, 84};
+    static_assert(transfer_limit<3>(35, shipment, {8, 9, 15}) == 19);
+    static_assert(transfer_limit<3>(35, shipment, {8, 9, high - 2}) == 2);
+    static_assert(transfer_limit<3>(35, shipment, {8, -1, 15}) == 0);
+    int checked = 0;
+    for (int count = 0; count <= 8; ++count) {
+        for (int reference = 0; reference <= 8; ++reference) {
+            for (int room = 0; room <= 8; ++room) {
+                for (int reference_room = 0; reference_room <= 8; ++reference_room) {
+                    for (int request = -1; request <= 10; ++request) {
+                        const Amounts<2> a{count, reference}, b{high - room, high - reference_room};
+                        const int moved = transfer_limit(request, a, b);
+                        int possible = 0;
+                        for (int n = 1; n <= request; ++n) {
+                            if (n <= count && n <= reference && std::int64_t{b[0]} + n <= high &&
+                                std::int64_t{b[1]} + n <= high) possible = n;
+                        }
+                        require(moved == possible);
+                        require((reference - moved) - (count - moved) == reference - count);
+                        require((b[1] + moved) - (b[0] + moved) == b[1] - b[0]);
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    std::cout << checked << " matched stock transfers\n";
+}
+
 void capacity() {
     constexpr StockPolicy policy{40, 4, 30, 20};
     int count = 0;
@@ -185,6 +218,7 @@ void selection() {
 
 int main() {
     requests();
+    stock_relocation();
     capacity();
     selection();
     admission();

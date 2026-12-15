@@ -996,6 +996,8 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
     auto donor = s;
     donor.sector = 1;
     donor.enemy_strength = 100;
+    donor.sim_subfronts[0].state.enemy_strength = 100;
+    donor.sim_subfronts[0].initial_enemy_strength = 100;
     s = home;
     world.sectors.push_back(donor);
     expect(run(0, 0) == std::tuple{on ? 2 : 4, false, resident},
@@ -1256,6 +1258,15 @@ void test_reinforcement_debit_and_counter_budget(const CombatDefinitions& defs) 
            "The moving donor must debit its own subfront, without creating enemy strength");
     expect(sent.sim_subfronts[1].initial_enemy_strength == 11 && received.initial_enemy_strength == 179,
            "Previous casualties must survive a transfer without counting the donor as new losses");
+    {
+        CandidateDecision active(0, true);
+        const auto ordinary = react(0, 1);
+        const auto& expected = CandidateDecision::built ? after.world : before.world;
+        expect(ordinary.world.sectors[1].enemy_strength == expected.sectors[1].enemy_strength &&
+                   ordinary.world.sectors[0].sim_subfronts[0].initial_enemy_strength ==
+                       expected.sectors[0].sim_subfronts[0].initial_enemy_strength,
+               "Bind the enhanced transfer to the acting country without an explicit seat");
+    }
     nearby.state.enemy_strength = 63;
     donor.enemy_strength = 83;
     const auto partial = react(4);
@@ -1268,6 +1279,14 @@ void test_reinforcement_debit_and_counter_budget(const CombatDefinitions& defs) 
     expect(recorded.world.sectors[1].sim_subfronts[0].state.enemy_strength == 0 &&
                recorded.world.sectors[0].enemy_strength == 90, "Respect the original visible-force ledger");
     donor.lead_enemy_front = 1;
+    nearby.initial_enemy_strength = 47;
+    const auto limited = react(4);
+    const auto& left = limited.world.sectors[1].sim_subfronts[1];
+    const auto& right = limited.world.sectors[0].sim_subfronts[0];
+    expect(left.state.enemy_strength == 16 && left.initial_enemy_strength == 0 &&
+               right.state.enemy_strength == 117 && right.initial_enemy_strength == 126,
+           "A local bonus cannot be carried as an unrecorded reinforcement");
+    nearby.initial_enemy_strength = 111;
     target.initial_enemy_strength = std::numeric_limits<int>::max();
     auto capped_defs = defs;
     capped_defs.ai_ablation.operator_trial.seat = 0;
@@ -1277,6 +1296,21 @@ void test_reinforcement_debit_and_counter_budget(const CombatDefinitions& defs) 
     const auto capped = enumerate_and_simulate_opponent_reactions(
         game.position, capped_defs, 0, cap_routes, post, 0, game.position.countries.at(0), {}, calls);
     expect(capped.empty() && calls > 0, "Zero transfer must not produce a damaging reinforcement");
+    target.initial_enemy_strength = 79;
+    donor.lead_enemy_unit_id = 0;
+    donor.lead_enemy_tile = -1;
+    donor.visible_enemies = {{neighbor, 29, 100, 8, false, true, 1, ArmyCategory::infantry, false, 1, 1, -2}};
+    int island_calls = 0;
+    const auto island = enumerate_and_simulate_opponent_reactions(
+        game.position, capped_defs, 0, cap_routes, post, 0, game.position.countries.at(0), {}, island_calls);
+    expect(island.empty() && island_calls > 0, "A hypothetical contact omitted by both lines cannot debit either");
+    donor.visible_enemies.front().accounted_front = 0;
+    const auto sampled = react(5);
+    expect(sampled.actor.is_virtual && sampled.actor.accounted_front == 0 &&
+               sampled.world.sectors[1].sim_subfronts[0].state.enemy_strength == 0 &&
+               sampled.world.sectors[1].sim_subfronts[1].state.enemy_strength == 63 &&
+               sampled.world.sectors[0].enemy_strength == 90,
+           "Carry a hypothetical contact's original line even if its tile lies nearer another final anchor");
     auto single = before;
     single.world.sectors.resize(1);
     const auto counter = [&](const SimulatedReaction& response, int mode, int used) {
@@ -1979,6 +2013,7 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                 if (a.id == 600) {
                     expect(land_comp[static_cast<std::size_t>(a.tile)] == comp_north,
                            "Untransported north infantry posterior must stay on north landmass");
+                    expect(a.accounted_front == north_sf, "Preserve the same line for sampled reinforcement");
                     ghost_present = true;
                 }
             }
@@ -2044,7 +2079,11 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
             const auto det = theater_search::sample_belief_determinization(tri.position, bel_tri, t_obs, iter);
             const auto& sec = det.sectors[0];
             for (const auto& a : sec.visible_enemies) {
-                if (a.id == 700) ++present_tri;
+                if (a.id == 700) {
+                    expect(a.is_virtual && a.accounted_front == -2,
+                           "Third-island presence must remain visible to the model without lending any balance");
+                    ++present_tri;
+                }
             }
             expect(sec.sim_subfronts[0].state.enemy_strength == 0 && sec.sim_subfronts[1].state.enemy_strength == 0,
                    "3rd-island untransported infantry must contribute 0 strength to both unreachable subfronts");

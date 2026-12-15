@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-15 · 对手增援从所属子战线扣除
+
+[问题 #129](https://github.com/xxu29958-jpg/ew4-rebuild/issues/129)启用来源核对与两端同步转移。[逐笔复算](../evidence/ai-coordination-20261212/enemy128.md)含 342 次预测调拨，未改变既有损耗。四段实令不变，八项组合少 220 个完整轮，继续核对筛选后的计费与驻军。
+
 ## 2026-12-15 · 没有第二战线反推对象时不扣节点
 
 增强版启用原位 8，修 [#128](https://github.com/xxu29958-jpg/ew4-rebuild/issues/128)。[实档和逐令复核](../evidence/ai-coordination-20261212/counter127.md)覆盖 390 处，省 75 节点，多 13 轮，首令一致。连续交接时越南改选，缅甸回击更多而自损也增加。继续单独处理 [#129](https://github.com/xxu29958-jpg/ew4-rebuild/issues/129)。

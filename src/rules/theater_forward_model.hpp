@@ -132,6 +132,7 @@ struct ReachableActor {
     bool transported = false;
     int min_range = -1;
     int max_range = -1;
+    int accounted_front = -1; // Carry the selected source, including a sampled contact.
 };
 
 struct SimulatedReaction {

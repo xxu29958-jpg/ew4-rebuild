@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <set>
 
 namespace ew4::algorithms {
@@ -100,6 +101,20 @@ void apportion(Amounts<N>& remaining, const Range& entries, Weight weight, Grant
         }
         grant(entry, share);
     }
+}
+
+// A relocation updates several nonnegative counts by the same amount (for
+// example, available stock, its reference level, and the depot total). Bound
+// both sides together. Clipping individual entries later would change deltas.
+template<std::size_t N>
+constexpr int transfer_limit(int request, const Amounts<N>& source, const Amounts<N>& destination) noexcept {
+    static_assert(N > 0);
+    int amount = std::max(0, request);
+    for (std::size_t i = 0; i < N; ++i) {
+        if (source[i] <= 0 || destination[i] < 0) return 0;
+        amount = std::min({amount, source[i], std::numeric_limits<int>::max() - destination[i]});
+    }
+    return amount;
 }
 
 // Capacity that arrives later contributes less to forecasts. This is never

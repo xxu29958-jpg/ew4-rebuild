@@ -121,7 +121,7 @@ void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, con
     if (!is_fort && vc.inferred_movement > 0 && st->visible_enemies.size() < 10) {
         st->visible_enemies.push_back(SectorActor{vc.identity, tile, strength, vc.inferred_movement, is_navy_only, true,
                                                   vc.owner, vc.inferred_category, vc.transported, vc.min_range,
-                                                  vc.max_range});
+                                                  vc.max_range, subfront_land_reachable ? sf_idx : -2});
     }
     if (threaten_nearby_city && !is_fort && !is_navy_only && st->key_city_tile >= 0 &&
         same_land_or_unrestricted(st->key_city_tile) && board.grid.distance(tile, st->key_city_tile) <= 4) {
