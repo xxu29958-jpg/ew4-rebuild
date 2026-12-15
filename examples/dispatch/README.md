@@ -136,6 +136,17 @@ python -B -I -S examples/dispatch/scenarios.py --inspect samples --kit Relay
 
 如需读取其他已发行的固定参数，使用 `strategy_lab.deployment.read_predictor`，传入原任务、导出头文件字节、独立记录的 LF 规范化 SHA-256、schema 和 namespace。返回训练标识和只用于预测的参数。它只接受 `predictor_header` 生成的固定格式。不会执行文件，也不会重新训练。没有记录的训练统计量保持缺失，迭代数与样本量记作 −1。
 
+## 四格比较地区提案
+
+用同一批已经结束的双模型日志，分别比较开启与关闭地区提案的选择机会。给出初版和重训版的两个 `relay_priority`，它们必须链接同一版算法，分别使用归档对应的模型。仅在提交前状态、可见信息、时点和随机输入一致的位置重估。不会重新开局。也可直接核对已保存的结果。
+
+```powershell
+python -I -B -S examples/dispatch/competition_audit.py Relay --executables build/relay_priority.exe alt/relay_priority.exe --save four
+python -I -B -S examples/dispatch/competition_audit.py Relay --read four
+```
+
+`common_loss` 统计相同的地区提案在两个版本中都落败。再排除普通成员或顺序变化得到 `matched_loss`。共同比较只在四组都有完整面板时计算。`no_common_panel` 单独列出树搜索等不同方式。启用组会核对历史实发内容，关闭组仅保留条件对照。程序将输出摘要与逐观察日志一起保存，离线核对时会检查截断、错序和摘要一致性，不能代替外部可信的构建签名。
+
 ## 如何接入新规则
 
 在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。

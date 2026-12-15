@@ -86,7 +86,38 @@ def study(root, mode):
     return golden
 
 
+def comparisons():
+    from dataclasses import replace
+    from strategy_lab.competition import Decision, DrawContrast, Entry, compare_versions
+
+    x, y = Entry("x", 3, 2, 4, True), Entry("y", 2, 1, 2, False)
+    z = Entry("z", 1, 1, 1, False, True)
+    a = Decision((1, 2), 8, (2, 4), 1, 2, (x, y))
+    b = replace(a, spent=(3, 4), entries=(x, y, z))
+    c = replace(a, shared_draws=3)
+    t = compare_versions(a, b, c, b)
+    require(t.common_loss and t.matched_loss and t.draws.transition == "introduced")
+    require(t.draws.change == (1, 0) and t.draws.new_deficit == "relative_only")
+    u = compare_versions(a, b, a, replace(b, shared_draws=1))
+    require(u.draws.new_deficit == "absolute_loss")
+    require(DrawContrast(1, 0, 3, 3).transition == "removed")
+    require(DrawContrast(1, 0, 3, 1).transition == "remains")
+    require(DrawContrast(1, 2, 0, 0).transition == "neither")
+    require(not compare_versions(a, a, c, c).common_loss)
+    require(not compare_versions(a, b, c, replace(b, entries=(x, y, replace(z, key="w")))).common_loss)
+    v = compare_versions(a, b, c, replace(b, entries=(x, z, y)))
+    require(v.common_loss and not v.matched_loss)
+    w = replace(b, entries=(replace(x, selected=False), y, replace(z, selected=True)))
+    require(not compare_versions(a, b, c, w).common_loss)
+    reject(lambda: compare_versions(a, b, c, replace(b, case=(2, 1))))
+    reject(lambda: compare_versions(a, b, replace(c, budget=9), replace(b, budget=9)))
+    reject(lambda: compare_versions(a, replace(a, entries=(x, replace(y, optional=True))), c, b))
+    reject(lambda: DrawContrast(2, -1, 1, 2))
+    reject(lambda: DrawContrast(2, False, 1, 2))
+
+
 def main():
+    comparisons()
     with tempfile.TemporaryDirectory() as d:
         a = study(Path(d), "grid2d")
         study(Path(d), "cvt3d")
