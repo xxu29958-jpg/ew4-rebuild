@@ -1,0 +1,3 @@
+arm	tick	src	dst	unit	movement	duty	assigned	owner	type
+11	34	5055	5057	599	10	0	1	1	-1
+11	34	5272	5057	15	6	1	0	1	-1

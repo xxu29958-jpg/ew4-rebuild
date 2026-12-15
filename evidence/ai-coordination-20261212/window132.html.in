@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>英国第 15 回合 · 谁能进入 5057</title>
+<style>
+*{box-sizing:border-box}html{background:#f5f3ed;color:#183345;font:16px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums;scrollbar-gutter:stable}body,h1,h2,h3,p{margin:0}main,header>div,footer{max-width:1140px;margin:auto;padding:24px 30px}header{background:#133142;color:#f5f2e9;border-top:5px solid #dcab64}header>div{padding-block:24px 28px}header small{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#b5ced7;font-size:.84rem;letter-spacing:.07em}h1{font:700 clamp(27px,4vw,44px)/1.33 "SimSun","Songti SC",serif;margin:20px 0 8px;letter-spacing:.015em}header p{color:#dae9ec;max-width:900px}strong{color:#943e22}header strong{color:#ffd08b}h2{font-size:1.26rem;letter-spacing:.02em}h3{font-size:1.06rem}.sub{color:#506570;font-size:14px}.flex,nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px}nav{gap:4px;border-bottom:1px solid #b2beba;padding-bottom:8px;margin:0 0 18px}button,input,select{font:inherit;color:inherit;background:#fffdf7;border:1px solid #b7c1be;border-radius:5px;padding:7px 12px;cursor:pointer}button:hover,select:hover{background:#f2e7d3;border-color:#b58e53}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #a7501c;outline-offset:2px}button[aria-pressed=true]{color:#fff;background:#1c4556;border-color:#1c4556}nav button{background:none;border:1px solid transparent;text-align:left;font-size:15px}nav button b{font:600 12px ui-monospace,Consolas,monospace;color:#846c4c;margin-right:8px}nav button[aria-pressed=true] b{color:#ffd593}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}.box{border:1px solid #d4d8d2;border-top:4px solid var(--accent);padding:15px 17px;background:#fffefa;border-radius:6px;min-width:0}.box h3{display:flex;justify-content:space-between;gap:10px;color:var(--accent);margin-bottom:10px}.tag{font-size:13px;font-weight:500;background:var(--tint);padding:2px 8px;border-radius:3px}.big{font-size:27px;font-weight:700;line-height:1.5;letter-spacing:.015em;margin:3px 0}.bar{display:flex;border-radius:3px;height:20px;overflow:hidden;margin:12px 0 8px;gap:1px}.bar span{background:var(--accent);min-width:1px}.bar span:nth-child(1){opacity:.45}.bar span:nth-child(2){opacity:.7}.bar .lost{background:repeating-linear-gradient(-45deg,#a45635 0 2px,#f6d5bb 2px 5px)}.bar .free{background:#e6e9e6}.legend{display:flex;gap:2px 13px;flex-wrap:wrap;font-size:.84rem;margin-bottom:10px}.pair{display:flex;gap:12px;justify-content:space-between;align-items:baseline;border-top:1px solid #ebede7;padding:6px 0;font-size:.92rem}.pair b{color:var(--accent);min-width:56px}.pair span{text-align:right;overflow-wrap:anywhere}.spot{background:#ede9dc;border-left:3px solid #bb8240;padding:12px 14px;margin:14px 0 25px;font-size:.94rem}.deck{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-top:14px}.deck>div,.detail{min-width:0;background:#fffefa;border:1px solid #d5d9d2;border-radius:6px;padding:14px}label{display:flex;align-items:center;gap:6px;font-size:14px}input{width:105px;cursor:text}.list{max-height:354px;overflow:auto;margin-top:12px;border-block:1px solid #dee3df}.list button{display:grid;grid-template-columns:58px 1fr auto;gap:7px;text-align:left;align-items:baseline;width:100%;border:0;border-bottom:1px solid #e0e4e0;border-radius:0;font-size:14px;padding:8px}.list button small{font:12px/1.5 Consolas,monospace;opacity:.87}.detail{border-top:3px solid var(--accent)}.detail p{font-size:.93rem;margin:8px 0}.detail .sub{font-size:13px}details{margin-top:16px;background:#fffefa;border:1px solid #d4d8d2;border-radius:6px;padding:10px 14px}summary{font-weight:600;cursor:pointer}table{border-collapse:collapse;font-size:.88rem;width:100%;white-space:nowrap;margin:8px 0;text-align:right}td,th{padding:6px 9px;border-bottom:1px solid #dee3df}th{background:#e7eeeb}td:first-child,th:first-child{text-align:left}.win{background:#f8e9cb}.wide{overflow:auto}footer{font-size:.85rem;border-top:1px solid #cdd4d0;color:#51656e;padding-block:14px 30px}.spaced{justify-content:space-between}.empty{padding:25px;text-align:center}.left{--accent:#9c482d;--tint:#faede1}.right{--accent:#047264;--tint:#dfefeb}.two{align-items:flex-start}.numbers{font-family:Consolas,monospace}.note{font-size:.9rem;margin-top:8px}.small{font-size:.82rem}
+@media(max-width:800px){main,header>div,footer{padding-inline:16px}.cols,.deck{grid-template-columns:100%;gap:10px}.list{max-height:270px}.big{font-size:23px}.box{padding:12px}nav button{flex:auto;font-size:14px;padding-inline:8px;text-align:center}header p,main{font-size:15px}header>div{padding-block:18px}button,input,select{padding:6px 9px}.deck>div{padding:11px}.pair{font-size:.86rem}.spot{margin-bottom:18px}}
+@media print{button,input,select,nav,.list,.deck>div:first-child{display:none}.cols,.deck{break-inside:avoid}body,header,html{background:white!important;color:black!important}header small,header p,header strong{color:black}}
+</style></head>
+<body>
+<header><div><small><span>1805　／　英国　·　第 15 回合</span><span>条件对照　510　／　研究版 92545aa</span></small>
+<h1>守军都被击败了，谁能进入 5057？</h1>
+<p>同一份存档、同一组普通方案、同一上限 96。两边都是普通方案获胜。<strong>谁执行最后一击</strong>，关系到空位出现时还有谁能入城。</p>
+</div></header>
+<main>
+<nav id="tabs" aria-label="沿决策顺序复盘"></nav>
+<section aria-live="polite"><h2 id="focus"></h2><div id="scene" class="cols"></div><p class="spot" id="take"></p></section>
+<div class="flex spaced"><h2>沿实令追查</h2><button id="export" class="small">导出筛选记录 ↓</button></div>
+<p class="sub">列出英国全部实令、其他国家对英攻击和荷兰在目标格征募。步次沿用原观察时钟，含决策、结算与等待。</p>
+<div class="deck"><div>
+<div class="flex"><button id="a" aria-pressed="true">10　无 U</button><button id="b" aria-pressed="false">11　含 U</button>
+<label>观察<select id="scope"><option value="all">所有记录</option><option value="city">5057 一带</option><option value="brit">英国实令</option><option value="ret">对英攻击</option><option value="battle">全部交战</option></select></label>
+<label>单位<input id="unit" inputmode="numeric" placeholder="599" maxlength="9" autocomplete="off"></label></div>
+<div id="moves" class="list" aria-label="实令列表"></div><div class="flex spaced sub"><div id="qty"></div><button id="clear" class="small">清空筛选</button></div></div>
+<article id="detail" class="detail left" aria-live="polite"></article></div>
+<details><summary>核对国家层候选、层数与评分</summary><p class="sub">保留原池编号。只有同一层全部完成的共同轮参与最终比较。表中显示的较浅层分数不能直接和决赛分数比较。</p><div id="roots" class="wide"></div></details>
+<details><summary>两组奥地利对照及边界</summary><div id="checks" class="wide"></div>
+<p class="note">这三组都从既有 V28 原档提取已经合法的子集，只在第一次评分前筛选。后续按原权限运行到回合交接。完整自然池有 12 个普通提案与 1 个 U。这里观察受控变体，不能据此还原缺失历史或估计胜率。</p></details>
+</main>
+<footer>离线复核　·　实令来自规则核的逐步结算。命中损失按有效值截断，含交战反击。可入城数来自各自隔离副本上的可见路径实测。局部候选包含等待和有先决条件的提案。</footer>
+<script>
+"use strict";
+const D=__DATA__, $=id=>document.getElementById(id), arms=[10,11];
+const groups=(k,arm,mask=510)=>D[k].filter(r=>+r.arm===arm&&(!r.mask||+r.mask===mask));
+const headings=['预算分配','战区指令','入城时机','对手回应','本回合得失'];
+const titles=['同样两席，实际比较的完整轮数不同','第 4 条实令分岔，两个方向的任务都变了','5057 守军损失 60。空位出现时，选择还剩多少','荷兰的增援与第二条战线的反击','攻防更密集，英国也承担了更多损失'];
+const take=[
+'两组初筛后都剩 83 个可用节点。U 在深入比较中另花 8 个节点后落败。含 U 一组的第二轮付了 21 个节点，末项未完成，整轮不计分。两组都保留了原来的两名普通决赛者。',
+'联合树给出方向，局部搜索再决定谁先行动。两边最初都由 635 号发起局部搜索。第一次评审时，目标 5918 在局部搜索范围之外，目标 5057 在范围内。两组局面分开后，不能把所有变化都归给一个单位。',
+'分别复制守军倒下后的状态，只检查有移动力的本国单位。每个候选从同一副本起点按当时可见路径实测。10 组此时没有合法入城者。11 组的 15 号承担守备任务，实际入城的是被指派到该方向的 599 号。',
+'荷兰能否重建和战线里的单位位置有关。另一边的 515 号主动出击后遭遇 3 次攻击。两组都没有替玩家下令。交战次数统计独立攻击命令，命令内的反击伤害计入损失。',
+'从英国视角，双向交战对手从 1 个变成 2 个。全局相互攻击的国家对却从 4 降到 3。主动出击、承受损失、资源消耗和整体推进需要一起看。一段回合不能裁定长期强弱。'];
+const points=[[30,36],[8,8],[32,36],[420,885],[10,70]];
+const sides=[['2 轮进入裁决','1 轮进入裁决'],['6 号 · 向 5918 推进','7 号 · 向 5057 推进'],['格子空出，无人能进','格子空出，两人能进'],['荷兰在城内重建','两处据点遭到反击'],['英国实发 34 令','英国实发 39 令']];
+const pairs=arr=>arr.map(([k,v])=>'<div class="pair"><b>'+k+'</b><span>'+v+'</span></div>').join('');
+const bar=(r,n)=>'<div class="bar" aria-hidden="true">'+[+r.screening,+r.deeper,+r.final-n,n,96-r.paid].map((v,i)=>v?'<span class="'+(i===3?'lost':i===4?'free':'')+'" style="flex:'+v+'"></span>':'').join('')+'</div>';
+function card(arm,scene){
+ const i=arm-10,r=groups('totals',arm)[0],a=groups('directives',arm),s=a.find(e=>e.sector==='6'),b=a.find(e=>e.sector==='1');
+ const data=[
+ [['初筛 / 深入 / 决赛',r.screening+' / '+r.deeper+' / '+r.final],['完整轮 / 未完支出',r.draws+' 轮 / '+(i?21:0)+' 节点'],['6 号 / 7 号',i?'1,282 / 1,287':'1,284 / 1,261'],['胜出方案',r.winner+' 号']],
+ [['6 区预备队',s.units.replaceAll(',','、')],['1 区任务',(i?'进攻 ':'守住 ')+b.target],['第 4 令',i?'635 号从 4190 到 4408':'203 号从 4625 到 4842'],['首批出击',i?'203 号第 12 步攻击':'203 号第 10 步攻击']],
+ [['攻击 5057',i?'203 → 432 → 295 → 514':'203 → 472 → 599'],['最后一击',i?'第 34 步，514 号':'第 32 步，599 号'],['实测可入城',i?'2 / 27　599、15 号':'0 / 26'],['接下来',i?'第 36 步，599 号入城':'第 420 步，荷兰在此征兵']],
+ [['荷兰对英',i?'4 次，含攻击 5274':'2 次，都在 5704'],['5057',i?'第 36 步由英军占领':'荷兰用 155 金钱征募 748 号'],['另一区域',i?'515 号进攻 21540':'1 区继续守 22836'],['515 号',i?'第 879、885、902 步遇袭':'未遭到实发攻击']],
+ [['出击 / 遭袭',r.hits+' / '+r.received],['己方 / 对方损失',r.self_loss+' / '+r.peer_loss],['新占城市 / 领地变化',r.cities+' / '+r.claims],['金钱 / 工业净支出',i?'295 / 15':'315 / 65']]
+ ][scene];
+ return '<article class="box '+(i?'right':'left')+'"><h3>'+arm+(i?'　允许 U':'　无 U')+'<span class="tag">付费 '+r.paid+' / 96</span></h3><div class="big">'+sides[scene][i]+'</div>'+(scene===0?bar(r,i?21:0)+'<div class="legend">浅至深为三阶段　斜线为未完成消耗</div>':'')+pairs(data)+'</article>';
+}
+
+let phase=2, arm=10, list=[];
+const who={'1':'英国','5':'荷兰','12':'MHR','28':'越南'};
+function action(r) {
+ let verb={'1':'移动','3':'攻击','4':'用卡','13':'港口行动','15':'支援'}[r.command]||'行动';
+ if(r.command==='4'&&r.unit==='0')verb='征募';
+ if(r.command==='13'||r.command==='15')verb='命令 '+r.command;
+ return (who[r.seat]||'席 '+r.seat)+' '+(r.unit!=='0'?r.unit+' 号':'')+verb;
+}
+const table=(heads,rows)=>'<table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr'+(r.win?' class="win"':'')+'>'+r.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+function show(r){
+ document.querySelectorAll('#moves button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tick===r?.tick)));
+ const x=$('detail');
+ x.className='detail '+(arm===10?'left':'right');
+ if(!r){x.innerHTML='<h3>没有匹配记录</h3><p>请更换筛选条件或清空筛选。</p>';return}
+ let evidence=groups('oep',arm).find(o=>o.unit===r.unit&&+o.tick+1===+r.tick);
+ let linked=false;
+ if(!evidence&&r.command==='3'){
+  const move=groups('orders',arm).find(m=>m.command==='1'&&m.unit===r.unit&&m.dst===r.src&&+m.tick+2===+r.tick);
+  if(move){evidence=groups('oep',arm).find(o=>o.unit===r.unit&&+o.tick+1===+move.tick);linked=!!evidence}
+ }
+ let text='<div class="sub">'+arm+' 组 · 第 '+r.tick+' 步 · 全局第 '+r.ordinal+' 条实令</div><h3>'+action(r)+'　'+r.src+' → '+r.dst+'</h3>';
+ const fields=[];
+ if(r.target!=='-1')fields.push(['战区指令',r.sector+' 区 · '+(r.mission==='0'?'向前推进':r.mission==='1'?'防守':'任务 '+r.mission)+' '+r.target]);
+ if(r.command==='3'){fields.push(['对手', (who[r.opp_country]||'席 '+r.opp_country)+' '+r.opp_id+' 号']);fields.push(['双方损失','出手方 '+r.self_loss+' / 受击方 '+r.other_loss]);fields.push(['受击方强度',r.opp_hp+' → '+(+r.opp_hp-r.other_loss)])}
+ if(r.command==='1')fields.push(['领地变化',r.claims+' 格 · 含城市 '+r.cities+' 座']);
+ if(r.card!=='-1')fields.push(['卡号或参数',r.card]);
+ if(r.card_result_unit!=='-')fields.push(['结算后所在单位',r.card_result_unit+' 号']);
+ if(r.money0!==r.money1||r.industry0!==r.industry1)fields.push(['金钱 / 工业',r.money0+' → '+r.money1+' / '+r.industry0+' → '+r.industry1]);
+ text+=pairs(fields);
+ if(evidence){
+  const e=evidence,menu=groups('portfolio',arm).filter(o=>o.tick===e.tick);
+  text+='<p><b>第 '+e.tick+' 步'+(linked?'的移动计划':'的局部搜索')+'</b></p>'+pairs([['发起 / 先行动作',e.anchor+' 号 / '+e.unit+' 号'],['指令目标',e.target+' · '+(e.objective_inside==='1'?'在局部范围内':'在范围外')],['基准 / 最优总分',e.baseline+' / '+e.total]]);
+  if(menu.length){
+   text+='<details><summary>查看 '+menu.length+' 个候选动作</summary><div class="wide">'+table(['落点','攻击目标','条件'],menu.map(o=>[o.landing,o.attack==='-1'?'—':o.attack,o.wait==='1'?'等待':o.conditional==='1'?'须先腾空':'普通提案']))+'</div></details><p class="sub">这里只列领行动作所在单位的局部提案。分数属于整套局部方案，没有单项评分。</p>';
+  }
+ }else{text+='<p class="sub">本条没有可直接配对的英国局部候选记录。保留实令和结算。</p>'}
+ x.innerHTML=text;
+}
+function update(focus){
+ const t=$('unit').value.trim(),s=$('scope').value;
+ list=groups('orders',arm).filter(r=>(!t||r.unit===t||r.opp_id===t||r.card_result_unit===t)&&
+  (s==='all'||(s==='city'&&(['5057','5274'].includes(r.dst)||r.sector==='6'||r.opp_id==='203'))||(s==='brit'&&r.seat==='1')||(s==='ret'&&r.opp_country==='1'&&r.command==='3')||(s==='battle'&&r.command==='3')));
+ $('a').setAttribute('aria-pressed',String(arm===10));$('b').setAttribute('aria-pressed',String(arm===11));
+ $('moves').innerHTML=list.map(r=>'<button data-tick="'+r.tick+'" aria-pressed="false"><small>步 '+r.tick+'</small><span>'+action(r)+'</span><small>→ '+r.dst+'</small></button>').join('')||'<div class="empty">无匹配</div>';
+ $('qty').textContent='共 '+list.length+' 条';$('export').disabled=!list.length;
+ const target=list.find(r=>+r.tick===focus)||list[0];show(target);
+ const selected=$('moves').querySelector('[aria-pressed="true"]');
+ if(selected)$('moves').scrollTop=selected.offsetTop-$('moves').offsetTop-58;
+}
+function choose(p){
+ phase=p;$('focus').textContent=titles[p];$('take').textContent=take[p];
+ $('tabs').innerHTML=headings.map((n,i)=>'<button data-slot="'+i+'" aria-pressed="'+(i===p)+'"><b>0'+(i+1)+'</b>'+n+'</button>').join('');
+ $('scene').innerHTML=arms.map(a=>card(a,p)).join('');
+ $('scope').value='all';$('unit').value='';update(points[p][arm-10]);
+}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){choose(+b.dataset.slot);$('tabs').children[phase].focus({preventScroll:true})}};
+$('moves').onclick=e=>{let b=e.target.closest('button');if(b)show(list.find(r=>r.tick===b.dataset.tick))};
+for(const [i,id] of ['a','b'].entries())$(id).onclick=()=>{arm=10+i;update(points[phase][i])};
+$('clear').onclick=()=>choose(phase);$('scope').onchange=()=>update();$('unit').oninput=()=>update();
+$('export').onclick=()=>{
+ if(!list.length)return;
+ const k=Object.keys(list[0]);const t=[k,...list.map(r=>k.map(f=>r[f]))].map(r=>r.join('\t')).join('\r\n')+'\r\n';
+ let h=document.createElement('a');h.href=URL.createObjectURL(new Blob([t],{type:'text/tab-separated-values'}));
+ h.download='UK-510-'+arm+'-'+list.length+'.tsv';h.click();setTimeout(()=>URL.revokeObjectURL(h.href),5000);
+};
+$('roots').innerHTML=table(['组','原编号','阶段','访问','层数','支出','总分','裁决'],D.offers.filter(o=>o.mask==='510').map(o=>{
+ let r=[o.arm,o.role==='U'?'8 · U':o.original,o.stage,o.visits,o.depth,o.cost,o.points,o.won==='1'?'选中':'—'];r.win=o.won==='1';return r;
+}));
+$('checks').innerHTML=table(['子集','组','赢家','支出','完整轮','实令','末档摘要'],D.totals.filter(t=>t.mask!=='510').map(t=>[t.mask,t.arm,t.winner,t.paid,t.draws,t.commands,t.state_sha.slice(0,12)]))+'<p class="note">同一子集两组的 386 条实令、全程三路随机轨迹和末档逐项一致。两个子集之间的末档不同。</p>';
+choose(2);
+</script>
+</body></html>
