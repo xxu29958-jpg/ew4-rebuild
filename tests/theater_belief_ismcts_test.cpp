@@ -1334,6 +1334,70 @@ void test_retarget_site_prior(const CombatDefinitions& defs) {
     expect(!sector[0] && !sector[1] && !line[0] && !line[1], "Invalidate each level independently");
 }
 
+void test_restore_supply_local_strength(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(10, 6, {20, 26});
+    auto& board = game.position;
+    place_city(game, 0, 20, 0, 3, 0, 0);
+    const auto unit = place_unit(game, 0, 21, 0, 100, 0);
+    const auto visible = compute_theater_visibility(board, defs, 0);
+    ReachabilityCache routes(board, defs, visible, 4);
+    std::vector<SectorData> sectors(1);
+    auto& src = sectors.front();
+    src.summary.sector = 0;
+    src.summary.own_strength = 100;
+    src.summary.subfront_count = 1;
+    src.summary.subfronts[0].own_strength = 100;
+    src.subfront_own_unit_ids[0].emplace_back(unit, 100);
+    src.lead_own_unit_id = unit;
+    src.lead_own_tile = 21;
+    auto check = [&](int seat, int own, int foe, int mobile, int cursor, bool expect_option, bool repaired) {
+        CandidateDecision active(seat, true);
+        SimulatedReaction rx;
+        rx.response.target_sector = 0;
+        rx.response.kind = "cut_supply";
+        rx.world = build_initial_world(board, defs, 0, sectors);
+        auto& sec = rx.world.sectors.front();
+        sec.interrupted_link_tile = 20;
+        auto& primary = sec.sim_subfronts[0];
+        primary.supply_cut = sec.supply_cut = true;
+        primary.state.own_strength = sec.own_strength = own;
+        primary.state.enemy_strength = sec.enemy_strength = foe;
+        primary.state.supply_health = sec.supply_health = 25;
+        sec.uncommitted_reserve_strength = mobile;
+        if (mobile) sec.uncommitted_reserves.push_back(SectorActor{unit, 21, mobile, 4});
+        JointSearchConfig config;
+        config.max_node_budget = 96;
+        int paid = cursor;
+        bool truncated = false;
+        std::vector<CounteractionOutcome> options;
+        simulate_best_friendly_counteraction(board, defs, 0, routes, rx, board.countries.at(0), config, paid,
+                                            &options, &truncated);
+        expect(paid == 96 && truncated == (cursor == 96), "Keep the attempted response charge and cutoff");
+        expect(sec.supply_cut && sec.supply_health == 25, "Counteraction changed its source");
+        expect(options.front().kind == "hold_line" && options.front().world.sectors[0].supply_cut,
+               "The unchanged position must remain a choice");
+        expect(options.size() == (expect_option ? 2U : 1U),
+               "A failed local payment must not submit a second hold as a restored route");
+        if (expect_option) {
+            const auto& option = options.back();
+            const auto& after = option.world.sectors.front();
+            expect(option.kind == "restore_link" && option.bound_unit_id == unit &&
+                       after.supply_cut == !repaired && after.supply_health == (repaired ? 47 : 25),
+                   "Use the actual local force, with the original threshold and recovery");
+        }
+    };
+    // Original roster 100, projected remaining 40, and 100 still tagged as mobile.
+    const bool old = !CandidateDecision::built;
+    check(0, 40, 101, 100, 95, old, old);
+    check(0, 40, 101, 0, 95, old, false);
+    check(0, 50, 101, 100, 95, true, true);
+    check(0, 50, 101, 0, 95, true, true);
+    check(0, 50, 101, 0, 96, false, false);
+    check(1, 40, 101, 100, 95, true, true);
+    check(1, 40, 101, 0, 95, true, false);
+}
+
 void test_friendly_reserve_accounting(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(24, 6, {24, 44});
@@ -3288,6 +3352,7 @@ int main(int argc, char** argv) {
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
+        run("test_restore_supply_local_strength", test_restore_supply_local_strength);
         run("test_order_time_threat", test_order_time_threat);
         run("test_funded_support", test_funded_support);
         run("test_retarget_site_prior", test_retarget_site_prior);

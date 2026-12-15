@@ -709,10 +709,17 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         // Counter 3: Reopen cut supply corridor using local detachments / mobile screen.
         if (sec->supply_cut) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return;
+            // Unassigned units are already part of this sector. Their starting
+            // roster cannot pay twice or replenish losses in the response.
+            const bool active = CandidateDecision::active(country);
+            const std::int64_t available = static_cast<std::int64_t>(sec->own_strength) +
+                                           (active ? 0 : sec->uncommitted_reserve_strength);
+            const bool funded = available >= sec->enemy_strength / 2;
+            // Keep the paid attempt, but never publish an unchanged second hold.
+            if (active && !funded) return;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
-                if (static_cast<std::int64_t>(tgt->own_strength) + tgt->uncommitted_reserve_strength >=
-                    tgt->enemy_strength / 2) {
+                if (funded) {
                     if (bayes) {
                         auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(sec_pri_idx)];
                         pri.supply_cut = false;
