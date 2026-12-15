@@ -1,6 +1,6 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 21 个 C++20 头文件和 15 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 22 个 C++20 头文件和 21 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
 
 ## 决策与搜索
 
@@ -9,6 +9,7 @@
 | [search/bounded_search.hpp](../src/search/bounded_search.hpp) | 有限树、初筛与组合调度 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/panel_search.hpp](../src/search/panel_search.hpp) | 共同抽样、逐轮淘汰、费用回传 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/headroom94.md) |
 | [search/results.hpp](../src/search/results.hpp) | 候选、访问、阶段、试算记录 | [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) | [planner.hpp](../examples/dispatch/planner.hpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
+| [search/risk_bounds.hpp](../src/search/risk_bounds.hpp) | 残缺共同样本的上下界 | [归档核对](../evidence/ai-coordination-20261212/ranges144.md) | 无在线调用 | [独立反例](../tests/risk_bounds_test.cpp) |
 | [search/risk.hpp](../src/search/risk.hpp) | 经验分布下尾均值与风险合成 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
 | [search/adversary.hpp](../src/search/adversary.hpp) | 预算内对手回应、延伸、空查询与状态复用 | [ai_oep_rollout](../src/rules/ai_oep_rollout.cpp)、[theater_forward_model](../src/rules/theater_forward_model.cpp) | [planner](../examples/dispatch/planner.cpp)、[车辆筛选](../tests/forecast_test.cpp) | [空查询](../evidence/ai-coordination-20261212/opportunity126.md)、[正式计费](../evidence/ai-coordination-20261212/response110.md)、[离线延伸复用与双方应对](../evidence/ai-coordination-20261212/priority121.md) |
 | [search/assignment.hpp](../src/search/assignment.hpp) | 可达分配、准入与按承诺去重 | [theater_joint_tree](../src/rules/theater_joint_tree.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/root115.md) |
@@ -35,10 +36,16 @@
 
 ## 训练、校准与对照研究
 
-本组全部为离线工具。三个入口在研究账本内重算已有证据。正式客户端不加载 Python、外部模型或实验数据。
+本组全部为离线工具。复核入口直接使用研究记录。正式客户端不加载 Python、外部模型或实验数据。
 
 | 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
 |---|---|---|---|---|
+| [strategy_lab/batches.py](../tools/strategy_lab/batches.py) | 分组计费、可比样本与整数下尾 | [联合决策审计](../evidence/ai-coordination-20261212/audit145.py) | [adapter](../examples/dispatch/adapter.py) | [分流和费用](../evidence/ai-coordination-20261212/budget145.md) |
+| [strategy_lab/visits.py](../tools/strategy_lab/visits.py) | 逐访路径、部分回应和费用 | [联合决策审计](../evidence/ai-coordination-20261212/audit145.py) | 独立路径观测 | [逐访](../evidence/ai-coordination-20261212/visits137.md) |
+| [strategy_lab/slices.py](../tools/strategy_lab/slices.py) | 单轮未知需求的最坏缺口 | [诊断](../evidence/ai-coordination-20261212/slices138.md) | 未改变配送调度 | 仅离线 |
+| [strategy_lab/partial_pooling.py](../tools/strategy_lab/partial_pooling.py) | 分组估计与部分共享 | 单位观测 | 配送数据 | [共同对照](../evidence/ai-coordination-20261212/sharing142.md) |
+| [strategy_lab/continuation.py](../tools/strategy_lab/continuation.py) | 联合延续的条件最优值、替换与误差 | 国家、战区、目标和指派 | 车队、任务和用车 | [共同延续](../evidence/ai-coordination-20261212/hierarchy150.md) |
+| [strategy_lab/commitments.py](../tools/strategy_lab/commitments.py) | 请求、占用、在途、返还与支付 | [结算复核](../evidence/ai-coordination-20261212/readback151.py) | [运力与回款](../evidence/ai-coordination-20261212/compare150.py) | [小型反例](../tests/portable_continuation.py) |
 | [strategy_lab/observations.py](../tools/strategy_lab/observations.py) | 有序观测、整数标识和去重 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/harvest113.md) |
 | [strategy_lab/bayesian.py](../tools/strategy_lab/bayesian.py) | 似然、正则、校准和估计 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
 | [strategy_lab/calibration.py](../tools/strategy_lab/calibration.py) | 任务、分组、训练与留出 | [calibrate_combat_model](../tools/calibrate_combat_model.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |

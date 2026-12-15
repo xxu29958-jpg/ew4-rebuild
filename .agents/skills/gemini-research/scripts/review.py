@@ -43,6 +43,10 @@ JSON object in the language of the question. Use no code fence or preamble.
 The response_schema in the supplied message is mandatory. Include a concise conclusion, checkable
 facts or a proof in basis, independent verification ideas in checks, and
 assumptions or scope limits in limitations. Do not include private reasoning.
+Return exactly four keys. Use one plain string for conclusion and arrays
+of 1 to 8 nonempty plain strings for basis, checks and limitations. No inner
+objects or nulls. Keep the complete JSON under 3000 characters and avoid
+LaTeX escapes. Use ordinary text for formulas. No invisible control characters.
 """
 SETTINGS = {
     "agentMode": "accept-edits", "toolPermission": "always-proceed",

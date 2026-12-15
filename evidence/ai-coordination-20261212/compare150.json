@@ -1,0 +1,198 @@
+{
+  "orders": {
+    "assignments": {
+      "changed_score": 23,
+      "exact_tie": 6
+    },
+    "case": {
+      "cycle2step405": {
+        "2": [
+          [
+            81,
+            81,
+            81
+          ],
+          83,
+          [
+            6,
+            0,
+            4644
+          ]
+        ],
+        "5": [
+          [
+            84,
+            83,
+            84
+          ],
+          85,
+          null
+        ],
+        "8": [
+          [
+            80,
+            80,
+            80
+          ],
+          82,
+          [
+            6,
+            0,
+            4644
+          ]
+        ]
+      },
+      "stage3_1": [
+        [
+          69
+        ],
+        66
+      ],
+      "stage3_4": [
+        [
+          71
+        ],
+        68
+      ],
+      "stage3_5": [
+        [
+          85
+        ],
+        87
+      ]
+    },
+    "counts": {
+      "adjusted_reversal": 26,
+      "alternate_roles": 782,
+      "alternate_tied": 36,
+      "common_panels": 293,
+      "different_weight": 0,
+      "frozen_wrong_sign": 0,
+      "gap_0": 104,
+      "gap_1": 72,
+      "gap_2": 138,
+      "gap_3": 97,
+      "gap_4": 48,
+      "legal": 3741,
+      "no_support": 1,
+      "one_changed_role": 184,
+      "only_one_assignment": 29,
+      "pairs": 647,
+      "plan_charge": 190,
+      "redistribution": 450,
+      "redistribution_cases": 215,
+      "reweighted_tail": 28,
+      "scores": 3740,
+      "several_levels": 55,
+      "shared_best": 52,
+      "ties": 66,
+      "tree": 155,
+      "variable_actors": 728,
+      "vs_winner": 470,
+      "within_pool_weight_changes": 0
+    },
+    "examples": [
+      [
+        "g0029-1-3575920021_12",
+        9,
+        10,
+        89,
+        -6,
+        7
+      ],
+      [
+        "g0033-2-151948370_12",
+        9,
+        10,
+        89,
+        4,
+        5
+      ],
+      [
+        "g0032-1-1459937100_12",
+        9,
+        10,
+        89,
+        3,
+        7
+      ],
+      [
+        "g0033-2-151948370_18",
+        6,
+        7,
+        115,
+        3,
+        5
+      ],
+      [
+        "r66_4",
+        9,
+        10,
+        1619,
+        65,
+        10
+      ],
+      [
+        "r116_8",
+        9,
+        10,
+        220,
+        0,
+        10
+      ],
+      [
+        "g0031-0-3655237059_12",
+        9,
+        10,
+        89,
+        -6,
+        7
+      ],
+      [
+        "g0026-1-4041177036_18",
+        7,
+        8,
+        114,
+        0,
+        5
+      ]
+    ],
+    "money": {
+      "actions": 4340,
+      "balance_checks": 1792,
+      "credits_or_costs": 722,
+      "gold_charged": 50562,
+      "ind_charged": 3136,
+      "noncommand_gold": -260,
+      "noncommand_industry": 348,
+      "unassigned_changes": 105
+    }
+  },
+  "relay": {
+    "accounts": {
+      "max_in_transit": 4,
+      "reconciliations": 32,
+      "returns": 20,
+      "side0": 207,
+      "side1": 275
+    },
+    "counts": {
+      "adjusted_reversal": 0,
+      "common_panels": 7,
+      "decisions": 16,
+      "different_weight": 0,
+      "frozen_wrong_sign": 0,
+      "gap_0": 3,
+      "gap_1": 4,
+      "gap_2": 1,
+      "nodes": 1153,
+      "plan_charge": 0,
+      "reweighted_tail": 2,
+      "several_levels": 0,
+      "shared_best": 0,
+      "ties": 0,
+      "unpaired": 9,
+      "vs_winner": 8
+    }
+  }
+}

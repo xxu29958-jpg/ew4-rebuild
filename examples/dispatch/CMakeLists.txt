@@ -102,6 +102,8 @@ if(NOT RELAY_COLLECT_ONLY)
             "${CMAKE_CURRENT_SOURCE_DIR}/timetable.py" --exe $<TARGET_FILE:relay_timetable>)
         add_test(NAME relay_panel_bounds COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/portable_panels.py")
+        add_test(NAME relay_continuation COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/portable_continuation.py")
         add_test(NAME relay_archive COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/verify_archive.py")
         add_test(NAME relay_tamper COMMAND "${Python3_EXECUTABLE}" -B -I -S
