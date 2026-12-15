@@ -42,6 +42,8 @@ function(strategy_lab_add_calibration_test)
     add_executable(portable-calibration-test "${root}/tests/portable_calibration_test.cpp" "${queue_fit}")
     target_link_libraries(portable-calibration-test PRIVATE strategy_lab::algorithms)
     target_include_directories(portable-calibration-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME portable-pooling COMMAND "${Python3_EXECUTABLE}" -I -S -B
+             "${root}/tests/portable_pooling.py")
     add_test(NAME portable-calibration COMMAND "${Python3_EXECUTABLE}" -I -S -B
              "${probe}" --compare $<TARGET_FILE:portable-calibration-test>)
 endfunction()
