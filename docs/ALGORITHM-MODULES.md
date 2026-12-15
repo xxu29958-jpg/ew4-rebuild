@@ -1,6 +1,6 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 24 个 C++20 头文件和 21 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 25 个 C++20 头文件和 23 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
 
 ## 决策与搜索
 
@@ -9,6 +9,7 @@
 | [search/bounded_search.hpp](../src/search/bounded_search.hpp) | 有限树、初筛与组合调度 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/panel_search.hpp](../src/search/panel_search.hpp) | 共同抽样、逐轮淘汰、费用回传 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/headroom94.md) |
 | [search/continuation.hpp](../src/search/continuation.hpp) | 最优联合延续、前缀代价与同分计数 | [联合指令](../src/rules/theater_commitment.hpp) | [出车与分配](../examples/dispatch/planner.cpp) | [两种规则](../evidence/ai-coordination-20261212/screen153.md) |
+| [search/conditional_changes.hpp](../src/search/conditional_changes.hpp) | 完整方案的双向变化、条件交集、配对差界 | 共同决选的整数回报 | 同账单的配送方案 | [独立夹具](../tests/conditional_changes_test.cpp) |
 | [search/conditional_table.hpp](../src/search/conditional_table.hpp) | 只读分层表 | [joint-values](../tools/playthrough.cpp) | [values](../examples/dispatch/play.cpp) | [核对](../evidence/ai-coordination-20261212/against153.py) |
 | [search/results.hpp](../src/search/results.hpp) | 候选、访问、阶段、试算记录 | [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) | [planner.hpp](../examples/dispatch/planner.hpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/risk_bounds.hpp](../src/search/risk_bounds.hpp) | 残缺共同样本的上下界 | [归档核对](../evidence/ai-coordination-20261212/ranges144.md) | 无在线调用 | [独立反例](../tests/risk_bounds_test.cpp) |
@@ -47,6 +48,8 @@
 | [strategy_lab/slices.py](../tools/strategy_lab/slices.py) | 单轮未知需求的最坏缺口 | [诊断](../evidence/ai-coordination-20261212/slices138.md) | 未改变配送调度 | 仅离线 |
 | [strategy_lab/partial_pooling.py](../tools/strategy_lab/partial_pooling.py) | 分组估计与部分共享 | 单位观测 | 配送数据 | [共同对照](../evidence/ai-coordination-20261212/sharing142.md) |
 | [strategy_lab/continuation.py](../tools/strategy_lab/continuation.py) | 联合延续的条件最优值、替换与误差 | 国家、战区、目标和指派 | 车队、任务和用车 | [共同延续](../evidence/ai-coordination-20261212/hierarchy150.md) |
+| [strategy_lab/recourse.py](../tools/strategy_lab/recourse.py) | 可见历史、整策约束和根风险损失 | 既有联合表的信息上限 | 配送及分阶段树 | [复核口径](../evidence/ai-coordination-20261212/recourse159.md) |
+| [strategy_lab/prices.py](../tools/strategy_lab/prices.py) | 条件付款的连续价格区间 | 离线使用，工程取整另验 | 配送回款的条件成本 | [反例](../tests/portable_recourse.py) |
 | [strategy_lab/commitments.py](../tools/strategy_lab/commitments.py) | 请求、占用、在途、返还与支付 | [结算复核](../evidence/ai-coordination-20261212/readback151.py) | [运力与回款](../evidence/ai-coordination-20261212/compare150.py) | [小型反例](../tests/portable_continuation.py) |
 | [strategy_lab/observations.py](../tools/strategy_lab/observations.py) | 有序观测、整数标识和去重 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/harvest113.md) |
 | [strategy_lab/bayesian.py](../tools/strategy_lab/bayesian.py) | 似然、正则、校准和估计 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |

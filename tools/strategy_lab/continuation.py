@@ -53,6 +53,12 @@ class Objective:
         _require(_exact(self.weight) and 0 <= self.weight <= 1 and self.floor <= self.ceiling
                  and all(type(i) is int for i in (self.adjustment, self.floor, self.ceiling)), "invalid objective")
 
+    def apply(self, mean: int, tail: int):
+        """Mix already truncated components and apply one post-score adjustment."""
+        _require(type(mean) is int and type(tail) is int and tail <= mean, "invalid risk components")
+        rounded = _round(mean + self.weight * (tail - mean))
+        return rounded, min(self.ceiling, max(self.floor, rounded + self.adjustment))
+
 
 @dataclass(frozen=True)
 class WorldSet:
@@ -113,8 +119,7 @@ class Estimate:
         mass = _mass(values)
         mean, tail = Q(sum(values), len(values)), _dot(mass, values)
         w = objective.weight
-        rounded = _round(m + w * (t - m))
-        score = min(objective.ceiling, max(objective.floor, rounded + objective.adjustment))
+        rounded, score = objective.apply(m, t)
         if recorded is not None:
             _require(type(recorded) is int and recorded == score, "adapter score differs from exact audit")
         return cls(panel, objective, values, mass, mean, tail, mean + w * (tail - mean), rounded, score)
