@@ -1,0 +1,221 @@
+{
+  "48": {
+    "command": {
+      "breakdown": {
+        "both_different": 1,
+        "both_same": 19,
+        "neither": 398,
+        "only_fixed": 5,
+        "only_natural": 25
+      },
+      "three_arms": {
+        "000": 391,
+        "001": 4,
+        "010": 7,
+        "011": 1,
+        "100": 12,
+        "110": 13,
+        "111": 20
+      }
+    },
+    "front": {
+      "breakdown": {
+        "both_different": 2,
+        "both_same": 25,
+        "neither": 361,
+        "only_fixed": 9,
+        "only_natural": 51
+      },
+      "three_arms": {
+        "000": 349,
+        "001": 7,
+        "010": 12,
+        "011": 2,
+        "100": 17,
+        "110": 34,
+        "111": 27
+      }
+    },
+    "plan": {
+      "breakdown": {
+        "both_different": 6,
+        "both_same": 34,
+        "neither": 286,
+        "only_fixed": 8,
+        "only_natural": 114
+      },
+      "three_arms": {
+        "000": 269,
+        "001": 5,
+        "010": 17,
+        "011": 3,
+        "100": 25,
+        "101": 1,
+        "110": 89,
+        "111": 39
+      }
+    }
+  },
+  "192": {
+    "command": {
+      "breakdown": {
+        "both_same": 5,
+        "neither": 422,
+        "only_fixed": 1,
+        "only_natural": 20
+      },
+      "three_arms": {
+        "000": 421,
+        "001": 1,
+        "010": 1,
+        "100": 1,
+        "110": 19,
+        "111": 5
+      }
+    },
+    "front": {
+      "breakdown": {
+        "both_same": 10,
+        "neither": 391,
+        "only_fixed": 5,
+        "only_natural": 42
+      },
+      "three_arms": {
+        "000": 389,
+        "001": 4,
+        "010": 2,
+        "011": 1,
+        "100": 2,
+        "110": 40,
+        "111": 10
+      }
+    },
+    "plan": {
+      "breakdown": {
+        "both_different": 5,
+        "both_same": 15,
+        "neither": 324,
+        "only_fixed": 6,
+        "only_natural": 98
+      },
+      "three_arms": {
+        "000": 316,
+        "001": 5,
+        "010": 8,
+        "011": 1,
+        "100": 2,
+        "110": 96,
+        "111": 20
+      }
+    }
+  },
+  "384": {
+    "command": {
+      "breakdown": {
+        "both_same": 9,
+        "neither": 412,
+        "only_fixed": 6,
+        "only_natural": 21
+      },
+      "three_arms": {
+        "000": 409,
+        "001": 6,
+        "010": 3,
+        "100": 2,
+        "101": 1,
+        "110": 19,
+        "111": 8
+      }
+    },
+    "front": {
+      "breakdown": {
+        "both_different": 3,
+        "both_same": 14,
+        "neither": 380,
+        "only_fixed": 7,
+        "only_natural": 44
+      },
+      "three_arms": {
+        "000": 375,
+        "001": 7,
+        "010": 5,
+        "100": 6,
+        "101": 2,
+        "110": 38,
+        "111": 15
+      }
+    },
+    "plan": {
+      "breakdown": {
+        "both_different": 10,
+        "both_same": 18,
+        "neither": 327,
+        "only_fixed": 6,
+        "only_natural": 87
+      },
+      "three_arms": {
+        "000": 320,
+        "001": 6,
+        "010": 7,
+        "100": 13,
+        "101": 1,
+        "110": 74,
+        "111": 27
+      }
+    }
+  },
+  "768": {
+    "command": {
+      "breakdown": {
+        "both_same": 7,
+        "neither": 413,
+        "only_fixed": 6,
+        "only_natural": 22
+      },
+      "three_arms": {
+        "000": 409,
+        "001": 6,
+        "010": 4,
+        "100": 7,
+        "110": 15,
+        "111": 7
+      }
+    },
+    "front": {
+      "breakdown": {
+        "both_different": 3,
+        "both_same": 10,
+        "neither": 390,
+        "only_fixed": 6,
+        "only_natural": 39
+      },
+      "three_arms": {
+        "000": 382,
+        "001": 6,
+        "010": 8,
+        "100": 16,
+        "101": 1,
+        "110": 23,
+        "111": 12
+      }
+    },
+    "plan": {
+      "breakdown": {
+        "both_different": 7,
+        "both_same": 13,
+        "neither": 353,
+        "only_fixed": 5,
+        "only_natural": 70
+      },
+      "three_arms": {
+        "000": 346,
+        "001": 5,
+        "010": 7,
+        "100": 21,
+        "101": 3,
+        "110": 49,
+        "111": 17
+      }
+    }
+  }
+}

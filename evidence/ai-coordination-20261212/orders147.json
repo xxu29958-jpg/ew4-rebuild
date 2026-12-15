@@ -1,0 +1,115 @@
+{
+  "all": {
+    "commands": {
+      "1": 2849,
+      "10": 1,
+      "13": 123,
+      "15": 15,
+      "17": 7,
+      "3": 768,
+      "4": 577
+    },
+    "end": {
+      "arrived": 107,
+      "committed": 252,
+      "in_transit": 763,
+      "unavailable": 1
+    },
+    "national": {
+      "0": 325,
+      "1": 118,
+      "2": 4,
+      "3": 1
+    },
+    "tally": {
+      "actions": 4340,
+      "assignments": 1123,
+      "coalition_aligned": 48,
+      "coalition_goals": 51,
+      "defense": 284,
+      "defense_available": 448,
+      "front_plans": 8486,
+      "inputs": 448,
+      "multi": 298,
+      "orders": 1248,
+      "orders_with_ally": 13,
+      "prior": 122,
+      "reserved_waits": 864,
+      "same_site": 27
+    },
+    "theater": {
+      "0": 574,
+      "1": 669,
+      "2": 4,
+      "3": 1
+    },
+    "transitions": {
+      "arrived->arrived": 75,
+      "arrived->committed": 1,
+      "arrived->in_transit": 3,
+      "committed->arrived": 25,
+      "committed->committed": 249,
+      "committed->in_transit": 498,
+      "in_transit->arrived": 7,
+      "in_transit->committed": 2,
+      "in_transit->in_transit": 262,
+      "in_transit->unavailable": 1
+    }
+  },
+  "without_u_lead": {
+    "commands": {
+      "1": 2225,
+      "10": 1,
+      "13": 100,
+      "15": 10,
+      "17": 3,
+      "3": 608,
+      "4": 445
+    },
+    "end": {
+      "arrived": 97,
+      "committed": 229,
+      "in_transit": 596,
+      "unavailable": 1
+    },
+    "national": {
+      "0": 253,
+      "1": 111,
+      "2": 4,
+      "3": 1
+    },
+    "tally": {
+      "actions": 3392,
+      "assignments": 923,
+      "coalition_aligned": 22,
+      "coalition_goals": 22,
+      "defense": 246,
+      "defense_available": 369,
+      "front_plans": 6977,
+      "inputs": 369,
+      "multi": 257,
+      "orders": 1036,
+      "orders_with_ally": 11,
+      "prior": 95,
+      "reserved_waits": 732,
+      "same_site": 24
+    },
+    "theater": {
+      "0": 447,
+      "1": 584,
+      "2": 4,
+      "3": 1
+    },
+    "transitions": {
+      "arrived->arrived": 74,
+      "arrived->in_transit": 3,
+      "committed->arrived": 20,
+      "committed->committed": 227,
+      "committed->in_transit": 362,
+      "in_transit->arrived": 3,
+      "in_transit->committed": 2,
+      "in_transit->in_transit": 231,
+      "in_transit->unavailable": 1
+    }
+  }
+}
