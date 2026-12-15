@@ -188,6 +188,8 @@
 
 [额外访问的完整性与统计反例](complete204.md) · [十处变化与两处新增分歧](changed205.md)
 
+[两架构与一次方法抽样](startup207.md)区分首屏、后台恢复和可操作时间。
+
 当前试玩见 [7fefbbf 双端、埃及调度与两段损耗](release206.md)及[核验程序](verify-release206.py)。
 
 前版 [d24a490 双端、同分裁决与局部压力](release123.md)和[公开复核](verify-release123.py)。
