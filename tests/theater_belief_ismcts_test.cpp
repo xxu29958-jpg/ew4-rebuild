@@ -1303,6 +1303,27 @@ void test_reinforcement_debit_and_counter_budget(const CombatDefinitions& defs) 
     push.lead_own_unit_id = game.position.tiles[27].unit->identity;
     expect(counter(opportunity, 8, 95) == std::pair{96, false} && counter(opportunity, 8, 96) == std::pair{96, true},
            "A possible second front still pays for its reachability check");
+
+    // The ordinary enhanced decision uses the same eligibility rule. No
+    // explicit seat experiment is required. A real route miss stays charged.
+    const auto charged = std::pair{96, false};
+    const auto empty = std::pair{95, false};
+    const auto cutoff = std::pair{96, true};
+    expect(counter(single, 0, 95) == charged, "Preserve the comparison arm outside a decision");
+    {
+        CandidateDecision active(0, true);
+        expect(counter(single, 0, 95) == (CandidateDecision::built ? empty : charged) &&
+                   counter(single, 0, 96) == (CandidateDecision::built ? charged : cutoff),
+               "Empty reactions cannot consume or truncate the enhanced decision");
+        expect(counter(opportunity, 0, 95) == charged && counter(opportunity, 0, 96) == cutoff,
+               "Pay for a second front even if the route is too long");
+        push.player_owned = true;
+        expect(counter(opportunity, 0, 95) == (CandidateDecision::built ? empty : charged),
+               "A player front is unavailable for this response");
+        CandidateDecision other(1, true);
+        expect(counter(single, 0, 95) == charged, "The guard follows the deciding country");
+    }
+    expect(counter(single, 0, 96) == cutoff, "Counter charge scope must unwind");
 }
 
 

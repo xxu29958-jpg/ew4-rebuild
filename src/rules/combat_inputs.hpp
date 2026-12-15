@@ -163,7 +163,8 @@ struct OperatorTrial {
     bool reclaim_radius_probes = false;
     bool reserve_probes(int country) const noexcept { return country == seat && reclaim_radius_probes; }
     int reinforcement(int country) const noexcept {
-        return (country == seat ? reinforcement_mode : 0) | (CandidateDecision::active(country) ? 48 : 0);
+        constexpr int enhanced = 8 | 16 | 32;
+        return (country == seat ? reinforcement_mode : 0) | (CandidateDecision::active(country) ? enhanced : 0);
     }
     bool legal_slots(int country) const noexcept { return country == seat && recover_rejected_slots; }
     bool aid_capacity(int country) const noexcept { return country == seat && filter_full_recipient; }
