@@ -1043,6 +1043,75 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
         expect(!probe(first, 96, true) && cut && learned.empty(), "Unpaid work cannot start a proof");
         expect(!probe(first, 96, false) && cut, "Old evidence leaked into a fresh path");
     }
+    {
+        CandidateDecision current(0, true);
+        ReachabilityCache routes(game.position, defs, visible, 4);
+        auto sample = world;
+        sample.sampled = true;
+        auto& sector = sample.sectors.front();
+        sector.mission = FrontMission::defend;
+        sector.supply_health = 100;
+        sector.visible_enemies = {{neighbor, 29, 40, 0, false, true, 1, ArmyCategory::infantry, false}};
+        JointSearchConfig config;
+        config.max_adversary_responses = 1;
+        ResponseFailures failures{routes, 0};
+        const auto check = [&](int start, ReachabilityCache& cache) {
+            bool cut = false;
+            auto sims = enumerate_and_simulate_opponent_reactions(
+                game.position, defs, 0, cache, sample, 0, game.position.countries.at(0), config, start,
+                &cut, nullptr, nullptr, &failures);
+            return std::tuple{start, cut, sims.empty() ? UINT64_C(0) : sims.front().actor.id};
+        };
+        const auto blocked = std::tuple{96, true, UINT64_C(0)};
+        const auto empty = std::tuple{96, false, UINT64_C(0)};
+        expect(check(96, routes) == blocked && check(96, routes) == blocked, "A cutoff is not evidence");
+        expect(check(95, routes) == empty, "First immobile contact must cost one probe");
+        sector.visible_enemies.front().strength += 3;
+        expect(check(96, routes) == (on ? empty : blocked), "An identical failed route set consumed another node");
+        ReachabilityCache other(game.position, defs, visible, 4);
+        expect(check(96, other) == blocked, "A different view has no proof");
+        sample.sampled = false;
+        expect(check(96, routes) == blocked, "An unsampled world cannot borrow a sampled miss");
+        sample.sampled = true;
+        ++sector.key_city_tile;
+        expect(check(96, routes) == blocked, "Destination changed");
+        --sector.key_city_tile;
+        sector.visible_enemies.front().movement = 3;
+        expect(check(96, routes) == blocked, "A mobile contact needs a fresh query");
+        expect(check(95, routes) == std::tuple{96, false, neighbor}, "A newly reachable contact was erased");
+        expect(check(96, routes) == blocked, "A successful response still costs a node");
+        sector.visible_enemies.front().movement = 0;
+        sector.visible_enemies.front().is_virtual = false;
+        expect(check(95, routes) == std::tuple{96, false, neighbor}, "An observed contact uses a distinct route");
+    }
+    if (on) {
+        CandidateDecision current(0, true);
+        ReachabilityCache routes(game.position, defs, visible, 4);
+        ResponseFailures failures{routes, 0};
+        auto sample = world;
+        sample.sampled = true;
+        sample.sectors.push_back(home);
+        sample.sectors.back().sector = 1;
+        JointSearchConfig config;
+        config.max_adversary_responses = 1;
+        const auto check = [&](int start) {
+            bool cut = false;
+            int avoided = -1;
+            auto sims = enumerate_and_simulate_opponent_reactions(
+                game.position, defs, 0, routes, sample, 0, game.position.countries.at(0), config, start,
+                &cut, nullptr, nullptr, &failures, &avoided);
+            return std::tuple{start, cut, avoided, sims.empty() ? UINT64_C(0) : sims.front().actor.id};
+        };
+        expect(check(0) == std::tuple{2, false, 0, UINT64_C(0)}, "Expected two paid empty sources");
+        expect(check(96) == std::tuple{96, false, 2, UINT64_C(0)}, "Local proofs counted as shared twice");
+        sample.sectors.back().visible_enemies = {{neighbor, 29, 40, 8, false, false, 1, ArmyCategory::infantry, false}};
+        expect(check(96) == std::tuple{96, true, 1, UINT64_C(0)}, "Unpaid new donor must truncate");
+        expect(check(95) == std::tuple{96, true, 1, UINT64_C(0)}, "A visible but unfunded source cannot transfer");
+        auto& supply = sample.sectors.back().sim_subfronts[0];
+        supply.state.enemy_strength = supply.initial_enemy_strength = 100;
+        sample.sectors.back().visible_enemies.front().accounted_front = 0;
+        expect(check(95) == std::tuple{96, false, 1, neighbor}, "An empty home does not rule out a new donor");
+    }
     auto& s = world.sectors.front();
     s.target_unobserved_prior = 50;
     expect(run(0, 0) == std::tuple{on ? 2 : 4, false, kSyntheticGhostBit | 28},

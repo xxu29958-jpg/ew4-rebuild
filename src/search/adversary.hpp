@@ -7,6 +7,7 @@
 #include <limits>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace ew4::search {
 
@@ -18,6 +19,48 @@ inline bool charge_node(int& cursor, int limit, bool* truncated = nullptr) noexc
     ++cursor;
     return true;
 }
+
+// One immutable decision view. Enumerate the complete set of deterministic
+// requests the selector would make if each request failed. A change in
+// eligibility is OK only when it leaves that exact set unchanged. No
+// assumption that a union or a partial match has also been evaluated.
+template<class Group, class Request>
+class EmptyRequestSets {
+    struct Entry {
+        Group group;
+        std::vector<Request> requests;
+    };
+    std::vector<Entry> paid_;
+    std::vector<Request> current_;
+
+    template<class Enumerate>
+    bool lookup(const Group& group, Enumerate enumerate, bool record) {
+        const auto first = std::find_if(paid_.begin(), paid_.end(),
+                                        [&](const auto& p) { return p.group == group; });
+        if (!record && first == paid_.end()) return false;
+        current_.clear();
+        enumerate(current_);
+        std::sort(current_.begin(), current_.end());
+        current_.erase(std::unique(current_.begin(), current_.end()), current_.end());
+        for (auto it = first; it != paid_.end(); ++it)
+            if (it->group == group && it->requests == current_) return true;
+        if (record) paid_.push_back({group, current_});
+        return false;
+    }
+
+public:
+    template<class Enumerate>
+    bool excludes(const Group& group, Enumerate enumerate) {
+        return lookup(group, enumerate, false);
+    }
+
+    // Only after a paid, exhaustive failure. The enumeration itself
+    // must not run a transition, query the oracle or advance a draw.
+    template<class Enumerate>
+    void record_empty(const Group& group, Enumerate enumerate) {
+        lookup(group, enumerate, true);
+    }
+};
 
 // Negative evidence for one enumeration of an immutable view. A class is
 // the set of cheap predicates an object FAILS. A request accepts any class

@@ -1,6 +1,7 @@
 #include "adversary.hpp"
 #include "forecast.hpp"
 
+#include <initializer_list>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -9,6 +10,27 @@ namespace {
 using namespace ew4;
 void require(bool ok) {
     if (!ok) throw std::runtime_error("contest or continuation");
+}
+
+void identical_requests() {
+    using Checks = search::EmptyRequestSets<int, std::pair<int, int>>;
+    const auto loads = [](std::initializer_list<std::pair<int, int>> pairs) {
+        return [items = std::vector(pairs)](auto& out) { out = items; };
+    };
+    Checks trucks;
+    int probes = 0;
+    require(!trucks.excludes(5, [&](auto&) { ++probes; }) && probes == 0);
+    trucks.record_empty(5, loads({{3, 4}, {1, 8}}));
+    require(trucks.excludes(5, loads({{1, 8}, {1, 8}, {3, 4}})));
+    require(!trucks.excludes(6, loads({{1, 8}, {3, 4}})));
+    require(!trucks.excludes(5, loads({{1, 9}, {3, 4}})));
+    require(!trucks.excludes(5, loads({{1, 8}})));
+    trucks.record_empty(5, loads({{2, 8}}));
+    require(!trucks.excludes(5, loads({{1, 8}, {2, 8}, {3, 4}})));
+    require(!trucks.excludes(5, loads({})));
+    trucks.record_empty(5, loads({}));
+    require(trucks.excludes(5, loads({})));
+    require(!Checks{}.excludes(5, loads({})));
 }
 
 // Two depots, optional cold storage and a lift. A failed price negotiation
@@ -210,6 +232,7 @@ int main() {
     feature_transforms();
     completion();
     adversary();
+    identical_requests();
     available_trucks();
     complementary_schedules();
     std::cout << "96 residual budgets, 8 continuation masks and alternative costs passed\n";

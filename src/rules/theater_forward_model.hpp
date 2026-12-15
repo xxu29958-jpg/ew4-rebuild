@@ -1,6 +1,8 @@
 #pragma once
 #include "rules/theater_ismcts.hpp"
 #include "search/adversary.hpp"
+#include <array>
+#include <compare>
 #include <span>
 
 namespace ew4::rules::theater_search {
@@ -197,13 +199,32 @@ simulate_friendly_action_on_world(const CombatSnapshot &board, const CombatDefin
 using EnemySelections = search::EmptySelections<8, 3>;
 bool same_response_roster(const AbstractTheaterWorld& a, const AbstractTheaterWorld& b);
 
+// Scoped to one TheaterModel. The routes bind an immutable board, rule
+// definitions, visibility and horizon. No sample, response or score is shared.
+struct ResponseFailures {
+    struct Request {
+        int from, to;
+        bool projected = false;
+        int owner = -1;
+        ArmyCategory category = ArmyCategory::infantry;
+        int movement = 0;
+        bool transported = false, attack_only = false;
+        int min_range = -1, max_range = -1;
+        auto operator<=>(const Request&) const = default;
+    };
+    const ReachabilityCache& routes;
+    int country;
+    search::EmptyRequestSets<std::array<int, 3>, Request> paid{};
+};
+
 std::vector<SimulatedReaction>
 enumerate_and_simulate_opponent_reactions(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
                                           ReachabilityCache &reach_cache, const AbstractTheaterWorld &post_action,
                                           int post_action_eval, const CombatCountrySnapshot &nation,
                                           const JointSearchConfig &config, int &nodes_evaluated,
                                           bool *budget_truncated = nullptr, EnemySelections *record = nullptr,
-                                          const EnemySelections *inherited = nullptr);
+                                          const EnemySelections *inherited = nullptr, ResponseFailures *failures = nullptr,
+                                          int *avoided = nullptr);
 
 CounteractionOutcome simulate_best_friendly_counteraction(const CombatSnapshot &board, const CombatDefinitions &defs,
                                                           int country, ReachabilityCache &reach_cache,

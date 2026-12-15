@@ -616,6 +616,48 @@ struct DispatchLedger : Network {
     };
 };
 
+// Two unavailable carriers can be certified once. Quoting a job still
+// has two real replies. Reusing failed quotes must not silently convert
+// a deeper comparison of two jobs into a shallower comparison of three.
+struct Quotes : Network {
+    bool reuse, learned = false;
+    struct ReplyPath {
+        int skipped = 0;
+        int avoided_probes() const { return skipped; }
+        auto responses(Quotes& m, State s, int base, int cap, int& cursor, bool* cut) {
+            std::vector<Response> found;
+            if (m.reuse && m.learned) skipped = 2;
+            else {
+                for (int i = 0; i < 2; ++i) if (!charge_node(cursor, cap, cut)) return found;
+                m.learned = true;
+            }
+            for (int i = 0; i < 2 && charge_node(cursor, cap, cut); ++i)
+                found.push_back({s, base + i, i});
+            return found;
+        }
+        auto follow(Quotes& m, State, Counter c, int cap, int& cursor, bool* cut) {
+            return m.follow(c, cap, cursor, cut);
+        }
+    };
+};
+
+void admission_cost() {
+    const auto quote = [](bool reuse) {
+        Quotes model{{Load::aligned}, reuse};
+        Limits limits{96, 4, 8, 0, 25, 1, false, true, true, false};
+        Report r;
+        for (int i = 1; i <= 12; ++i) r.candidates.emplace_back(i, 120 - i);
+        run(model, limits, 8, r);
+        reconcile(r, 96);
+        return r;
+    };
+    const auto a = quote(false), b = quote(true);
+    require(a.contender_nodes_spent == 36 && b.contender_nodes_spent == 26, "lost a paid quotation");
+    require(a.adjudication_finalists == 2 && b.adjudication_finalists == 2, "reuse widened admission");
+    require(b.adjudication_panel_draws > a.adjudication_panel_draws, "savings did not reach final draws");
+    require(a.winner() == b.winner(), "equivalent replies disagreed");
+}
+
 void path_ownership() {
     for (bool staged : {false, true}) {
         for (int width : {2, 4, 7}) {
@@ -645,6 +687,7 @@ int main(int argc, char**) {
         incomplete_panel();
         constant_schedules();
         path_ownership();
+        admission_cost();
         shared_bookings();
         first_sweep();
         small_ledgers();

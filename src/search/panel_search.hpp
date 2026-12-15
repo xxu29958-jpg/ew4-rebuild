@@ -73,6 +73,15 @@ auto reply_path() {
     else return IndependentReplies{};
 }
 
+// Admission compares the original workload. The actual cursor only pays
+// for fresh work. A path may certify complete, deterministic requests
+// answered by another path. Partial subqueries do not count.
+template<class Path>
+int avoided_probes(const Path& path) {
+    if constexpr (requires { path.avoided_probes(); }) return std::max(0, path.avoided_probes());
+    return 0;
+}
+
 // A draw is shared across the pool. Pay for incomplete draws, but compare
 // only panels finished under the same conditions. All domain state is opaque.
 template<class Model, class Report>
@@ -302,6 +311,10 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
     const int s2_before = trace.nodes_evaluated;
     const int full_rc = config.max_adversary_responses;
     int stage2_draws = 0;
+    int ordinary_avoided = 0, probe_avoided = 0;
+    const auto admission_left = [&] {
+        return budget - trace.nodes_evaluated - ordinary_avoided - probe_avoided;
+    };
 
     auto run_ply3_draw_for_pool = [&](const std::vector<int> &pool, int draw_idx) -> bool {
         const auto &det = get_det(draw_idx);
@@ -345,6 +358,8 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             if (!trunc) {
                 auto rxs = cursor < budget ? ce.path.responses(model, ce.after, ce.base, budget, cursor, &trunc)
                                            : (trunc = true, std::vector<Response>{});
+                auto& avoided = i == config.probe_index ? probe_avoided : ordinary_avoided;
+                avoided += std::min(limit - avoided, avoided_probes(ce.path));
                 rep_cnt = static_cast<int>(rxs.size());
                 if (!trunc) {
                     if (const auto *wrx = pick_worst_rx(rxs)) {
@@ -409,7 +424,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             stage2_draws = 1;
             // Only spend a second Stage-2 Ply-3 draw when ample budget remains to ALSO
             // complete >= 2 full Ply-4 draws in Stage 3 (e.g., high-budget references).
-            if ((budget - trace.nodes_evaluated) >= distinct * 10 + 40) {
+            if (admission_left() >= distinct * 10 + 40) {
                 if (run_ply3_draw_for_pool(s2_pool, 1)) {
                     stage2_draws = 2;
                 }
@@ -444,7 +459,9 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         });
         // Plan for two shared draws. If a draw is truncated, only the
         // last complete common panel can decide the winner.
-        const int remaining = budget - trace.nodes_evaluated;
+        // Route reuse can buy more common draws below. Letting it change
+        // admission too can instead take draws away from the original pool.
+        const int remaining = admission_left();
         // Test the ordinary close cutoff without the optional contender's
         // deep work. Its screen stays charged. No credit goes into the
         // search cursor. Every admitted finalist shares the actual draws.
@@ -452,7 +469,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         bool allow_third = remaining >= target;
         if (!allow_third && config.probe_index >= 0 && remaining / 9 >= 3 &&
             std::find(s2_pool.begin(), s2_pool.end(), config.probe_index) != s2_pool.end()) {
-            const int extra = candidates[config.probe_index].nodes_evaluated - 1;
+            const int extra = candidates[config.probe_index].nodes_evaluated - 1 + probe_avoided;
             allow_third = target - extra <= remaining;
         }
         const int k2 = panel_cut(s2_pool, s2_scores, 2, 20, allow_third,

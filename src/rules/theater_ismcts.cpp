@@ -504,6 +504,7 @@ class TheaterModel {
     ReachabilityCache& routes;
     const JointSearchConfig& config;
     const AbstractTheaterWorld& initial;
+    ResponseFailures failures{routes, country};
     bool fixed_draws = false;
     JointSearchConfig capped(int limit) const {
         auto branch = config;
@@ -579,16 +580,18 @@ class TheaterModel {
     // Only cheap actor eligibility and failed route selections survive.
     struct ReplyPath {
         EnemySelections misses{false};
+        int avoided = 0;
+        int avoided_probes() const { return avoided; }
         auto responses(TheaterModel& m, const State& s, int base, int limit, int& cursor, bool* cut) {
             return enumerate_and_simulate_opponent_reactions(
                 m.board, m.defs, m.country, m.routes, s, base, m.board.countries.at(m.country),
-                m.capped(limit), cursor, cut, &misses);
+                m.capped(limit), cursor, cut, &misses, nullptr, &m.failures, &avoided);
         }
         auto follow(TheaterModel& m, const State& s, const Counter& c, int limit, int& cursor, bool* cut) {
             const bool reuse = !misses.empty() && same_response_roster(s, c.world);
             return enumerate_and_simulate_opponent_reactions(
                 m.board, m.defs, m.country, m.routes, c.world, m.value(c), m.board.countries.at(m.country),
-                m.capped(limit), cursor, cut, nullptr, reuse ? &misses : nullptr);
+                m.capped(limit), cursor, cut, nullptr, reuse ? &misses : nullptr, &m.failures);
         }
     };
     auto best(const Response& r, int limit, int& cursor, bool* truncated) {
