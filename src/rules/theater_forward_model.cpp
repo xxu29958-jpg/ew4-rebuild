@@ -304,7 +304,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 }
                 const int eval = evaluate_abstract_world(w, defs, country, nation,
                     parts ? parts->record() : nullptr);
-                const int drop = std::max(0, post_action_eval - eval);
+                const auto drop = search::score_drop(post_action_eval, eval);
                 sims.push_back(SimulatedReaction{
                     OpponentResponse{s.sector, drop, dst_tile, kind, actor.id, actor.tile, dst_tile, eta},
                     std::move(w), eval, actor});
@@ -351,7 +351,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 }
                 const int eval = evaluate_abstract_world(w, defs, country, nation,
                     parts ? parts->record() : nullptr);
-                const int drop = std::max(0, post_action_eval - eval);
+                const auto drop = search::score_drop(post_action_eval, eval);
                 sims.push_back(SimulatedReaction{
                     OpponentResponse{s.sector, drop, link_tile, "cut_supply", actor.id, actor.tile, link_tile, actor.eta},
                     std::move(w), eval, actor});
@@ -485,7 +485,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     tgt->own_strength = static_cast<int>((static_cast<std::int64_t>(tgt->own_strength) * 85LL) / 100LL);
                 }
                 const int eval = evaluate_abstract_world(w, defs, country, nation);
-                const int drop = std::max(0, post_action_eval - eval);
+                const auto drop = search::score_drop(post_action_eval, eval);
                 sims.push_back(SimulatedReaction{
                     OpponentResponse{s.sector, drop, s.target_tile, "reinforce_defense", donor.id, donor.tile,
                                      s.target_tile, donor.eta},
@@ -537,7 +537,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             }
             const int eval = evaluate_abstract_world(w, defs, country, nation,
                 parts ? parts->record() : nullptr);
-            const int drop = std::max(0, post_action_eval - eval);
+            const auto drop = search::score_drop(post_action_eval, eval);
             sims.push_back(SimulatedReaction{
                 OpponentResponse{s.sector, drop, dst_tile, "envelop_exposed_salient", actor.id, actor.tile, dst_tile,
                                  actor.eta},

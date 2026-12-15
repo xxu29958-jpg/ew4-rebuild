@@ -156,15 +156,19 @@ public:
     }
 };
 
+// The two scores fit individually even when their difference does not.
+inline constexpr std::int64_t score_drop(int before, int after) noexcept {
+    return std::max<std::int64_t>(0, std::int64_t{before} - after);
+}
+
 struct CounterValue {
     std::int64_t pressure;
     std::int64_t recovery;
 };
 
 inline CounterValue counter_value(int base, int after_opponent, int after_reply, bool cap_recovery) noexcept {
-    const std::int64_t low = after_opponent;
-    const auto pressure = std::max<std::int64_t>(0, base - low);
-    const auto recovery = std::max<std::int64_t>(0, after_reply - low);
+    const auto pressure = score_drop(base, after_opponent);
+    const auto recovery = score_drop(after_reply, after_opponent);
     return {pressure, cap_recovery ? std::min(pressure, recovery) : recovery};
 }
 

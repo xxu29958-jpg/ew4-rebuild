@@ -202,6 +202,8 @@
 
 [失败查询复用边界](coverage213.md)包含 475 份原决策与三份条件对照。
 
+[回应压力的整数边界](pressure214.md)给出同一规则评价器两条回应的次序反例。
+
 当前试玩见 [7fefbbf 双端、埃及调度与两段损耗](release206.md)及[核验程序](verify-release206.py)。
 
 前版 [d24a490 双端、同分裁决与局部压力](release123.md)和[公开复核](verify-release123.py)。

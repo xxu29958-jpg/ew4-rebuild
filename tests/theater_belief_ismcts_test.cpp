@@ -33,6 +33,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -940,6 +941,66 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
     const auto t_def = evaluate_theater_joint_tree(s.position, styled, s.battle, 0);
     expect(!t_def.fell_back_to_local && t_def.chosen() != nullptr,
            "Styled joint tree evaluation must succeed cleanly");
+}
+
+void test_response_pressure_range(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(24, 6, {26, 44});
+    place_city(game, 0, 26, 0, 3, 0, 0);
+    place_city(game, 1, 28, 0, 3, 1, 0);
+    place_unit(game, 0, 27, 0, 160, 0);
+    place_unit(game, 1, 28, 0, 50, 0);
+    const auto neighbor = place_unit(game, 1, 29, 0, 40, 0);
+    const auto visible = compute_theater_visibility(game.position, defs, 0);
+    const auto& nation = game.position.countries.at(0);
+    CandidateDecision current(0, true);
+    ReachabilityCache routes(game.position, defs, visible, 4);
+    AbstractTheaterWorld sample;
+    sample.sampled = true;
+    for (int i = 0; i < 2; ++i) {
+        auto& s = sample.sectors.emplace_back();
+        s.sector = i;
+        s.mission = FrontMission::defend;
+        s.key_city_tile = s.target_tile = 28;
+        s.visible_enemies = {{neighbor + i, 29, 60, 3, false, true, 1, ArmyCategory::infantry, false}};
+        auto& line = s.sim_subfronts[0];
+        s.enemy_strength = line.state.enemy_strength = 1000;
+        s.own_strength = line.state.own_strength = 1;
+        line.state.key_city_tile = 28;
+        line.state.key_city_value = i ? 1'500'000'000 : 100;
+        line.state.city_threatened = true;
+        line.p_front_hold = 0.99f;
+    }
+    JointSearchConfig config;
+    config.max_adversary_responses = 4;
+    const int base = evaluate_abstract_world(sample, defs, 0, nation);
+    int cursor = 0;
+    LocalReplies paid;
+    expect(paid.begin(sample), "Could not record paid responses");
+    auto replies = enumerate_and_simulate_opponent_reactions(
+        game.position, defs, 0, routes, sample, base, nation, config, cursor,
+        nullptr, nullptr, nullptr, nullptr, nullptr, &paid);
+    expect(cursor == 2 && replies.size() == 2 && replies.front().response.target_sector == 1,
+           "A large pressure cannot be ordered behind a small pressure");
+    const auto drop = std::int64_t{base} - replies.front().post_reaction_eval;
+    expect(drop > std::numeric_limits<int>::max() && drop == replies.front().response.estimated_pressure,
+           "Representable scores can differ by more than one signed int");
+    if (!CandidateDecision::built) return;
+    const auto& first = replies.back();
+    const CounteractionOutcome hold{"hold_line", first.world, first.post_reaction_eval, 0, -1, -1, 1, true};
+    search::TerminalCost receipt;
+    expect(paid.select(sample, first, hold, receipt), "Missing source for the second region");
+    int exact = 0, reduced = 0;
+    auto full = enumerate_and_simulate_opponent_reactions(
+        game.position, defs, 0, routes, hold.world, hold.post_counter_eval, nation, config, exact);
+    auto combined = enumerate_and_simulate_opponent_reactions(
+        game.position, defs, 0, routes, hold.world, hold.post_counter_eval, nation, config, reduced,
+        nullptr, nullptr, nullptr, nullptr, nullptr, &paid);
+    expect(full.size() == combined.size() && receipt.hits() == 1 && exact == reduced + 1,
+           "A wide pressure must still permit an exact terminal read");
+    for (std::size_t i = 0; i < full.size(); ++i)
+        expect(full[i].response == combined[i].response && full[i].post_reaction_eval == combined[i].post_reaction_eval,
+               "Composed pressure differs from direct evaluation");
 }
 
 void test_empty_reaction_proofs(const CombatDefinitions& defs) {
@@ -3832,6 +3893,7 @@ int main(int argc, char** argv) {
         run("test_portugal_single_port_emergency_food_purchase", test_portugal_single_port_emergency_food_purchase);
         run("test_v26_v31_save_roundtrip_and_doctrine_overrides", test_v26_v31_save_roundtrip_and_doctrine_overrides);
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
+        run("test_response_pressure_range", test_response_pressure_range);
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
         run("test_restore_supply_probe_budget", test_restore_supply_probe_budget);

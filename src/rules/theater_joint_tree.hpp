@@ -60,7 +60,7 @@ struct TheaterSummary {
 struct OpponentResponse {
     bool operator==(const OpponentResponse&) const = default;
     int target_sector = -1;
-    int estimated_pressure = 0;
+    std::int64_t estimated_pressure = 0;
     int threatened_link = -1;
     std::string kind{};
     std::uint64_t actor_unit_id = 0;

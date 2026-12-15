@@ -87,10 +87,9 @@ public:
             if (!value || *value < std::numeric_limits<int>::min() ||
                 *value > std::numeric_limits<int>::max()) return std::nullopt;
             const int score = static_cast<int>(std::lround(*value));
-            const auto pressure = static_cast<std::int64_t>(base) - score;
-            if (pressure > std::numeric_limits<int>::max() || !cost_->reuse(cursor, limit)) return std::nullopt;
+            if (!cost_->reuse(cursor, limit)) return std::nullopt;
             auto r = other.response;
-            r.estimated_pressure = static_cast<int>(std::max<std::int64_t>(0, pressure));
+            r.estimated_pressure = search::score_drop(base, score);
             return SimulatedReaction{std::move(r), {}, score, other.actor};
         }
         return std::nullopt;
