@@ -72,7 +72,7 @@ def integer_risk(values: Iterable[int]) -> tuple[int, int]:
 
 
 def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
-           projections: Mapping[Hashable, Hashable] | None = None) -> Support:
+           projections: Mapping[Hashable, Hashable] | None = None, finish_started: bool = False) -> Support:
     """Check screens, nested cohorts, contiguous billing and fixed-stage fallback.
 
     For shared rows the caller must independently certify equal raw projections
@@ -80,6 +80,9 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     Paid work on a failed batch includes its completed members. A full fourth
     step can also be unused if it did not upgrade every third-step draw.
     Both remain in total charges. Neither enters the returned values.
+    If declared, every fourth-step charge uses the decision cap. Support.limit
+    always denotes the earlier admission limit. Never infer the release
+    policy from a late change in a recorded cap.
     """
     _ints(d.budget, d.finalists, d.shared_draws, *d.spent)
     n = len(d.entries)
@@ -90,14 +93,16 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     items = list(charges)
     _check(len(items) >= n, "missing screens")
     available = {e.key for e in d.entries}
+    _check(type(finish_started) is bool, "invalid final-stage policy")
     limit = items[0].limit
     cursor = 0
     paid, visits, stages = Counter(), Counter(), Counter()
     for t in items:
         _ints(t.stage, t.draw, t.before, t.after, t.limit, t.reused, t.value)
         _check(type(t.complete) is bool and t.root in available and t.stage in (0, 3, 4), "unknown charge")
-        _check(cursor == t.before <= t.after <= t.limit == limit <= d.budget, "invalid cursor")
-        _check(t.complete or t.after == limit, "unexplained truncation")
+        cap = d.budget if t.stage == 4 and finish_started else limit
+        _check(cursor == t.before <= t.after <= t.limit == cap <= d.budget, "invalid cursor")
+        _check(t.complete or t.after == cap, "unexplained truncation")
         paid[t.root] += t.after - cursor
         stages[t.stage] += t.after - cursor
         visits[t.root] += t.complete

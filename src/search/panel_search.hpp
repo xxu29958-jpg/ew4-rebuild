@@ -27,6 +27,7 @@ struct Limits {
     int probe_index = -1; // Optional extra root in the fixed-width comparison.
     bool stable_roots = false; // Respect the prefix boundary, then order by the adapter's semantic key.
     bool reject_unresolved = true; // Legacy reproductions can opt out of the incomplete-response guard.
+    bool finish_started = false; // Release unused screen slots inside a fixed final draw.
 };
 
 // The optional root competes under the same cut as everyone else. If it
@@ -487,6 +488,10 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             for (int i : finalists) inputs.insert(track[i].projection);
             final_width = static_cast<int>(inputs.size());
         }
+        // Vacant screen slots keep admission comparable. Once a final
+        // draw has started its cohort is fixed, so it can use those slots
+        // to finish. Additional draws still require the original budget.
+        const int final_limit = mode == 1 && config.finish_started ? limit : budget;
         auto run_ply4_draw_for_finalists = [&](int draw_idx) -> bool {
             const auto &det = get_det(draw_idx);
             std::vector<int> trial_vals(finalists.size(), 0);
@@ -502,7 +507,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     trial_vals[idx] = ce.final_value;
                     trial_replies[idx] = ce.final_replies;
                     ++tk.total_visits;
-                    record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor, cursor, budget, 4,
+                    record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor, cursor, final_limit, 4,
                                               ce.final_value, true, ce.final_source});
                     continue;
                 }
@@ -511,7 +516,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 const int reused = ce.has_ply3 ? 3 : ce.has_ply1 ? 1 : 0;
                 if (!ce.has_ply3) {
                     if (!ce.has_ply1) {
-                        if (cursor >= budget) {
+                        if (cursor >= final_limit) {
                             trunc = true;
                         } else {
                             ++cursor;
@@ -524,12 +529,12 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                         }
                     }
                     if (!trunc) {
-                        auto rxs = cursor < budget ? ce.path.responses(model, ce.after, ce.base, budget, cursor, &trunc)
+                        auto rxs = cursor < final_limit ? ce.path.responses(model, ce.after, ce.base, final_limit, cursor, &trunc)
                                                    : (trunc = true, std::vector<Response>{});
                         const int rc2 = static_cast<int>(rxs.size());
                         if (!trunc) {
                             if (const auto *wrx = pick_worst_rx(rxs)) {
-                                auto best_c = model.best(*wrx, budget, cursor, &trunc);
+                                auto best_c = model.best(*wrx, final_limit, cursor, &trunc);
                                 if (!trunc) {
                                     ce.has_ply3 = true;
                                     ce.has_rx = true;
@@ -551,7 +556,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 int val = ce.ply3_val;
                 int rep_tot = ce.ply3_replies;
                 if (!trunc && ce.has_rx) {
-                    auto next = cursor < budget ? ce.path.follow(model, ce.after, ce.best_counter, budget, cursor, &trunc)
+                    auto next = cursor < final_limit ? ce.path.follow(model, ce.after, ce.best_counter, final_limit, cursor, &trunc)
                                                 : (trunc = true, std::vector<Response>{});
                     rep_tot += static_cast<int>(next.size());
                     if (!trunc) {
@@ -563,11 +568,11 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
 
                 const int spent = cursor - trace.nodes_evaluated;
                 if (spent > 0) {
-                    trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
+                    trace.nodes_evaluated = std::min(final_limit, trace.nodes_evaluated + spent);
                     c.nodes_evaluated += spent;
                 }
                 record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor - spent, cursor,
-                                          budget, reused, val, !trunc});
+                                          final_limit, reused, val, !trunc});
                 if (trunc) {
                     all_ok = false;
                     break;

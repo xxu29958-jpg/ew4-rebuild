@@ -140,6 +140,30 @@ class StagedEvidence(unittest.TestCase):
         self.jobs = trial
         self.marks = [Batch(3, 0, 2, True), Batch(3, 1, 2, True), Batch(4, 0, 2, True), Batch(4, 1, 2, False)]
 
+    def test_release_is_confined_to_the_entire_final_stage(self):
+        a, b = self.d.entries
+        plan = replace(self.d, spent=(2, 8, 6), entries=(
+            replace(a, stage=3, visits=5, cost=8), replace(b, stage=3)))
+        jobs = [replace(t, limit=16) if t.stage == 4 else t for t in self.jobs]
+        jobs[-1] = replace(jobs[-1], after=16, complete=True)
+        groups = self.marks[:-1] + [replace(self.marks[-1], complete=True)]
+        result = ledger(plan, jobs, groups, finish_started=True)
+        self.assertEqual((result.limit, result.draws, result.values["alpha"]), (15, (2, 2), (1, 101)))
+        with self.assertRaises(ValueError):
+            ledger(plan, jobs, groups)
+        for i, limit in ((0, 16), (4, 16), (6, 15), (7, 17), (9, 15)):
+            broken = jobs[:i] + [replace(jobs[i], limit=limit)] + jobs[i+1:]
+            with self.assertRaises(ValueError):
+                ledger(plan, broken, groups, finish_started=True)
+        with self.assertRaises(ValueError):
+            ledger(self.d, self.jobs, self.marks, finish_started=True)
+        with self.assertRaises(ValueError):
+            ledger(plan, jobs, groups, finish_started=1)
+        partial = replace(plan, entries=(replace(a, cost=8), b))
+        jobs[-1] = replace(jobs[-1], complete=False)
+        result = ledger(partial, jobs, self.marks, finish_started=True)
+        self.assertEqual((result.depth, result.incomplete_cost, result.unused_upgrade_cost), (3, 4, 2))
+
     def test_upgrade_is_all_or_nothing(self):
         out = ledger(self.d, self.jobs, self.marks)
         self.assertEqual((out.depth, out.draws, out.limit), (3, (2, 1), 15))

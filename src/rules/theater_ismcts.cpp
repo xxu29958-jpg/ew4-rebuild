@@ -686,6 +686,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
     limits.reject_unresolved = CandidateDecision::active(country);
     TheaterModel model(board, defs, round, country, visible, belief, sectors, reserves, by_id, routes, config, initial);
     if (CandidateDecision::active(country)) {
+        limits.finish_started = true;
         search::schedule_portfolio(limits, trace.candidates, [&](std::size_t i, const JointCandidate& root) {
             if (!model.legal(root)) return search::Role::excluded;
             if (root.surge) return search::Role::optional;

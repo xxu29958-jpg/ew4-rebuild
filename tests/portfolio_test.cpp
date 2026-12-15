@@ -160,9 +160,11 @@ void reconcile(const Report& report, int cap) {
     }
 }
 
-Report solve(Load load, int width, int prefix, int optional, int position, int cap = 96, int reverse = 0) {
+Report solve(Load load, int width, int prefix, int optional, int position, int cap = 96, int reverse = 0,
+             bool finish_started = false) {
     Network model{load};
     Limits limits{cap, 4, 8, 0, 25, 0, false, true, false, false};
+    limits.finish_started = finish_started;
     Report r;
     for (int i = 1; i <= width; ++i) {
         const int benefit = i == 1 ? 120 : i == 2 ? (load == Load::aligned ? 122 : 118) : i <= 6 ? 70 - i : 9 - i;
@@ -234,6 +236,22 @@ void boundary(bool verbose) {
     require(partial.nodes_evaluated == 91 && partial.winner() == 1 && !partial.panels.back().complete, "truncation");
     require(partial.adjudication_panel_draws == 2 && partial.find(1).total_score == b.find(1).total_score &&
             partial.find(2).total_score == b.find(2).total_score, "partial comparison");
+    // The spare screen allowance can finish a round that was already
+    // authorized. It cannot buy another draw, a new finalist, or a probe.
+    const auto finish = solve(Load::partial, 8, 8, 0, 0, 96, 0, true);
+    require(finish.adjudication_panel_draws == 3 && finish.panels.back().complete &&
+            finish.nodes_evaluated == 95 && finish.winner() == 2, "unused screen allowance stranded a final draw");
+    const auto closed = solve(Load::boundary, 8, 8, 68, 1, 96, 0, true);
+    require(closed.nodes_evaluated == b.nodes_evaluated && closed.adjudication_panel_draws == 2 &&
+            closed.winner() == b.winner(), "spare screens started a new draw");
+    require(finish.trials.size() == partial.trials.size(), "added a new trial");
+    for (std::size_t j = 0; j < finish.trials.size(); ++j) {
+        const auto& x = partial.trials[j];
+        const auto& y = finish.trials[j];
+        require(x.candidate == y.candidate && x.phase == y.phase && x.draw == y.draw && x.before == y.before &&
+                x.limit == 91 && y.limit == (y.phase == Phase::final_panel ? 96 : 91), "admission changed");
+        if (x.complete) require(y.complete && x.after == y.after && x.value == y.value, "changed prefix");
+    }
 }
 
 // Route 2 has a competitor on the third lane. A short search only sees

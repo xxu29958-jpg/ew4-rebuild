@@ -72,7 +72,8 @@ def check(z):
     seen, accepted = set(), set()
     if panel:
         assert not visits
-        log = batch_ledger(d, trials, groups, projections=getattr(z, "projections", None))
+        log = batch_ledger(d, trials, groups, projections=getattr(z, "projections", None),
+                           finish_started=getattr(z, "finish_started", False))
         assert t[3] == {1: "staged_comparable_screen_fallback", 3: "staged_shared_panel_ply3_fallback",
                         4: "staged_shared_panel_ply4"}[log.depth]
         width = max(n, min(b // 4, 9 + (isqrt(b) // 2 if b >= 64 else 0)))
