@@ -7,7 +7,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from strategy_lab.continuation import (Estimate, Fork, Objective, Segment, WorldSet,
+from strategy_lab.batches import integer_risk
+from strategy_lab.continuation import (Estimate, Fork, MissingReturn, Objective, Segment, WorldSet,
                                        compare, conditional_values, substitution)
 from strategy_lab.commitments import Posting, reconcile
 
@@ -117,6 +118,53 @@ class JointValue(unittest.TestCase):
             Estimate.evaluate(a.panel, a.objective, enumerate(a.values), recorded=a.score + 1)
         with self.assertRaises(ValueError):
             Estimate.evaluate(a.panel, a.objective, [(0, 1), (1, 2), (0, 3)])
+
+
+class Inverse(unittest.TestCase):
+    def test_order(self):
+        # Compare to complete, freshly sorted panels including equal returns.
+        for n in range(1, 17):
+            paid = [(i * 31 + n * 5) % 9 - 4 for i in range(n - 1)]
+            profile = MissingReturn(iter(paid))
+            for w in (Q(0), Q(1, 4), Q(1, 2), Q(1)):
+                obj = Objective(w, 1, -2, 3)
+                values = {}
+                for y in range(-9, 10):
+                    full = paid + [y]
+                    self.assertEqual(profile.components(y), integer_risk(full))
+                    values[y] = value(*full, obj=obj).score
+                for target in (-3, -2, -1, 0, 1, 2, 3, 4):
+                    for ties in (True, False):
+                        first = next((y for y, s in values.items() if s > target or ties and s == target), None)
+                        self.assertEqual(profile.first(-9, 9, obj, target, win_ties=ties), first)
+
+    def test_two_moving_scores(self):
+        # Both components are monotone in a common return. Their ranking
+        # need not be, even with the same weight and no change in membership.
+        a, b = MissingReturn([-1]), MissingReturn([0])
+        x, y = Objective(Q(1, 4), 1), Objective(Q(1, 4))
+        scores = [(x.apply(*a.components(z))[1], y.apply(*b.components(z))[1]) for z in range(1, 5)]
+        self.assertEqual(scores, [(1, 0), (1, 1), (2, 1), (2, 2)])
+        self.assertEqual([l > r for l, r in scores], [True, False, True, False])
+
+    def test_boundaries(self):
+        lo, hi = -(1 << 31), (1 << 31) - 1
+        p = MissingReturn([])
+        obj = Objective(0)
+        self.assertEqual(p.first(lo, hi, obj, lo, win_ties=True), lo)
+        self.assertEqual(p.first(lo, hi, obj, hi, win_ties=True), hi)
+        self.assertIsNone(p.first(lo, hi, obj, hi, win_ties=False))
+        self.assertIsNone(p.first(0, 0, obj, 0, win_ties=False))
+        self.assertEqual(MissingReturn([hi, lo, lo]).components(hi), (0, lo))
+        for bad in (True, None, 7.5):
+            with self.assertRaises(ValueError):
+                MissingReturn([bad])
+            with self.assertRaises(ValueError):
+                p.components(bad)
+        with self.assertRaises(ValueError):
+            p.first(1, 0, obj, 0, win_ties=True)
+        with self.assertRaises(ValueError):
+            p.first(0, 1, obj, 0, win_ties=1)
 
 
 class Resource(unittest.TestCase):

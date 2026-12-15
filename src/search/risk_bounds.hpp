@@ -29,6 +29,58 @@ struct RiskPoint {
     int tail;
 };
 
+// A fixed, equally weighted comparison with one unknown integer observation.
+// Read-only sensitivity analysis. Never convert probes into samples or visits.
+class MissingReturn {
+public:
+    explicit MissingReturn(std::span<const int> known) {
+        static_assert(std::numeric_limits<int>::digits <= 31);
+        if (known.size() >= static_cast<std::size_t>(std::numeric_limits<int>::max()))
+            throw std::invalid_argument("invalid risk support size");
+        count_ = static_cast<Wide>(known.size()) + 1;
+        if (known.empty()) return;
+        std::vector<int> values(known.begin(), known.end());
+        for (int v : values) sum_ += v;
+        const auto pivot = values.begin() + static_cast<int>(count_ / 4);
+        std::nth_element(values.begin(), pivot, values.end());
+        right_ = *pivot;
+        for (auto it = values.begin(); it != pivot; ++it) {
+            left_ = std::max(left_, *it);
+            full_ += Wide{4} * *it;
+        }
+    }
+
+    RiskPoint components(int y) const noexcept {
+        // Inserting below the full prefix displaces its largest item into
+        // the fractional slot. Above that slot only the overall sum changes.
+        const auto full = full_ + 4 * std::min<Wide>(0, Wide{y} - left_);
+        const auto tail = full + (count_ % 4) * std::clamp(y, left_, right_);
+        return {static_cast<int>((sum_ + y) / count_), static_cast<int>(tail / count_)};
+    }
+
+    // The caller proves that ahead(mean, tail) is pure and nondecreasing.
+    // The opponent and tie order must be fixed. A boundary inside this box
+    // says nothing about which returns the rules can actually realize.
+    template<class Monotone>
+    std::optional<int> first(ObservationRange box, Monotone ahead) const {
+        if (box.low > box.high) throw std::invalid_argument("empty return interval");
+        Wide lo = box.low, hi = Wide{box.high} + 1;
+        while (lo < hi) {
+            const auto mid = lo + (hi - lo) / 2;
+            if (ahead(components(static_cast<int>(mid)))) hi = mid;
+            else lo = mid + 1;
+        }
+        if (lo > box.high) return std::nullopt;
+        return static_cast<int>(lo);
+    }
+
+private:
+    using Wide = std::int64_t;
+    Wide count_ = 0, sum_ = 0, full_ = 0;
+    int left_ = std::numeric_limits<int>::lowest();
+    int right_ = std::numeric_limits<int>::max();
+};
+
 struct RiskBounds {
     RiskPoint lower;
     RiskPoint upper;

@@ -136,6 +136,50 @@ void shared() {
     check(rejected);
 }
 
+void inverse() {
+    constexpr auto lo = std::numeric_limits<int>::lowest();
+    constexpr auto hi = std::numeric_limits<int>::max();
+    const MissingReturn one({});
+    const auto all = one.first({lo, hi}, [](RiskPoint p) { return p.tail >= lo; });
+    check(all && *all == lo);
+    check(one.first({lo, hi}, [](RiskPoint p) { return p.mean == hi; }) == hi);
+    check(!one.first({lo, hi}, [](RiskPoint) { return false; }));
+    bool rejected = false;
+    try {
+        (void)one.first({hi, lo}, [](RiskPoint) { return true; });
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected);
+
+    std::vector<int> known;
+    for (int n = 1; n <= 96; ++n) {
+        const MissingReturn pending(known);
+        const RiskAdjustment cost{.25, n % 9, n % 11, 5};
+        const auto eval = [&](int x) {
+            auto complete = known;
+            complete.push_back(x);
+            const auto expected = summarize_risk(complete, cost);
+            const auto p = pending.components(x);
+            check(p.mean == expected.expected_val && p.tail == expected.worst_val);
+            return expected.total_score;
+        };
+        (void)eval(lo);
+        (void)eval(hi);
+        const auto target = eval(0);
+        for (bool tie : {false, true}) {
+            auto ahead = [&](int score) { return score > target || (tie && score == target); };
+            std::optional<int> expected;
+            for (int x = -20; x <= 20; ++x) {
+                if (ahead(eval(x)) && !expected) expected = x;
+            }
+            const auto actual = pending.first({-20, 20}, [&](RiskPoint p) { return ahead(cost(p.mean, p.tail)); });
+            check(actual == expected);
+        }
+        known.push_back(n % 8 == 0 ? hi : n % 6 == 0 ? lo : (5 * n) % 19 - 10);
+    }
+}
+
 void closed() {
     for (int n = 1; n <= 96; ++n) {
         std::vector<int> returns;
@@ -163,5 +207,6 @@ int main() {
     endpoints();
     shared();
     closed();
+    inverse();
     std::cout << "Risk bounds on fixed panels OK\n";
 }
