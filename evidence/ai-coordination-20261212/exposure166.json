@@ -1,0 +1,498 @@
+{
+  "history": [
+    {
+      "00000": 316,
+      "00110": 8,
+      "01010": 5,
+      "01110": 1,
+      "10010": 95,
+      "10100": 2,
+      "10110": 1,
+      "11001": 13,
+      "11010": 4,
+      "11100": 1,
+      "11111": 2
+    },
+    {
+      "00000": 421,
+      "00110": 1,
+      "01010": 1,
+      "10010": 19,
+      "10100": 1,
+      "11001": 5
+    }
+  ],
+  "observations": [
+    {
+      "changed_support": [],
+      "id": "8b260313c7bc",
+      "off": {
+        "costs": [
+          12,
+          25,
+          42
+        ],
+        "draws": 2,
+        "eligible": 3,
+        "incomplete": 0,
+        "supported": 5,
+        "winner": 5
+      },
+      "on": {
+        "costs": [
+          13,
+          25,
+          42
+        ],
+        "draws": 2,
+        "eligible": 3,
+        "incomplete": 0,
+        "supported": 5,
+        "winner": 5
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "gbr",
+      "turn": 66
+    },
+    {
+      "changed_support": [],
+      "id": "2bbb09f49abe",
+      "off": {
+        "costs": [
+          12,
+          10,
+          54
+        ],
+        "draws": 7,
+        "eligible": 3,
+        "incomplete": 0,
+        "supported": 5,
+        "winner": 4
+      },
+      "on": {
+        "costs": [
+          13,
+          10,
+          54
+        ],
+        "draws": 7,
+        "eligible": 3,
+        "incomplete": 0,
+        "supported": 5,
+        "winner": 4
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "aus",
+      "turn": 66
+    },
+    {
+      "changed_support": [
+        {
+          "after": [
+            1180,
+            1173
+          ],
+          "before": [
+            1180,
+            1173,
+            1171
+          ],
+          "ordinary": 4
+        },
+        {
+          "after": [
+            1216,
+            1213
+          ],
+          "before": [
+            1216,
+            1213,
+            1212
+          ],
+          "ordinary": 5
+        }
+      ],
+      "id": "798d3c6939ae",
+      "off": {
+        "costs": [
+          12,
+          32,
+          46
+        ],
+        "draws": 3,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "on": {
+        "costs": [
+          13,
+          36,
+          38
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "optional": [
+        8,
+        16,
+        3
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "rus",
+      "turn": 31
+    },
+    {
+      "changed_support": [],
+      "id": "1fc4887d524d",
+      "off": {
+        "costs": [
+          12,
+          30,
+          44
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "on": {
+        "costs": [
+          13,
+          34,
+          44
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "optional": [
+        8,
+        5,
+        2
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "aus",
+      "turn": 15
+    },
+    {
+      "changed_support": [],
+      "id": "4b5c9b1d878e",
+      "off": {
+        "costs": [
+          12,
+          38,
+          39
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "on": {
+        "costs": [
+          13,
+          38,
+          39
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "aus",
+      "turn": 16
+    },
+    {
+      "changed_support": [],
+      "id": "0a165d427eb3",
+      "off": {
+        "costs": [
+          12,
+          38,
+          44
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "on": {
+        "costs": [
+          13,
+          38,
+          44
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "aus",
+      "turn": 14
+    },
+    {
+      "changed_support": [],
+      "id": "7d5392475466",
+      "off": {
+        "costs": [
+          12,
+          30,
+          51
+        ],
+        "draws": 3,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 7
+      },
+      "on": {
+        "costs": [
+          13,
+          30,
+          51
+        ],
+        "draws": 3,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 7
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "aus",
+      "turn": 8
+    },
+    {
+      "changed_support": [],
+      "id": "39e2253a43ce",
+      "off": {
+        "costs": [
+          12,
+          29,
+          49
+        ],
+        "draws": 2,
+        "eligible": 3,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "on": {
+        "costs": [
+          13,
+          29,
+          49
+        ],
+        "draws": 2,
+        "eligible": 3,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "aus",
+      "turn": 14
+    },
+    {
+      "changed_support": [],
+      "id": "c18ac784fe35",
+      "off": {
+        "costs": [
+          12,
+          43,
+          40
+        ],
+        "draws": 1,
+        "eligible": 2,
+        "incomplete": 28,
+        "supported": 6,
+        "winner": 7
+      },
+      "on": {
+        "costs": [
+          13,
+          43,
+          40
+        ],
+        "draws": 1,
+        "eligible": 2,
+        "incomplete": 28,
+        "supported": 6,
+        "winner": 7
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "gbr",
+      "turn": 15
+    },
+    {
+      "changed_support": [
+        {
+          "after": [
+            1207
+          ],
+          "before": [
+            1207,
+            1202
+          ],
+          "ordinary": 5
+        },
+        {
+          "after": [
+            1122
+          ],
+          "before": [
+            1122,
+            1117
+          ],
+          "ordinary": 11
+        }
+      ],
+      "id": "eca0c6f134e8",
+      "off": {
+        "costs": [
+          12,
+          32,
+          38
+        ],
+        "draws": 2,
+        "eligible": 2,
+        "incomplete": 0,
+        "supported": 6,
+        "winner": 5
+      },
+      "on": {
+        "costs": [
+          13,
+          38,
+          45
+        ],
+        "draws": 1,
+        "eligible": 2,
+        "incomplete": 27,
+        "supported": 6,
+        "winner": 5
+      },
+      "optional": [
+        8,
+        14,
+        3
+      ],
+      "ordinary": 12,
+      "same_orders": [
+        5
+      ],
+      "seat": "gbr",
+      "turn": 12
+    },
+    {
+      "changed_support": [],
+      "id": "1ae635f66ee7",
+      "off": {
+        "costs": [
+          12,
+          45,
+          38
+        ],
+        "draws": 1,
+        "eligible": 2,
+        "incomplete": 21,
+        "supported": 6,
+        "winner": 7
+      },
+      "on": {
+        "costs": [
+          13,
+          45,
+          38
+        ],
+        "draws": 1,
+        "eligible": 2,
+        "incomplete": 21,
+        "supported": 6,
+        "winner": 7
+      },
+      "optional": [
+        8,
+        1,
+        1
+      ],
+      "ordinary": 12,
+      "same_orders": [],
+      "seat": "gbr",
+      "turn": 16
+    }
+  ],
+  "screens": {
+    "cost1": 6,
+    "cost2": 28,
+    "cost3": 6,
+    "cost4": 6,
+    "cost5": 2,
+    "cut": 11,
+    "different": 58,
+    "matched": 293,
+    "missing1": 2,
+    "missing2": 7,
+    "missing4": 2,
+    "rank_flip": 46,
+    "tied": 1,
+    "tree": 155
+  }
+}

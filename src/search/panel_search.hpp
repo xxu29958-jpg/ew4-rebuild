@@ -102,6 +102,9 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         Counter best_counter{};
         int ply3_val = 0;
         int ply3_replies = 0;
+        int final_source = -1;
+        int final_value = 0;
+        int final_replies = 0;
     };
 
     using Restore = decltype(trial_checkpoint(model, candidates.front()));
@@ -111,7 +114,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         Binding best_actor{};
         int worst_binding_val = std::numeric_limits<int>::max();
         int total_visits = 0;
-        int total_replies = 0;
+        int projection = -1;
         int s1_base = 0;
         int s1_val = 0;
         int s1_replies = 0;
@@ -252,6 +255,27 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
     // -------------------------------------------------------------------------
     // Stage 2: Deepen S2 contenders on shared Ply-3 (reply_cap = 4) over det_0 [, det_1].
     // -------------------------------------------------------------------------
+    // Screening, identity and admission stay per offer. Only the adapter can
+    // certify identical raw transitions for every common draw, including all
+    // replies, and no further play annotations needed by the receiving offer.
+    // Never infer this from a tie, a diversity signature or an incomplete row.
+    int distinct = 0;
+    for (int i : s2_pool) {
+        int source = i;
+        if constexpr (requires { model.same_projection(candidates[i], candidates[i]); }) {
+            for (int j : s2_pool) {
+                if (j == i) break;
+                if (track[j].projection == j && track[i].s1_base == track[j].s1_base &&
+                    model.same_projection(candidates[i], candidates[j])) {
+                    source = j;
+                    break;
+                }
+            }
+        }
+        track[i].projection = source;
+        distinct += source == i;
+    }
+
     const int s2_before = trace.nodes_evaluated;
     const int full_rc = config.max_adversary_responses;
     int stage2_draws = 0;
@@ -265,8 +289,18 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             const int i = pool[idx];
             auto &c = candidates[static_cast<std::size_t>(i)];
             auto &tk = track[static_cast<std::size_t>(i)];
-            auto &ce = tk.cache[draw_idx];
+            auto &ce = track[tk.projection].cache[draw_idx];
             int cursor = trace.nodes_evaluated;
+            if (tk.projection != i) {
+                // The producer occurs first in this pool. Failure breaks the
+                // loop before any consumer can read an incomplete result.
+                trial_vals[idx] = ce.ply3_val;
+                trial_replies[idx] = ce.ply3_replies;
+                ++tk.total_visits;
+                record_event(trace, Trial{Phase::contender, i, draw_idx, cursor, cursor, budget, 3,
+                                          ce.ply3_val, true, tk.projection});
+                continue;
+            }
             bool trunc = false;
 
             const int reused = ce.has_ply1 ? 1 : 0;
@@ -289,7 +323,6 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 auto rxs = cursor < budget ? model.responses(ce.after, ce.base, budget, cursor, &trunc)
                                            : (trunc = true, std::vector<Response>{});
                 rep_cnt = static_cast<int>(rxs.size());
-                tk.total_replies += rep_cnt;
                 if (!trunc) {
                     if (const auto *wrx = pick_worst_rx(rxs)) {
                         auto best_c = model.best(*wrx, budget, cursor, &trunc);
@@ -335,7 +368,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 auto &tk = track[static_cast<std::size_t>(i)];
                 tk.s2_vals.push_back(trial_vals[idx]);
                 tk.s2_replies += trial_replies[idx];
-                const auto &ce = tk.cache[draw_idx];
+                const auto &ce = track[tk.projection].cache.at(draw_idx);
                 if (ce.has_rx && trial_vals[idx] < tk.worst_binding_val) {
                     tk.worst_binding_val = trial_vals[idx];
                     model.bind(c, ce.base, ce.worst_rx, ce.best_counter, draw_idx, tk.best_actor);
@@ -353,7 +386,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             stage2_draws = 1;
             // Only spend a second Stage-2 Ply-3 draw when ample budget remains to ALSO
             // complete >= 2 full Ply-4 draws in Stage 3 (e.g., high-budget references).
-            if ((budget - trace.nodes_evaluated) >= static_cast<int>(s2_pool.size()) * 10 + 40) {
+            if ((budget - trace.nodes_evaluated) >= distinct * 10 + 40) {
                 if (run_ply3_draw_for_pool(s2_pool, 1)) {
                     stage2_draws = 2;
                 }
@@ -406,6 +439,14 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
         });
 
+        // A contender's producer need not qualify. On each final draw the
+        // first surviving member pays, even if the earlier producer was cut.
+        int final_width = static_cast<int>(finalists.size());
+        if (distinct < static_cast<int>(s2_pool.size())) {
+            std::set<int> inputs;
+            for (int i : finalists) inputs.insert(track[i].projection);
+            final_width = static_cast<int>(inputs.size());
+        }
         auto run_ply4_draw_for_finalists = [&](int draw_idx) -> bool {
             const auto &det = get_det(draw_idx);
             std::vector<int> trial_vals(finalists.size(), 0);
@@ -415,8 +456,16 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 const int i = finalists[idx];
                 auto &c = candidates[static_cast<std::size_t>(i)];
                 auto &tk = track[static_cast<std::size_t>(i)];
-                auto &ce = tk.cache[draw_idx];
+                auto &ce = track[tk.projection].cache[draw_idx];
                 int cursor = trace.nodes_evaluated;
+                if (ce.final_source >= 0) {
+                    trial_vals[idx] = ce.final_value;
+                    trial_replies[idx] = ce.final_replies;
+                    ++tk.total_visits;
+                    record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor, cursor, budget, 4,
+                                              ce.final_value, true, ce.final_source});
+                    continue;
+                }
                 bool trunc = false;
 
                 const int reused = ce.has_ply3 ? 3 : ce.has_ply1 ? 1 : 0;
@@ -438,7 +487,6 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                         auto rxs = cursor < budget ? model.responses(ce.after, ce.base, budget, cursor, &trunc)
                                                    : (trunc = true, std::vector<Response>{});
                         const int rc2 = static_cast<int>(rxs.size());
-                        tk.total_replies += rc2;
                         if (!trunc) {
                             if (const auto *wrx = pick_worst_rx(rxs)) {
                                 auto best_c = model.best(*wrx, budget, cursor, &trunc);
@@ -466,7 +514,6 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     auto next = cursor < budget ? model.follow(ce.best_counter, budget, cursor, &trunc)
                                                 : (trunc = true, std::vector<Response>{});
                     rep_tot += static_cast<int>(next.size());
-                    tk.total_replies += static_cast<int>(next.size());
                     if (!trunc) {
                         if (const auto *wf = pick_worst_rx(next)) {
                             val += std::min(0, model.value(*wf) - model.value(ce.best_counter)) / 2;
@@ -485,6 +532,9 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     all_ok = false;
                     break;
                 }
+                ce.final_source = i;
+                ce.final_value = val;
+                ce.final_replies = rep_tot;
                 ++tk.total_visits;
                 trial_vals[idx] = val;
                 trial_replies[idx] = rep_tot;
@@ -504,7 +554,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     if (config.reject_unresolved && draw_idx + 1 < stage2_draws) continue;
                     const int first = config.reject_unresolved && draw_idx + 1 == stage2_draws ? 0 : draw_idx;
                     for (int d = first; d <= draw_idx; ++d) {
-                        const auto& ce = tk.cache[d];
+                        const auto& ce = track[tk.projection].cache.at(d);
                         if (ce.has_rx && tk.s3_vals[d] < tk.worst_binding_val) {
                             tk.worst_binding_val = tk.s3_vals[d];
                             model.bind(candidates[i], ce.base, ce.worst_rx, ce.best_counter, d, tk.best_actor);
@@ -527,7 +577,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             }
             int next_draw = stage2_draws;
             while (upgraded_all_s2 && next_draw < 64 &&
-                   (budget - trace.nodes_evaluated) >= static_cast<int>(finalists.size()) * 9) {
+                   (budget - trace.nodes_evaluated) >= final_width * 9) {
                 if (!run_ply4_draw_for_finalists(next_draw)) break;
                 ++stage3_draws;
                 ++next_draw;

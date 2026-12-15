@@ -8,7 +8,7 @@ unreported subset. Such a fallback requires extra selection evidence.
 """
 from collections import Counter
 from dataclasses import dataclass
-from typing import Hashable, Iterable
+from typing import Hashable, Iterable, Mapping
 
 from .competition import Decision
 
@@ -24,6 +24,7 @@ class Charge:
     reused: int
     value: int
     complete: bool
+    shared_from: Hashable | None = None
 
 
 @dataclass(frozen=True)
@@ -70,9 +71,12 @@ def integer_risk(values: Iterable[int]) -> tuple[int, int]:
     return divide(sum(sample)), divide(sum(sample[i // 4] for i in range(n)))
 
 
-def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch]) -> Support:
+def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
+           projections: Mapping[Hashable, Hashable] | None = None) -> Support:
     """Check screens, nested cohorts, contiguous billing and fixed-stage fallback.
 
+    For shared rows the caller must independently certify equal raw projections
+    on every column in this decision. Never infer equality from the scores.
     Paid work on a failed batch includes its completed members. A full fourth
     step can also be unused if it did not upgrade every third-step draw.
     Both remain in total charges. Neither enters the returned values.
@@ -104,6 +108,7 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch]) -> 
     order = tuple(t.root for t in items[:n])
     _check(set(order) == available, "repeated or missing screen")
     for t in items[:n]:
+        _check(t.shared_from is None, "shared screen")
         _check((t.stage, t.draw, t.reused, t.after - t.before, t.complete) == (0, 0, 0, 1, True),
                "invalid screen")
     base = {t.root: (t.value,) for t in items[:n]}
@@ -121,6 +126,7 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch]) -> 
         last = p
         start = index
         keys = []
+        producers = {}
         for _ in range(g.size):
             _check(index < len(items), "missing member")
             t = items[index]
@@ -129,8 +135,18 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch]) -> 
             _check(not keys or positions[t.root] > positions[keys[-1]], "changed canonical order")
             keys.append(t.root)
             expected = 3 if p == 4 and t.draw < done[3] else 1 if t.draw == 0 else 0
-            _check(t.reused == expected and (expected or t.after > t.before or not t.complete),
-                   "invalid cached prefix")
+            source = t.shared_from
+            if source is None:
+                _check(t.reused == expected and (expected or t.after > t.before or not t.complete),
+                       "invalid cached prefix")
+                if t.complete:
+                    producers[t.root] = t.value
+            else:
+                _check(projections is not None and projections.get(source) is not None and
+                       projections.get(t.root) == projections[source] and
+                       source in producers and base[source] == base[t.root], "unproven projection")
+                _check(t.complete and t.reused == p and t.before == t.after and t.value == producers[source],
+                       "invalid shared result")
             if not t.complete:
                 break
         _check(g.complete == items[index - 1].complete, "incorrect joint completion")

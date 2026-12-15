@@ -176,7 +176,8 @@ simulate_friendly_action_on_world(const CombatSnapshot &board, const CombatDefin
                                   int country, const std::vector<std::uint8_t> &visible,
                                   const AbstractTheaterWorld &base_world, const std::vector<ReserveUnit> &reserve_pool,
                                   const std::map<std::uint64_t, ReserveUnit> &by_id, ReachabilityCache &reach_cache,
-                                  const JointSearchConfig &config, JointCandidate &cand,
+                                  const JointSearchConfig &config, const std::vector<TheaterDirective> &directives,
+                                  int &switch_penalty,
                                   std::vector<std::string> &commander_notes);
 
 std::vector<SimulatedReaction>

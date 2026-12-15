@@ -221,7 +221,8 @@ Ply1ScreenState screen_candidate_ply1(const CombatSnapshot &board, const CombatD
     cand.doctrine_tag = opening_doctrine_name(nation.opening_doctrine);
     auto [post_action_world, post_action_eval] =
         simulate_friendly_action_on_world(board, defs, battle_round, country, visible, base_world, reserve_pool, by_id,
-                                          reach_cache, config, cand, st.commander_notes);
+                                          reach_cache, config, cand.directives, cand.switch_penalty,
+                                          st.commander_notes);
     cand.base_score = post_action_eval;
     cand.expected_belief_score = post_action_eval;
     cand.worst_belief_score = post_action_eval;
@@ -549,9 +550,15 @@ class TheaterModel {
         // A rejected trial cannot publish changes to the candidate's charge.
         return [&c, penalty = c.switch_penalty] { c.switch_penalty = penalty; };
     }
+    bool same_projection(const JointCandidate& a, const JointCandidate& b) const {
+        // The projection reads only ordered directives. With the decision-view
+        // waiver, play's only candidate output is already fixed by screening.
+        // The intent, authority and execution bindings remain proposal-local.
+        return CandidateDecision::active(country) && a.directives == b.directives;
+    }
     auto play(const State& state, JointCandidate& c, Notes& log) {
         return simulate_friendly_action_on_world(board, defs, round, country, visible, state, reserves,
-                                                 by_id, routes, config, c, log);
+                                                 by_id, routes, config, c.directives, c.switch_penalty, log);
     }
     auto responses(const State& state, int base, int limit, int& cursor, bool* truncated) {
         return enumerate_and_simulate_opponent_reactions(board, defs, country, routes, state, base,

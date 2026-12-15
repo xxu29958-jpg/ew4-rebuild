@@ -1185,7 +1185,8 @@ void test_funded_support(const CombatDefinitions& defs) {
         }
         std::vector<std::string> notes;
         auto world = simulate_friendly_action_on_world(s.position, defs, 2, 0, visible, initial,
-                                                      pool, by_id, routes, {}, c, notes).first;
+                                                      pool, by_id, routes, {}, c.directives,
+                                                      c.switch_penalty, notes).first;
         expect(c.directives[0].budget_floor == request, "A forecast cannot reduce the future request");
         const auto& line = world.sectors[0].sim_subfronts[primary];
         return std::array{line.initial_own_strength,
@@ -1239,7 +1240,8 @@ void test_order_time_threat(const CombatDefinitions& defs) {
         JointCandidate c;
         c.directives.push_back(TheaterDirective{0, FrontMission::defend, 24, 80, {}, 2, 2, {}});
         std::vector<std::string> notes;
-        simulate_friendly_action_on_world(s.position, defs, 2, 0, visible, draw, {}, {}, routes, {}, c, notes);
+        simulate_friendly_action_on_world(s.position, defs, 2, 0, visible, draw, {}, {}, routes, {},
+                                          c.directives, c.switch_penalty, notes);
         return c.switch_penalty;
     };
     const int regular = charge(1, 120, true, 120, true);
@@ -1294,7 +1296,8 @@ void test_retarget_site_prior(const CombatDefinitions& defs) {
         order.target = destination;
         std::vector<std::string> notes;
         const auto result = simulate_friendly_action_on_world(board, defs, 2, 0, visible, initial,
-                                                             {}, {}, routes, {}, plan, notes);
+                                                             {}, {}, routes, {}, plan.directives,
+                                                             plan.switch_penalty, notes);
         const auto& area = result.first.sectors[0];
         const auto& line = area.sim_subfronts[0];
         expect(area.target_tile == destination && line.state.target_tile == destination, "Goal mismatch");
@@ -1373,7 +1376,8 @@ void test_friendly_reserve_accounting(const CombatDefinitions& defs) {
         order.assigned_reserves.push_back(mover);
         std::vector<std::string> notes;
         auto result = simulate_friendly_action_on_world(board, trial, 1, 0, visible, initial,
-                                                        {unit}, {{mover, unit}}, routes, {}, plan, notes);
+                                                        {unit}, {{mover, unit}}, routes, {}, plan.directives,
+                                                        plan.switch_penalty, notes);
         const auto& lines = result.first.sectors[0].sim_subfronts;
         return std::array{lines[0].initial_own_strength, lines[1].initial_own_strength,
                           result.first.sectors[1].sim_subfronts[0].initial_own_strength};

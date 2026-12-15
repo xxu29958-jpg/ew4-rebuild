@@ -7,7 +7,9 @@ using namespace ew4::rules;
 static void emit(std::ostream& os, const Trial& t) {
     os << "E\t" << int(t.phase) << '\t' << t.candidate << '\t' << t.draw << '\t' << t.before
        << '\t' << t.after << '\t' << t.limit << '\t' << t.reused_depth << '\t' << t.value
-       << '\t' << t.complete << '\n';
+       << '\t' << t.complete;
+    if (t.shared_from >= 0) os << '\t' << t.shared_from;
+    os << '\n';
 }
 static void emit(std::ostream& os, const Panel& p) {
     os << "P\t" << int(p.phase) << '\t' << p.draw << '\t' << p.size << '\t' << p.complete << '\n';

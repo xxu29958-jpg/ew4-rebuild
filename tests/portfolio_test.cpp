@@ -284,6 +284,84 @@ void incomplete_reply() {
     }
 }
 
+// Contracts 1 and 3 can book the same route. The two invoices and the
+// dispatch authorizations stay distinct even when every forecast is shared.
+struct Bookings : Network {
+    bool proof = true;
+    int fee = 0;
+    std::array<int, 5> dispatch{};
+    static int route(int id) { return id == 3 ? 1 : id; }
+    bool same_projection(const Job& a, const Job& b) const {
+        return proof && route(a.id) == route(b.id) && a.benefit == b.benefit;
+    }
+    std::pair<State, int> play(State s, const Job& j, Notes& note) const {
+        require(legal(j), "unauthorized booking");
+        note = j.id;
+        return {{s.draw, route(j.id)}, j.benefit};
+    }
+    RiskScore score(const Job& j, std::vector<int> values) const {
+        auto result = Network::score(j, std::move(values));
+        result.total_score += j.id == 3 ? 1 : j.id == 1 ? -fee : 0;
+        return result;
+    }
+    void bind(Job& j, int, Response r, Counter, int draw, Binding& actor) const {
+        require(route(j.id) == r.state.job && draw == r.state.draw, "foreign response");
+        actor = j.id;
+    }
+    void finish(Job& j, Notes note, Binding actor, bool) {
+        require(j.id == note && (actor == 0 || actor == note), "mixed authorization");
+        dispatch[j.id] = actor;
+    }
+};
+
+void shared_bookings() {
+    int checks = 0, reused = 0, transferred = 0, incomplete = 0;
+    for (int cap = 64; cap <= 96; ++cap) for (int fee : {0, 50}) {
+        for (int delta : {0, 1}) for (bool proof : {false, true}) {
+            std::array<int, 3> order{1, 2, 3};
+            do {
+                Report r;
+                for (int id : order) r.candidates.emplace_back(id, id == 3 ? 120 + delta : 120);
+                r.candidates.emplace_back(4, 120, Role::excluded);
+                Bookings model{{Load::aligned}};
+                model.fee = fee;
+                model.proof = proof;
+                Limits limits{cap, 4, 8, 0, 25, 0, false, true, true, false};
+                run(model, limits, r.candidates.size(), r);
+                reconcile(r, cap);
+                require(r.winner() == 3 && r.find(4).nodes_evaluated == 0, "incorrect offer");
+                require(model.dispatch[3] == 3 && model.dispatch[1] == 1, "lost binding");
+                int links = 0;
+                for (auto t : r.trials) {
+                    const int id = r.candidates[t.candidate].id;
+                    if (!t.complete) ++incomplete;
+                    if (fee && id == 3 && t.phase == Phase::final_panel && t.complete) {
+                        require(t.shared_from < 0, "finalized from an eliminated booking");
+                        ++transferred;
+                    }
+                    if (t.shared_from < 0) continue;
+                    require(t.before == t.after && t.complete && id == 3 &&
+                            r.candidates.at(t.shared_from).id == 1, "projection charge or identity");
+                    const auto paid = std::find_if(r.trials.begin(), r.trials.end(), [&](Trial u) {
+                        return u.candidate == t.shared_from && u.phase == t.phase && u.draw == t.draw;
+                    });
+                    require(paid != r.trials.end() && paid->complete && paid->value == t.value &&
+                            paid->after <= t.before && paid->shared_from < 0, "pending or mismatched source");
+                    ++links;
+                    if (t.phase == Phase::final_panel) ++reused;
+                }
+                require((links > 0) == (proof && !delta), "shared from score tie or changed input");
+                if (proof && !delta && !fee)
+                    require(r.find(3).nodes_evaluated == 1 && r.find(3).total_score ==
+                            r.find(1).total_score + 1, "lost individual settlement");
+                ++checks;
+            } while (std::next_permutation(order.begin(), order.end()));
+        }
+    }
+    require(reused && transferred && incomplete, "missing projection boundaries");
+    std::cout << "booking comparisons " << checks << ", shared final rows " << reused << '\n';
+}
+
 struct Annotated : Network {
     std::array<int, 10> last{}, bindings{};
     bool fail_upgrade = false;
@@ -447,6 +525,7 @@ int main(int argc, char**) {
         ordering(argc > 1);
         incomplete_reply();
         incomplete_panel();
+        shared_bookings();
         first_sweep();
         small_ledgers();
     } catch (const std::exception& e) {

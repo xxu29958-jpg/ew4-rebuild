@@ -169,6 +169,29 @@ class StagedEvidence(unittest.TestCase):
         self.assertEqual(out.depth, 3)
         self.assertEqual(out.unused_upgrade_cost, 2)
 
+    def test_producer_must_be_present_on_this_draw(self):
+        d = Decision("same-input", 96, (2, 2, 5), 2, 2, (
+            Entry("a", 3, 4, 8, False), Entry("b", 3, 4, 1, True, True)))
+        charges = [
+            Charge(0,"a",0,0,1,96,0,25,True), Charge(0,"b",0,1,2,96,0,25,True),
+            Charge(3,"a",0,2,4,96,1,23,True), Charge(3,"b",0,4,4,96,3,23,True,"a"),
+            Charge(4,"a",0,4,5,96,3,19,True), Charge(4,"b",0,5,5,96,4,19,True,"a"),
+            Charge(4,"a",1,5,9,96,0,18,True), Charge(4,"b",1,9,9,96,4,18,True,"a")]
+        panels = [Batch(3,0,2,True), Batch(4,0,2,True), Batch(4,1,2,True)]
+        evidence = {"a": (3,7), "b": (3,7)}
+        result = ledger(d, charges, panels, projections=evidence)
+        self.assertEqual(result.values, {"a": (19,18), "b": (19,18)})
+        for proof in (None, {}, {"a": 1}, {"a": 1, "b": 2}, {"a": None, "b": None}):
+            with self.assertRaises(ValueError):
+                ledger(d, charges, panels, projections=proof)
+        for i, change in ((0, dict(shared_from="b")), (1, dict(value=24)),
+                          (2, dict(shared_from="b")), (3, dict(shared_from="b")),
+                          (5, dict(reused=3)), (7, dict(value=19)), (7, dict(shared_from=None)),
+                          (7, dict(shared_from="unknown")), (7, dict(draw=2))):
+            with self.assertRaises(ValueError):
+                broken = charges[:i] + [replace(charges[i], **change)] + charges[i+1:]
+                ledger(d, broken, panels, projections=evidence)
+
     def test_reject_evidence_corruption(self):
         j, m = self.jobs, self.marks
         for i, change in ((0, dict(stage=3)), (1, dict(limit=16)), (2, dict(reused=3)), (2, dict(value=True)),

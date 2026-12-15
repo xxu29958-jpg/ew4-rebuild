@@ -480,7 +480,8 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     const CombatSnapshot& board, const CombatDefinitions& defs, int battle_round, int country,
     const std::vector<std::uint8_t>& visible, const AbstractTheaterWorld& base_world,
     const std::vector<ReserveUnit>& reserve_pool, const std::map<std::uint64_t, ReserveUnit>& by_id,
-    ReachabilityCache& reach_cache, const JointSearchConfig& config, JointCandidate& cand,
+    ReachabilityCache& reach_cache, const JointSearchConfig& config, const std::vector<TheaterDirective>& directives,
+    int& switch_penalty,
     std::vector<std::string>& commander_notes) {
     const auto& nation = board.countries.at(country);
     const bool calibrated = !defs.ai_ablation.legacy_eval(country);
@@ -508,7 +509,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
 
     // 1. Apply explicit cross-theater and intratheater reserve movements with ETA attenuation and home debit.
     //    Under SCSA, directives and incoming reserves route strictly to `primary_subfront` (no teleportation!).
-    for (const auto& dir : cand.directives) {
+    for (const auto& dir : directives) {
         auto* dst = world.find(dir.sector);
         if (!dst) continue;
         dst->mission = dir.mission;
@@ -618,7 +619,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     // The order retains its full request for a future allocation. Credit
     // current support only to a force left on the line after all transfers.
     if (active) {
-        for (const auto& dir : cand.directives) {
+        for (const auto& dir : directives) {
             auto* dst = world.find(dir.sector);
             if (!dst || dst->player_owned) continue;
             const int idx = std::clamp(dst->primary_subfront, 0, std::clamp(dst->subfront_count, 1, 2) - 1);
@@ -668,7 +669,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     int commander_mod = 0;
     int hyst_pen = 0;
     int stall_pen = 0;
-    for (const auto& dir : cand.directives) {
+    for (const auto& dir : directives) {
         auto* st = world.find(dir.sector);
         if (!st || st->player_owned) continue;
 
@@ -934,7 +935,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     }
 
     const int capped_hyst = (world.use_bayesian_eval && !world.legacy_eval) ? std::min(hyst_pen, 24) : hyst_pen;
-    cand.switch_penalty = capped_hyst + stall_pen;
+    switch_penalty = capped_hyst + stall_pen;
     world.command_coordination = commander_mod;
     for (const auto& sector : world.sectors) {
         if (sector.coalition.target >= 0 && sector.mission == sector.coalition.mission &&

@@ -63,6 +63,8 @@ struct Trial {
     int reused_depth;
     int value;
     bool complete;
+    // Earlier producer of a complete result in this exact panel, or -1.
+    int shared_from = -1;
 };
 
 // Optional detail for a tree attempt. A valid return may use only a

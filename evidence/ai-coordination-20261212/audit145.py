@@ -50,8 +50,9 @@ def check(z):
                                 pending.complete, depth, bool(cut), tuple(data[:3]), tuple(data[3:6]), tuple(data[6:])))
             pending = None
         elif v[0] == "E":
-            assert len(v) == 10 and not pending
-            event = Charge(*map(int, v[1:9]), flag(v[9]))
+            assert len(v) in (10,11) and not pending
+            origin = int(v[10]) if len(v)==11 else None
+            event = Charge(*map(int, v[1:9]), flag(v[9]), origin)
             trials.append(event)
             if event.stage == 2:
                 pending = event
@@ -71,7 +72,7 @@ def check(z):
     seen, accepted = set(), set()
     if panel:
         assert not visits
-        log = batch_ledger(d, trials, groups)
+        log = batch_ledger(d, trials, groups, projections=getattr(z, "projections", None))
         assert t[3] == {1: "staged_comparable_screen_fallback", 3: "staged_shared_panel_ply3_fallback",
                         4: "staged_shared_panel_ply4"}[log.depth]
         width = max(n, min(b // 4, 9 + (isqrt(b) // 2 if b >= 64 else 0)))
@@ -79,8 +80,11 @@ def check(z):
         stats.update(ply3=log.draws[0], ply4=log.draws[1], panel_limit=log.limit, excluded=log.incomplete_cost,
                      excluded_rows=log.incomplete_rows, excluded_upgrade=log.unused_upgrade_cost,
                      incomplete=sum(not g.complete for g in groups), reserved=b-log.limit,
-                     reused1=sum(e.reused == 1 for e in trials), reused3=sum(e.reused == 3 for e in trials),
+                     reused1=sum(e.reused == 1 for e in trials), reused3=sum(e.reused == 3 and e.shared_from is None for e in trials),
                      ply3_fallback=int(log.depth == 3), screen_fallback=int(log.depth == 1))
+        shared = sum(e.shared_from is not None for e in trials)
+        if shared:
+            stats["shared"] = shared
         eligible = set(log.eligible)
         vals = log.values
         for e in trials[n:]:
