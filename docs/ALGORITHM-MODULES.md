@@ -13,6 +13,7 @@
 | [search/conditional_table.hpp](../src/search/conditional_table.hpp) | 只读分层表 | [joint-values](../tools/playthrough.cpp) | [values](../examples/dispatch/play.cpp) | [核对](../evidence/ai-coordination-20261212/against153.py) |
 | [search/results.hpp](../src/search/results.hpp) | 候选、访问、阶段、试算记录 | [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) | [planner.hpp](../examples/dispatch/planner.hpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/shared_returns.hpp](../src/search/shared_returns.hpp) | 共用回报的最坏分差、受约束选择与见证 | 共同决选归档 | 配送同一复核 | [双原型](../evidence/ai-coordination-20261212/bounds168.md) |
+| [search/paired_bounds.hpp](../src/search/paired_bounds.hpp) | 同一情景内有差值约束的两份方案，含连续证书和整数外界 | [固定共同决选](../evidence/ai-coordination-20261212/paired197.md) | 仅离线，配送与市集 | [独立验算](../tests/paired_bounds_test.cpp) |
 | [search/risk_bounds.hpp](../src/search/risk_bounds.hpp) | 残缺共同样本的上下界 | [归档核对](../evidence/ai-coordination-20261212/ranges144.md) | 无在线调用 | [独立反例](../tests/risk_bounds_test.cpp) |
 | [search/risk.hpp](../src/search/risk.hpp) | 经验分布下尾均值与风险合成 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
 | [search/adversary.hpp](../src/search/adversary.hpp) | 预算内对手回应、延伸、空查询与状态复用 | [ai_oep_rollout](../src/rules/ai_oep_rollout.cpp)、[theater_forward_model](../src/rules/theater_forward_model.cpp) | [planner](../examples/dispatch/planner.cpp)、[车辆筛选](../tests/forecast_test.cpp) | [空查询](../evidence/ai-coordination-20261212/opportunity126.md)、[正式计费](../evidence/ai-coordination-20261212/response110.md)、[离线延伸复用与双方应对](../evidence/ai-coordination-20261212/priority121.md) |
@@ -52,6 +53,7 @@
 | [strategy_lab/continuation.py](../tools/strategy_lab/continuation.py) | 联合延续的条件最优值、替换与误差 | 国家、战区、目标和指派 | 车队、任务和用车 | [共同延续](../evidence/ai-coordination-20261212/hierarchy150.md) |
 | [strategy_lab/recourse.py](../tools/strategy_lab/recourse.py) | 可见历史、整策约束和根风险损失 | 既有联合表的信息上限 | 配送、分阶段树与[市集实令](../examples/fair/planner.py) | [复核口径](../evidence/ai-coordination-20261212/recourse159.md) |
 | [strategy_lab/computation.py](../tools/strategy_lab/computation.py) | 有限观测、实付与预留、最坏损失及有序选择 | 已付回报敏感性 | 配送离线同口径 | [预算对照](../evidence/ai-coordination-20261212/computation162.md) |
+| [strategy_lab/paired_bounds.py](../tools/strategy_lab/paired_bounds.py) | 条件分差、联合补全、带剩余误差的整数求解 | [已付数据](../evidence/ai-coordination-20261212/verify-paired197.py) | 配送合同、市集收入 | [整数和分数](../tests/portable_paired_bounds.py) |
 | [strategy_lab/coupling.py](../tools/strategy_lab/coupling.py) | 情景配对丢失时的同表机会成本上下界和可达见证 | [已付共同回报](../evidence/ai-coordination-20261212/coupling190.md) | 配送和市集授权策略 | [整数临界反例](../tests/portable_coupling.py) |
 | [strategy_lab/prices.py](../tools/strategy_lab/prices.py) | 条件付款的连续价格区间 | 离线使用，工程取整另验 | 配送回款与[委托条件成本](../examples/fair/audit.py) | [反例](../tests/portable_recourse.py) |
 | [strategy_lab/commitments.py](../tools/strategy_lab/commitments.py) | 请求、占用、在途、返还与支付 | [结算复核](../evidence/ai-coordination-20261212/readback151.py) | [运力与回款](../evidence/ai-coordination-20261212/compare150.py) | [小型反例](../tests/portable_continuation.py) |
