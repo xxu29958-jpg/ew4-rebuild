@@ -1,6 +1,7 @@
 #include "search/adversary.hpp"
 #include "algorithms/allocation.hpp"
 #include "rules/theater_forward_internal.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/theater_diplomacy.hpp"
 
@@ -71,6 +72,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     const bool bayes = post_action.use_bayesian_eval && !post_action.legacy_eval;
     const int reinforcement = defs.ai_ablation.operator_trial.reinforcement(country);
     const bool arriving_only = (reinforcement & 1) != 0;
+    // The input view, horizon and calibrated selector stay fixed for exactly
+    // this call. Preserve all three possible local misses even if many other
+    // sectors supplied negative evidence. No query is free on a new draw.
+    search::EmptySelections<8, 3> absent(CandidateDecision::active(country));
     std::vector<SimulatedReaction> sims;
 
     auto snapshot_pre_reaction = [](AbstractSectorState& sec_st) {
@@ -115,23 +120,27 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         if (static_cast<int>(sims.size()) >= config.max_adversary_responses) break;
         const auto& s = post_action.sectors[si];
         if (s.player_owned || (s.enemy_strength <= 0 && !(calibrated && s.target_unobserved_prior >= 50))) continue;
+        absent.begin_source(si);
         const int n_sf = std::clamp(s.subfront_count, 1, 2);
         const int pri_idx = std::clamp(s.primary_subfront, 0, n_sf - 1);
         const auto& pri_ro = s.sim_subfronts[static_cast<std::size_t>(pri_idx)];
 
         // Reaction A: Exploit thinned flank / counterattack against exposed home or outnumbered sector/sub-front.
+        const int home = s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile;
         const bool subfront_outnumbered =
             bayes && pri_ro.state.enemy_strength > 0 &&
             static_cast<std::int64_t>(pri_ro.state.enemy_strength) * 5 >
                 static_cast<std::int64_t>(pri_ro.state.own_strength) * 2;
         if (s.enemy_strength > 0 &&
             (static_cast<std::int64_t>(s.enemy_strength) * 5 > static_cast<std::int64_t>(s.own_strength) * 2 ||
-             s.home_thinned_amount > 0 || subfront_outnumbered)) {
+             s.home_thinned_amount > 0 || subfront_outnumbered) &&
+            !absent.excludes(si, home)) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             const std::string kind = s.home_thinned_amount > 0 ? "exploit_thinned_flank" : "counterattack";
-            const int dst_tile = s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile;
+            const int dst_tile = home;
             const auto actor = pick_reachable_enemy(board, reach_cache, s, dst_tile, calibrated,
                                                     config.reserve_reach_turns, nullptr);
+            if (!actor.id) absent.record_empty(si, dst_tile);
             const int eta = actor.eta;
             const bool land_fallback =
                 calibrated && actor.id != 0 && actor.tile != s.lead_enemy_tile && dst_tile >= 0 &&
@@ -210,13 +219,13 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         }
 
         // Reaction B: Interdict extended supply line behind advancing or stressed column.
-        if ((s.mission == FrontMission::advance || s.supply_health < 85) && s.enemy_strength >= 80) {
+        const int link_tile = s.interrupted_link_tile >= 0 ? s.interrupted_link_tile : home;
+        if ((s.mission == FrontMission::advance || s.supply_health < 85) && s.enemy_strength >= 80 &&
+            !absent.excludes(si, link_tile)) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
-            const int link_tile = s.interrupted_link_tile >= 0
-                                      ? s.interrupted_link_tile
-                                      : (s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile);
             const auto actor = pick_reachable_enemy(board, reach_cache, s, link_tile, calibrated,
                                                     config.reserve_reach_turns, nullptr);
+            if (!actor.id) absent.record_empty(si, link_tile);
             const bool land_fallback =
                 calibrated && actor.id != 0 && actor.tile != s.lead_enemy_tile && link_tile >= 0 &&
                 link_tile < board.grid.tile_count() && board.tiles[link_tile].terrain_id != 1;
@@ -261,7 +270,21 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             ? pri_ro.state.target_tile == s.target_tile &&
                   (pri_ro.target_captured || pri_ro.p_siege_capture >= 0.35f)
             : s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f);
-        if (s.enemy_strength > 0 && s.mission == FrontMission::advance && threatened_objective) {
+        // Requiring a new arrival or an accounted donor only removes actors.
+        // A failed filtered selection cannot eliminate unrestricted reactions.
+        const unsigned local_filters = arriving_only ? 1u : 0u;
+        const bool balance = bayes && (reinforcement & 4);
+        const unsigned donor_filters = local_filters | (balance ? 2u : 0u);
+        const auto can_supply = [&](const AbstractSectorState& other) {
+            return !other.player_owned && other.sector != s.sector && other.enemy_strength > 80;
+        };
+        const auto sources_exhausted = [&] {
+            if (!absent.excludes(si, s.target_tile, local_filters)) return false;
+            for (std::size_t j = 0; j < post_action.sectors.size(); ++j)
+                if (can_supply(post_action.sectors[j]) && !absent.excludes(j, s.target_tile, donor_filters)) return false;
+            return true;
+        };
+        if (s.enemy_strength > 0 && s.mission == FrontMission::advance && threatened_objective && !sources_exhausted()) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
@@ -270,7 +293,6 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             ReachableActor donor{};
             int donor_sec_id = -1;
             int donor_transferred = 0;
-            const bool balance = bayes && (reinforcement & 4);
             int source_front = -1;
             int balanced_transfer = 0;
             const auto arrival_percent = [](int eta) {
@@ -278,10 +300,12 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             };
 
             // Opponent reinforcement draws down enemy reserves in another sector if one exists.
-            for (auto& other : w.sectors) {
-                if (!other.player_owned && other.sector != s.sector && other.enemy_strength > 80) {
+            for (std::size_t j = 0; j < w.sectors.size(); ++j) {
+                auto& other = w.sectors[j];
+                if (can_supply(other) && !absent.excludes(j, s.target_tile, donor_filters)) {
                     const auto candidate = pick_reachable_enemy(board, reach_cache, other, s.target_tile, calibrated,
                                                                 config.reserve_reach_turns, nullptr, arriving_only, balance);
+                    if (!candidate.id) absent.record_empty(j, s.target_tile, donor_filters);
                     if (candidate.id != 0 && candidate.eta < 99) {
                         const int strength = std::min(other.enemy_strength, candidate.strength);
                         if (balance) {
@@ -314,9 +338,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     }
                 }
             }
-            if (donor.id == 0) {
+            if (donor.id == 0 && !absent.excludes(si, s.target_tile, local_filters)) {
                 donor = pick_reachable_enemy(board, reach_cache, s, s.target_tile, calibrated,
                                              config.reserve_reach_turns, nullptr, arriving_only);
+                if (!donor.id) absent.record_empty(si, s.target_tile, local_filters);
             }
             if (bayes) {
                 if (donor.id != 0 && donor.eta < 99) {
@@ -369,6 +394,14 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         // Reaction D: Envelop exposed salient when advancing under low reconnaissance confidence (< 80).
         if (s.mission == FrontMission::advance && s.intel_confidence < 80 &&
             (s.enemy_strength >= 60 || (calibrated && s.target_unobserved_prior >= 50))) {
+            const int dst_tile = s.target_tile >= 0 ? s.target_tile : s.key_city_tile;
+            // This reaction alone can infer an actor when the ordinary selection is empty.
+            const auto can_infer = [&] {
+                return !post_action.sampled && calibrated && dst_tile >= 0 && dst_tile < board.grid.tile_count() &&
+                       board.tiles[dst_tile].construction && s.target_unobserved_prior >= 50;
+            };
+            const bool known_empty = absent.excludes(si, dst_tile);
+            if (known_empty && !can_infer()) continue;
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
@@ -391,11 +424,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             }
             const int eval = evaluate_abstract_world(w, defs, country, nation);
             const int drop = std::max(0, post_action_eval - eval);
-            const int dst_tile = s.target_tile >= 0 ? s.target_tile : s.key_city_tile;
-            auto actor = pick_reachable_enemy(board, reach_cache, s, dst_tile, calibrated,
-                                              config.reserve_reach_turns, nullptr);
-            if (!w.sampled && calibrated && (actor.id == 0 || actor.eta >= 99) && dst_tile >= 0 &&
-                dst_tile < board.grid.tile_count() && board.tiles[dst_tile].construction && s.target_unobserved_prior >= 50) {
+            auto actor = known_empty ? ReachableActor{} :
+                pick_reachable_enemy(board, reach_cache, s, dst_tile, calibrated, config.reserve_reach_turns, nullptr);
+            if (!known_empty && !actor.id) absent.record_empty(si, dst_tile);
+            if ((actor.id == 0 || actor.eta >= 99) && can_infer()) {
                 const int ghost_owner = board.tiles[dst_tile].country.value_or(-1);
                 actor = ReachableActor{kSyntheticGhostBit | static_cast<std::uint64_t>(dst_tile), dst_tile,
                                        s.target_unobserved_prior, 1, true, ghost_owner, ArmyCategory::infantry, 6,

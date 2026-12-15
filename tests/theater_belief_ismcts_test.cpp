@@ -33,6 +33,7 @@
 #include <iostream>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 #ifdef _WIN32
@@ -937,6 +938,77 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
     const auto t_def = evaluate_theater_joint_tree(s.position, styled, s.battle, 0);
     expect(!t_def.fell_back_to_local && t_def.chosen() != nullptr,
            "Styled joint tree evaluation must succeed cleanly");
+}
+
+void test_empty_reaction_proofs(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(24, 6, {26, 44});
+    place_city(game, 0, 26, 0, 3, 0, 0);
+    place_city(game, 1, 28, 0, 3, 1, 0);
+    place_unit(game, 0, 27, 0, 160, 0);
+    const auto resident = place_unit(game, 1, 28, 0, 50, 0);
+    const auto visible = compute_theater_visibility(game.position, defs, 0);
+    AbstractSectorState home;
+    home.sector = 0;
+    home.own_strength = home.enemy_strength = 100;
+    home.key_city_tile = home.target_tile = 28;
+    home.mission = FrontMission::advance;
+    home.intel_confidence = 70;
+    home.target_captured = true;
+    home.sim_subfronts[0].state.own_strength = 100;
+    AbstractTheaterWorld world;
+    world.sectors.push_back(home);
+    const auto run = [&](int used, int active, int mode = 0) {
+        CandidateDecision current(active, true);
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = 0;
+        trial.ai_ablation.operator_trial.reinforcement_mode = mode;
+        ReachabilityCache routes(game.position, trial, visible, 4);
+        bool cut = false;
+        JointSearchConfig config;
+        config.max_adversary_responses = 1;
+        auto sims = enumerate_and_simulate_opponent_reactions(game.position, trial, 0, routes, world, 0,
+                                                              game.position.countries.at(0), config, used, &cut);
+        const auto id = sims.empty() ? std::uint64_t{} : sims.front().actor.id;
+        return std::tuple{used, cut, id};
+    };
+    constexpr bool on = CandidateDecision::built;
+    expect(run(0, 1) == std::tuple{4, false, UINT64_C(0)}, "Another seat must still pay four attempts");
+    expect(run(0, 0) == std::tuple{on ? 1 : 4, false, UINT64_C(0)}, "Only the first proven miss needs a probe");
+    expect(run(95, 0) == std::tuple{96, !on, UINT64_C(0)}, "Reject known misses before checking remaining budget");
+    expect(run(96, 0) == std::tuple{96, true, UINT64_C(0)}, "Never select an actor before paying");
+    auto& s = world.sectors.front();
+    s.target_unobserved_prior = 50;
+    expect(run(0, 0) == std::tuple{on ? 2 : 4, false, kSyntheticGhostBit | 28},
+           "The inferred response still exists and costs one attempt");
+    expect(run(95, 0) == std::tuple{96, true, UINT64_C(0)}, "No free inferred response");
+    world.sampled = true;
+    expect(run(95, 0) == std::tuple{96, !on, UINT64_C(0)}, "A sampled world cannot invent a response");
+    world.sampled = false;
+    s = home;
+    s.lead_enemy_unit_id = resident;
+    s.lead_enemy_tile = 28;
+    s.lead_enemy_strength = 50;
+    s.own_strength = 300;
+    s.enemy_strength = 70;
+    expect(run(0, 0, 1) == std::tuple{2, false, resident},
+           "No incoming donor does not exclude the resident from a different reaction");
+    auto donor = s;
+    donor.sector = 1;
+    donor.enemy_strength = 100;
+    s = home;
+    world.sectors.push_back(donor);
+    expect(run(0, 0) == std::tuple{on ? 2 : 4, false, resident},
+           "A local miss cannot exclude a different source on the same target");
+    world.sectors.clear();
+    for (int i = 0; i < 12; ++i) {
+        auto& item = world.sectors.emplace_back(home);
+        item.sector = i;
+        item.target_captured = false;
+        if (i != 11) item.mission = FrontMission::defend;
+    }
+    expect(run(0, 0) == std::tuple{on ? 12 : 14, false, UINT64_C(0)},
+           "Filling the shared table must not lose the current source's evidence");
 }
 
 void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
@@ -2898,6 +2970,7 @@ int main(int argc, char** argv) {
         run("test_portugal_single_port_emergency_food_purchase", test_portugal_single_port_emergency_food_purchase);
         run("test_v26_v31_save_roundtrip_and_doctrine_overrides", test_v26_v31_save_roundtrip_and_doctrine_overrides);
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
+        run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);

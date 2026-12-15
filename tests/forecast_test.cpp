@@ -11,6 +11,42 @@ void require(bool ok) {
     if (!ok) throw std::runtime_error("contest or continuation");
 }
 
+// Two depots, optional cold storage and a lift. A failed price negotiation
+// cannot eliminate the truck from a later non-price query.
+void available_trucks() {
+    using search::EmptySelections;
+    struct Truck { std::size_t depot; int day; unsigned features; };
+    constexpr std::array fleet{Truck{1, 5, 2}, Truck{0, 6, 1}, Truck{1, 6, 3}};
+    int paid = 0;
+    bool stopped = false;
+    EmptySelections<2, 1> none;
+    const auto offer = [&](std::size_t depot, int day, unsigned needs, bool accepts_price, int cap) {
+        if (none.excludes(depot, day, needs) || !search::charge_node(paid, cap, &stopped)) return false;
+        for (const auto& truck : fleet)
+            if (truck.depot == depot && truck.day == day && (truck.features & needs) == needs)
+                return accepts_price;
+        none.record_empty(depot, day, needs);
+        return false;
+    };
+    none.begin_source(0);
+    require(!offer(0, 5, 0, true, 1) && paid == 1);
+    require(!offer(0, 5, 3, true, 1) && !stopped);
+    require(!offer(1, 5, 1, true, 2) && !offer(1, 5, 3, true, 2) && !stopped);
+    require(offer(1, 5, 2, true, 3) && paid == 3);
+    require(!offer(0, 6, 1, false, 4) && offer(0, 6, 1, true, 5));
+    require(!offer(0, 7, 0, true, 6) && !offer(0, 7, 2, true, 6) && !stopped);
+    require(!offer(0, 8, 0, true, 7) && !none.excludes(0, 8));
+    none.begin_source(1);
+    require(!none.excludes(0, 7) && none.excludes(0, 5) && !none.excludes(1, 5));
+    require(offer(1, 6, 3, true, 8) && paid == 8);
+    require(!offer(0, 7, 0, true, 8) && stopped);
+    EmptySelections<2, 1> fresh;
+    require(!fresh.excludes(0, 5));
+    EmptySelections<1, 1> disabled(false);
+    disabled.record_empty(0, 5);
+    require(!disabled.excludes(0, 5));
+}
+
 void feature_transforms() {
     using namespace algorithms;
     const LogContrast empty{0., 0., .25};
@@ -135,5 +171,6 @@ int main() {
     feature_transforms();
     completion();
     adversary();
+    available_trucks();
     std::cout << "96 residual budgets, 8 continuation masks and alternative costs passed\n";
 }

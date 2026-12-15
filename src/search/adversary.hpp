@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -16,6 +18,53 @@ inline bool charge_node(int& cursor, int limit, bool* truncated = nullptr) noexc
     ++cursor;
     return true;
 }
+
+// Negative evidence for one enumeration of an immutable view. Each bit
+// adds a mandatory constraint. An empty set stays empty under extra constraints,
+// never the reverse. A rejected witness is not an empty set.
+//
+// Record only after a paid selection found no witness. Capacity affects work,
+// never eligibility. If the shared table fills, unrestricted local failures
+// still survive until the next source. No state is shared with another draw.
+template<std::size_t Shared, std::size_t Local>
+class EmptySelections {
+    struct Entry {
+        std::size_t source;
+        int target;
+        unsigned required;
+    };
+    std::array<Entry, Shared> entries_{};
+    std::array<int, Local> local_{};
+    std::size_t used_ = 0, local_used_ = 0, current_ = 0;
+    bool enabled_;
+
+public:
+    explicit EmptySelections(bool enabled = true) noexcept : enabled_(enabled) {}
+
+    void begin_source(std::size_t source) noexcept {
+        current_ = source;
+        local_used_ = 0;
+    }
+
+    bool excludes(std::size_t source, int target, unsigned required = 0) const noexcept {
+        if (source == current_) {
+            for (std::size_t i = 0; i < local_used_; ++i)
+                if (local_[i] == target) return true;
+        }
+        for (std::size_t i = 0; i < used_; ++i) {
+            const auto& e = entries_[i];
+            if (e.source == source && e.target == target && (e.required & required) == e.required) return true;
+        }
+        return false;
+    }
+
+    void record_empty(std::size_t source, int target, unsigned required = 0) noexcept {
+        if (!enabled_) return;
+        if (used_ < entries_.size()) entries_[used_++] = {source, target, required};
+        else if (source == current_ && required == 0 && local_used_ < local_.size())
+            local_[local_used_++] = target;
+    }
+};
 
 struct CounterValue {
     int pressure;
