@@ -67,6 +67,8 @@ def check_schedule(folder):
         put("charges", "complete", "0", phase="4")
         put("charges", "draw", "99", phase="2")
         put("roots", "effective", "99", turn=str(first), stage="3")
+        put("roots", "expected", "2147483647", turn=str(first), stage="2")
+        put("roots", "tail", "-2147483648", turn=str(first), stage="3")
         put("roots", "offer", "99")
         put("actions", "draws", "63", turn=str(first))
         put("actions", "winner", "-1", turn=str(first))

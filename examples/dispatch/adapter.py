@@ -12,8 +12,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from strategy_lab import artifacts, competition, replay  # noqa: E402
-from ledger import LIMIT, PANEL_COLUMNS, require, schedule, totals  # noqa: E402
+from strategy_lab import artifacts, batches, competition, replay  # noqa: E402
+from ledger import LIMIT, PANEL_COLUMNS, fields, require, schedule, totals  # noqa: E402
 from transit import NETWORKS, RECEIPTS, ROUTES, geography, reconcile  # noqa: E402
 
 DEFAULT = (25, 14, 9, 65, 1, 1)
@@ -108,6 +108,35 @@ def opportunity(a, roots, summary, preceding):
                                 int(a["finalists"]), int(a["draws"]), entries)
 
 
+def check_evidence(decision, roots, trials, groups, staged):
+    """Replay risk inputs using the portable ledger alongside Relay's price checks."""
+    samples = {}
+    if staged:
+        def convert(row):
+            phase, i, draw, before, after, limit, cached, value = fields(
+                row, "phase offer draw before after limit cached value")
+            require(0 <= i < len(roots) and row["complete"] in ("0", "1"), "unknown or invalid trial")
+            return batches.Charge(phase, roots[i]["loads"], draw, before, after, limit, cached, value,
+                                  row["complete"] == "1")
+
+        marks = []
+        for g in groups:
+            require(g["complete"] in ("0", "1"), "invalid panel")
+            marks.append(batches.Batch(*fields(g, "phase draw size"), g["complete"] == "1"))
+        evidence = batches.ledger(decision, map(convert, trials), marks)
+        samples = evidence.values
+    else:
+        for row in trials:
+            if row["phase"] == ("2" if len(roots) > 1 else "0") and row["complete"] == "1":
+                load = roots[int(row["offer"])]["loads"]
+                samples.setdefault(load, []).append(int(row["value"]))
+    for root in roots:
+        v = samples.get(root["loads"], ())
+        require(len(v) == int(root["effective"]), "mismatched risk support")
+        if v:
+            require(batches.integer_risk(v) == fields(root, "expected tail"), "mismatched risk values")
+
+
 def inspect(folder, summary, *, suffixes=None, networks=NETWORKS):
     """Reconcile recorded decisions, public commitments and accounts without resimulation."""
     logs = {stem: replay.read_tsv(folder / (stem + ".tsv"))
@@ -156,6 +185,7 @@ def inspect(folder, summary, *, suffixes=None, networks=NETWORKS):
             costs[slot] += end - cursor
             cursor = end
         require(cursor == int(a["nodes"]) and costs == [e.cost for e in ledger.entries], "trial costs")
+        check_evidence(ledger, roots, trials, subset("panels"), prefix is not None)
         require(len(subset("jobs")) == 5, "missing offers")
         require(cash == [int(a["cash0_before"]), int(a["cash1_before"])], "starting cash")
         cash[side] -= int(a["bill"])

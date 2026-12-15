@@ -1,0 +1,169 @@
+"""Verify staged search costs and reconstruct the exact common evidence, offline.
+
+Root keys are semantic identities supplied by the adapter. Charges carry the
+same fields as search::Trial. Batches mirror search::Panel, including failed
+ones. This ledger describes fixed-screen staged selection. With the legacy
+variable screen, a failed final upgrade can restrict eligibility to an
+unreported subset. Such a fallback requires extra selection evidence.
+"""
+from collections import Counter
+from dataclasses import dataclass
+from typing import Hashable, Iterable
+
+from .competition import Decision
+
+
+@dataclass(frozen=True)
+class Charge:
+    stage: int
+    root: Hashable
+    draw: int
+    before: int
+    after: int
+    limit: int
+    reused: int
+    value: int
+    complete: bool
+
+
+@dataclass(frozen=True)
+class Batch:
+    stage: int
+    draw: int
+    size: int
+    complete: bool
+
+
+@dataclass(frozen=True)
+class Support:
+    # Highest comparable row for each root, including eliminated candidates.
+    values: dict
+    eligible: tuple
+    depth: int
+    draws: tuple
+    limit: int
+    incomplete_cost: int
+    incomplete_rows: int
+    unused_upgrade_cost: int
+
+
+def _check(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+
+def _ints(*fields):
+    _check(all(type(v) is int for v in fields), "expected integer accounting")
+
+
+def integer_risk(values: Iterable[int]) -> tuple[int, int]:
+    """Reconstruct the mean and lower quarter, truncating signed values toward zero."""
+    sample = sorted(values)
+    _check(bool(sample), "empty support")
+    _ints(*sample)
+    n = len(sample)
+
+    def divide(total):
+        return total // n if total >= 0 else -((-total) // n)
+
+    # Give every observation four equal parts and take the n lowest.
+    return divide(sum(sample)), divide(sum(sample[i // 4] for i in range(n)))
+
+
+def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch]) -> Support:
+    """Check screens, nested cohorts, contiguous billing and fixed-stage fallback.
+
+    Paid work on a failed batch includes its completed members. A full fourth
+    step can also be unused if it did not upgrade every third-step draw.
+    Both remain in total charges. Neither enters the returned values.
+    """
+    _ints(d.budget, d.finalists, d.shared_draws, *d.spent)
+    n = len(d.entries)
+    _check(len(d.spent) == 3 and d.spent[0] == n and n >= 2, "not a staged decision")
+    for e in d.entries:
+        _ints(e.stage, e.visits, e.cost)
+        _check(type(e.optional) is bool and type(e.selected) is bool, "invalid root flags")
+    items = list(charges)
+    _check(len(items) >= n, "missing screens")
+    available = {e.key for e in d.entries}
+    limit = items[0].limit
+    cursor = 0
+    paid, visits, stages = Counter(), Counter(), Counter()
+    for t in items:
+        _ints(t.stage, t.draw, t.before, t.after, t.limit, t.reused, t.value)
+        _check(type(t.complete) is bool and t.root in available and t.stage in (0, 3, 4), "unknown charge")
+        _check(cursor == t.before <= t.after <= t.limit == limit <= d.budget, "invalid cursor")
+        _check(t.complete or t.after == limit, "unexplained truncation")
+        paid[t.root] += t.after - cursor
+        stages[t.stage] += t.after - cursor
+        visits[t.root] += t.complete
+        cursor = t.after
+    _check(tuple(stages[i] for i in (0, 3, 4)) == d.spent, "unbalanced phase costs")
+    for e in d.entries:
+        _check((paid[e.key], visits[e.key]) == (e.cost, e.visits), "unbalanced root costs or visits")
+    order = tuple(t.root for t in items[:n])
+    _check(set(order) == available, "repeated or missing screen")
+    for t in items[:n]:
+        _check((t.stage, t.draw, t.reused, t.after - t.before, t.complete) == (0, 0, 0, 1, True),
+               "invalid screen")
+    base = {t.root: (t.value,) for t in items[:n]}
+    positions = {k: i for i, k in enumerate(order)}
+    attempt, series, done, rejected = {}, {}, Counter(), set()
+    unused = lost = lost_rows = 0
+    last, index = 3, n
+    for g in batches:
+        _ints(g.stage, g.draw, g.size)
+        p = g.stage
+        _check(type(g.complete) is bool and last <= p <= 4 and p not in rejected
+               and g.draw == done[p] and g.draw < (2 if p == 3 else 64), "unexpected panel")
+        parent = order if p == 3 else tuple(series.get(3, ()))
+        _check(2 <= g.size <= len(parent), "panel without sufficient parents")
+        last = p
+        start = index
+        keys = []
+        for _ in range(g.size):
+            _check(index < len(items), "missing member")
+            t = items[index]
+            index += 1
+            _check((t.stage, t.draw) == (p, g.draw) and t.root in parent, "unknown member")
+            _check(not keys or positions[t.root] > positions[keys[-1]], "changed canonical order")
+            keys.append(t.root)
+            expected = 3 if p == 4 and t.draw < done[3] else 1 if t.draw == 0 else 0
+            _check(t.reused == expected and (expected or t.after > t.before or not t.complete),
+                   "invalid cached prefix")
+            if not t.complete:
+                break
+        _check(g.complete == items[index - 1].complete, "incorrect joint completion")
+        if p in attempt:
+            _check(g.size == len(attempt[p]) and tuple(keys) == attempt[p][:len(keys)], "changed batch")
+        if g.complete:
+            attempt[p] = tuple(keys)
+            dest = series.setdefault(p, {k: [] for k in keys})
+            done[p] += 1
+            for t in items[start:index]:
+                dest[t.root].append(t.value)
+                if p == 4:
+                    unused += t.after - t.before
+        else:
+            rejected.add(p)
+            lost += items[index - 1].after - items[start].before
+            lost_rows += index - start
+    _check(index == len(items), "trailing charge")
+    _check(not 0 < done[4] < done[3] or 4 in rejected, "missing upgrade attempt")
+    depth = 1
+    eligible = order
+    reached = {k: 1 for k in order}
+    for p in (3, 4):
+        if not done[p] or (p == 4 and done[p] < done[3]):
+            continue
+        if p == 4:
+            unused = 0
+        depth, stage = p, p - 1
+        eligible = attempt[p]
+        for k, values in series[p].items():
+            base[k] = tuple(values)
+            reached[k] = stage
+    _check(all(reached[e.key] == e.stage for e in d.entries), "inconsistent comparable stage")
+    _check(d.winner.key in eligible and len(eligible) == d.finalists and
+           len(base[d.winner.key]) == d.shared_draws, "inconsistent adjudication")
+    return Support(base, eligible, depth, (done[3], done[4]), limit, lost, lost_rows, unused)

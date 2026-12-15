@@ -7,6 +7,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from strategy_lab.competition import Decision, Entry
+from strategy_lab.batches import Batch, Charge, integer_risk, ledger
 from strategy_lab.panels import Bounds, Panel, Prefix, compare_prefixes
 
 
@@ -117,6 +119,70 @@ class PaidPanels(unittest.TestCase):
                         out = compare_prefixes(Prefix(p, a, rows, x), Prefix(p, b, rows[:j], y))
                         h, gap = zip(*possible)
                         self.assertEqual(out, Bounds(len(rows)-j, (min(h), max(h)), (min(gap), max(gap))))
+
+
+class StagedEvidence(unittest.TestCase):
+    def setUp(self):
+        # Order beta then alpha. Two contender draws, of which one can be
+        # upgraded. The next upgrade is cut after beta and invalidates both.
+        self.d = Decision("case", 16, (2, 8, 5), 2, 2, (
+            Entry("alpha", 2, 4, 7, True), Entry("beta", 2, 5, 8, False)))
+        trial = []
+        for phase, draw, i, bill, reuse, value, complete in (
+                (0, 0, 0, 1, 0, 31, True), (0, 0, 1, 1, 0, 11, True),
+                (3, 0, 0, 2, 1, 25, True), (3, 0, 1, 2, 1, 7, True),
+                (3, 1, 0, 2, 0, -55, True), (3, 1, 1, 2, 0, 9, True),
+                (4, 0, 0, 1, 3, -400, True), (4, 0, 1, 1, 3, 1, True),
+                (4, 1, 0, 2, 3, -96, True), (4, 1, 1, 1, 3, 101, False)):
+            before = trial[-1].after if trial else 0
+            trial.append(Charge(phase, ("beta", "alpha")[i], draw, before, before + bill, 15,
+                                reuse, value, complete))
+        self.jobs = trial
+        self.marks = [Batch(3, 0, 2, True), Batch(3, 1, 2, True), Batch(4, 0, 2, True), Batch(4, 1, 2, False)]
+
+    def test_upgrade_is_all_or_nothing(self):
+        out = ledger(self.d, self.jobs, self.marks)
+        self.assertEqual((out.depth, out.draws, out.limit), (3, (2, 1), 15))
+        self.assertEqual((out.incomplete_cost, out.incomplete_rows, out.unused_upgrade_cost), (3, 2, 2))
+        self.assertEqual(out.eligible, ("beta", "alpha"))
+        self.assertEqual(out.values, {"beta": (25, -55), "alpha": (7, 9)})
+        self.assertEqual(integer_risk(out.values["beta"]), (-15, -55))
+        self.assertEqual(integer_risk((-3, 1, 2, 2, 5)), (1, -2))
+        for invalid in [(), (True, 3), (1.2, 2)]:
+            with self.assertRaises(ValueError):
+                integer_risk(invalid)
+
+    def test_full_upgrade_and_zero_charge(self):
+        a, b = self.d.entries
+        d = replace(self.d, spent=(2, 8, 4), entries=(
+            replace(a, stage=3, visits=5), replace(b, stage=3, cost=7)))
+        marks = self.marks[:3] + [replace(self.marks[3], complete=True)]
+        jobs = self.jobs[:8] + [replace(self.jobs[8], after=13), replace(self.jobs[9], before=13,
+                                                                      after=14, complete=True)]
+        out = ledger(d, jobs, marks)
+        self.assertEqual((out.depth, out.draws, out.incomplete_cost, out.unused_upgrade_cost), (4, (2, 2), 0, 0))
+        self.assertEqual(out.values["alpha"], (1, 101))
+        free = [replace(j, limit=12) for j in jobs[:6]] + [replace(jobs[6], after=10, limit=12),
+            replace(jobs[7], before=10, limit=12), replace(jobs[8], after=12, limit=12, complete=False)]
+        out = ledger(replace(d, spent=(2, 8, 2), entries=(
+            replace(a, stage=2, cost=7), replace(b, stage=2, visits=4, cost=5))), free, self.marks)
+        self.assertEqual(out.depth, 3)
+        self.assertEqual(out.unused_upgrade_cost, 2)
+
+    def test_reject_evidence_corruption(self):
+        j, m = self.jobs, self.marks
+        for i, change in ((0, dict(stage=3)), (1, dict(limit=16)), (2, dict(reused=3)), (2, dict(value=True)),
+                          (3, dict(root="beta")), (4, dict(draw=0)), (4, dict(after=11)), (5, dict(root="z")),
+                          (6, dict(root="alpha")), (7, dict(reused=1)), (8, dict(before=11)),
+                          (9, dict(complete=True)), (9, dict(complete=0))):
+            with self.assertRaises(ValueError):
+                ledger(self.d, j[:i] + [replace(j[i], **change)] + j[i+1:], m)
+        for i, change in ((0, dict(stage=0)), (1, dict(size=1)), (2, dict(draw=1)), (3, dict(complete=True))):
+            with self.assertRaises(ValueError):
+                ledger(self.d, j, m[:i] + [replace(m[i], **change)] + m[i+1:])
+        for jobs, groups in ((j, m[:-1]), (j[:-1], m), (j, m + m[-1:])):
+            with self.assertRaises(ValueError):
+                ledger(self.d, jobs, groups)
 
 
 if __name__ == "__main__":
