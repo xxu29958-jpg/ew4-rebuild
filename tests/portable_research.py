@@ -116,8 +116,47 @@ def comparisons():
     reject(lambda: DrawContrast(2, False, 1, 2))
 
 
+def paths():
+    from dataclasses import replace
+    from strategy_lab.competition import Decision, Entry
+    from strategy_lab.visits import Visit, compare_visits, ledger
+
+    first = Visit("x", 0, 2, 10, 5, 15, True, 4, False, (1, 0, 1), (1, 1, 1), (3, 7, -1))
+    clear = Visit("y", 1, 5, 10, 6, 6, True, 1, False, (0, 0, 0), (0, 0, 0), (0, 0, 0))
+    second = replace(first, before=6, after=9, draw=2, value=16)
+    events = (first, clear, second)
+    x, y = Entry("x", 3, 2, 7, True), Entry("y", 2, 1, 2, False)
+    control = Decision("state", 10, (2, 0, 7), 2, 0, (x, y))
+    missing = Visit("z", 1, 7, 8, 8, 30, False, 1, True, (0, 0, 0), (0, 0, 0), (0, 0, 0))
+    partial = Visit("x", 2, 8, 10, 10, 18, True, 3, True, (1, 0, 0), (1, 1, 0), (1, 7, 0))
+    alt = (replace(first, before=3, after=6), replace(clear, before=6, after=7), missing, partial)
+    treatment = replace(control, spent=(3, 0, 7), entries=(replace(x, cost=6), y, Entry("z", 1, 0, 2, False, True)))
+    counts = compare_visits(control, events, treatment, alt)
+    require(counts["matched"] == counts["valid"] == 3 and counts["new_cut"] == 1)
+    require(counts["changed_return"] == counts["changed_reply_key"] == 1)
+    require(counts["shallower"] == counts["shallower_at_same_stage_and_visits"] == 1)
+    reject(lambda: ledger(control, events[:-1]))
+    reject(lambda: ledger(control, events[:2] + (replace(second, draw=0),)))
+    reject(lambda: ledger(control, events[:2] + (replace(second, limit=11),)))
+    reject(lambda: ledger(control, (clear, first, second)))
+    reject(lambda: ledger(control, (replace(first, root="y"), clear, second)))
+    reject(lambda: ledger(replace(control, finalists=1), events))
+    reject(lambda: compare_visits(control, events, replace(treatment, case=2), alt))
+    reject(lambda: compare_visits(control, events, replace(treatment, entries=treatment.entries[::-1]), alt))
+    reject(lambda: replace(first, accepted=False))
+    reject(lambda: replace(first, depth=3))
+    reject(lambda: replace(first, spent=(1, 1, 1)))
+    reject(lambda: replace(first, choices=(1, 0, 1)))
+    reject(lambda: replace(clear, keys=(0, 0, 7)))
+    reject(lambda: replace(first, reply_cut=True))
+    reject(lambda: replace(first, draw=True))
+    reject(lambda: replace(partial, spent=(0, 0)))
+    reject(lambda: replace(missing, spent=(0, 0, 1)))
+
+
 def main():
     comparisons()
+    paths()
     with tempfile.TemporaryDirectory() as d:
         a = study(Path(d), "grid2d")
         study(Path(d), "cvt3d")

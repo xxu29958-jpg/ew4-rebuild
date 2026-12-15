@@ -162,10 +162,11 @@ struct Model {
     }
 };
 
-Decision solve(const Network& g, const View& v, const Policy& p, const std::vector<Manifest>* external) {
+template<class Result = Decision>
+Result solve(const Network& g, const View& v, const Policy& p, const std::vector<Manifest>* external) {
     if (!consistent(g, v)) throw std::invalid_argument("stale decision view");
     if (!valid(p) || v.market.finished()) throw std::invalid_argument("inactive dispatch");
-    Decision d;
+    Result d;
     d.observation = v.key;
     d.turn = v.market.turn;
     d.side = v.market.actor();
@@ -196,6 +197,9 @@ Decision solve(const Network& g, const View& v, const Policy& p, const std::vect
 } // namespace
 
 Decision decide(const Network& g, const View& v, const Policy& p) { return solve(g, v, p, nullptr); }
+AuditedDecision inspect_decision(const Network& g, const View& v, const Policy& p) {
+    return solve<AuditedDecision>(g, v, p, nullptr);
+}
 Decision compare(const Network& g, const View& v, const Policy& p, const std::vector<Manifest>& external) {
     return solve(g, v, p, &external);
 }

@@ -56,6 +56,13 @@ struct Decision : search::SearchRecord<Offer> {
 // No live state, no solver-owned handle to the match and no reference to
 // the environment's generators. External offers pass the same validator.
 Decision decide(const Network& network, const View& v, const Policy& policy);
+// Path details are requested explicitly only by the offline observer.
+struct AuditedDecision : Decision {
+    using Decision::record;
+    std::vector<search::TreeVisit> paths;
+    void record(const search::TreeVisit& v) { paths.push_back(v); }
+};
+AuditedDecision inspect_decision(const Network& network, const View& v, const Policy& policy);
 Decision compare(const Network& network, const View& v, const Policy& policy,
                  const std::vector<Manifest>& proposed);
 void reconcile(const Decision& d);

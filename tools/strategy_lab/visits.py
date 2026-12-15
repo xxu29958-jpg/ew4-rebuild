@@ -1,0 +1,111 @@
+"""Audit individual UCB visits without resimulating a decision.
+
+Supply semantic root identities and a common draw schedule. A retained response
+can be only a prefix, and hitting the limit need not mean any option was missed.
+The action keys describe the path in the tree, not global object identities.
+"""
+from collections import Counter
+from dataclasses import dataclass
+from typing import Hashable, Iterable
+
+from .competition import Decision, compare
+
+
+@dataclass(frozen=True)
+class Visit:
+    root: Hashable
+    draw: int
+    before: int
+    limit: int
+    after: int
+    value: int
+    accepted: bool
+    depth: int
+    reply_cut: bool
+    spent: tuple
+    choices: tuple
+    keys: tuple
+
+    def __post_init__(self):
+        if any(type(flag) is not bool for flag in (self.accepted, self.reply_cut)):
+            raise ValueError("bad tree flags")
+        if any(not isinstance(t, tuple) or len(t) != 3 for t in (self.spent, self.choices, self.keys)):
+            raise ValueError("bad tree dimensions")
+        fields = (self.draw, self.before, self.limit, self.after, self.value, self.depth)
+        if any(type(x) is not int for x in fields + self.spent + self.choices + self.keys):
+            raise ValueError("expected integer visit data")
+        if self.draw < 0 or not 0 <= self.before < self.after <= self.limit or not 1 <= self.depth <= 4:
+            raise ValueError("bad tree interval")
+        if min(self.spent + self.choices) < 0 or 1 + sum(self.spent) != self.after - self.before:
+            raise ValueError("unbalanced tree path")
+        for k, count in enumerate(self.choices):
+            if (count > 0) != (k + 1 < self.depth) or (not count and self.keys[k]):
+                raise ValueError("inconsistent tree path")
+            # A search can pay to discover that there is no next action.
+            if k >= self.depth and self.spent[k]:
+                raise ValueError("charge after a missing action")
+        if self.reply_cut and (self.after != self.limit or any(self.spent[1:])):
+            raise ValueError("invalid response cutoff")
+        if not self.accepted and (self.depth != 1 or not self.reply_cut):
+            raise ValueError("invalid response rollback")
+
+
+def ledger(d: Decision, paths: Iterable[Visit]) -> dict:
+    """Reconcile a resolved tree decision with one screen per legal root."""
+    if any(type(e.optional) is not bool or type(e.selected) is not bool for e in d.entries):
+        raise ValueError("invalid root flags")
+    keys = {e.key for e in d.entries}
+    if (d.shared_draws or len(d.spent) != 3 or d.spent[0] != len(keys) or d.spent[1] or
+            any(type(x) is not int for x in (*d.spent, d.finalists, d.budget, d.shared_draws))):
+        raise ValueError("not a resolved tree decision")
+    cursor = d.spent[0]
+    out, paid, used, depth = {}, Counter(), Counter(), Counter()
+    for v in paths:
+        key = v.root, v.draw
+        if key in out or v.root not in keys or v.before != cursor or v.limit > d.budget:
+            raise ValueError("ambiguous visit, unknown root, or discontinuous cost")
+        cursor = v.after
+        paid[v.root] += v.after - v.before
+        if v.accepted:
+            used[v.root] += 1
+            depth[v.root] = max(v.depth, depth[v.root])
+        out[key] = v
+    if cursor != sum(d.spent) or len(used) != d.finalists or not used[d.winner.key]:
+        raise ValueError("incomplete visit ledger")
+    for e in d.entries:
+        stage = 3 if depth[e.key] == 4 else 2 if used[e.key] else 1
+        if ((e.stage, e.visits, e.cost) != (stage, used[e.key], paid[e.key] + 1)
+                or any(type(x) is not int for x in (e.stage, e.visits, e.cost))):
+            raise ValueError("inconsistent per-root accounting")
+    return out
+
+
+def compare_visits(control: Decision, left: Iterable[Visit], treatment: Decision, right: Iterable[Visit]) -> Counter:
+    """Align by ordinary action and draw. Count changes even on equal headline totals."""
+    comparison = compare(control, treatment)
+    roots = tuple(e.key for e in control.entries)
+    if comparison.removed or comparison.added or roots != tuple(e.key for e in treatment.entries if not e.optional):
+        raise ValueError("ordinary portfolio changed")
+    a, b = ledger(control, left), ledger(treatment, right)
+    ordinary = {k for k in b if k[0] in roots}
+    counts = Counter(removed=len(a.keys() - ordinary), added=len(ordinary - a.keys()))
+    old = {e.key: e.stage for e in control.entries}
+    new = {e.key: e.stage for e in treatment.entries}
+    for key in a.keys() & ordinary:
+        x, y = a[key], b[key]
+        counts['matched'] += 1
+        if not (x.accepted and y.accepted):
+            counts['lost_valid'] += x.accepted
+            counts['gained_valid'] += y.accepted
+            counts['both_invalid'] += not x.accepted and not y.accepted
+            continue
+        counts['valid'] += 1
+        counts['new_cut'] += y.reply_cut and not x.reply_cut
+        counts['shallower'] += y.depth < x.depth
+        counts['deeper'] += y.depth > x.depth
+        counts['fewer_replies'] += y.choices[0] < x.choices[0]
+        counts['changed_reply_key'] += min(x.depth, y.depth) > 1 and x.keys[0] != y.keys[0]
+        counts['changed_return'] += x.value != y.value
+        if key[0] not in comparison.changed_visits and old[key[0]] == new[key[0]]:
+            counts['shallower_at_same_stage_and_visits'] += y.depth < x.depth
+    return counts

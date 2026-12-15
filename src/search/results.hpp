@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,18 @@ struct Trial {
     int reused_depth;
     int value;
     bool complete;
+};
+
+// Optional detail for a tree attempt. A valid return may use only a
+// prefix of the replies. Reaching a cap alone does not prove truncation.
+// Costs exclude the one opening transition. Counts describe the choices
+// returned by the adapter, including free options. Keys are local tree
+// keys only, meaningful through depth-1 and not global action identities.
+struct TreeVisit {
+    Trial attempt;
+    int depth;
+    std::array<int, 3> spent, choices, keys;
+    bool reply_cut; // Opening used the cap or the first response scan reported a cutoff.
 };
 
 struct Panel {

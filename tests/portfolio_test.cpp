@@ -24,6 +24,8 @@ struct Job : Assessment {
 
 struct Report : SearchRecord<Job> {
     std::vector<Trial> trials;
+    std::vector<TreeVisit> paths;
+    void record(const TreeVisit& visit) { paths.push_back(visit); }
     std::vector<Panel> panels;
     void record(Trial trial) { trials.push_back(trial); }
     void record(Panel panel) { panels.push_back(panel); }
@@ -125,12 +127,27 @@ struct Network {
 
 void reconcile(const Report& report, int cap) {
     int cursor = 0;
+    std::size_t seen = 0;
     std::vector<int> costs(report.candidates.size());
     for (const auto& t : report.trials) {
         require(t.before == cursor && t.before <= t.after && t.after <= t.limit && t.limit <= cap, "cursor");
+        if (t.phase == Phase::tree) {
+            const auto& v = report.paths.at(seen++);
+            const auto& a = v.attempt;
+            require(a.draw == t.draw && a.candidate == t.candidate && a.complete == t.complete &&
+                    a.value == t.value && a.before == cursor && a.after == t.after && a.limit == t.limit,
+                    "attempt identity");
+            require(std::accumulate(v.spent.begin(), v.spent.end(), 1) == a.after - cursor, "path cost");
+            require(v.depth >= 1 && v.depth <= 4, "path depth");
+            for (int j = 0; j < 3; ++j) {
+                require(v.spent[j] >= 0 && (v.choices[j] > 0) == (j + 1 < v.depth), "reply count");
+                if (j + 1 >= v.depth) require(!v.keys[j], "key past leaf");
+            }
+        }
         costs.at(t.candidate) += t.after - t.before;
         cursor = t.after;
     }
+    require(seen == report.paths.size(), "extra tree path");
     require(cursor == report.nodes_evaluated, "trial sum");
     require(cursor == report.screen_nodes_spent + report.contender_nodes_spent + report.final_nodes_spent,
             "stage sum");
@@ -255,8 +272,11 @@ void incomplete_reply() {
                     "no confirmed tree trial should fall back to the screen");
         } else if (absent) {
             require(r.winner() == 2 && model.clear[2] > 0, "genuinely unopposed");
+            require(!r.paths.at(1).reply_cut && r.paths.at(1).depth == 1, "unopposed marked truncated");
         } else {
             require(r.winner() == 1 && !model.clear[2], "incomplete reply credited as unopposed");
+            require(r.paths.at(1).reply_cut == (cap == 6) && r.paths.at(1).depth == (cap == 6 ? 1 : 2),
+                    "cutoff vs observed reply");
             if (cap == 6) require(r.find(2).nodes_evaluated == 4 && !r.find(2).root_visits &&
                                  !r.trials.back().complete && r.adjudication_finalists == 1, "missing charge");
             else require(r.find(2).root_visits == 1 && r.find(2).total_score == 80, "observed response");

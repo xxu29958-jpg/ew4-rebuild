@@ -292,7 +292,7 @@ void challenge(std::ostream& out, const Network& g, const View& v, Policy p, Man
 // Recover views from the configuration-checked journal. The solver
 // gets one view, never the recorded winner, the peer's information or a suffix.
 void competition(std::ostream& out, const Network& g, const std::vector<View>& views,
-                 const std::array<Policy, 2>& policies, unsigned turns) {
+                 const std::array<Policy, 2>& policies, unsigned turns, bool paths) {
     out << RELAY_AUDITOR_SHA256 << '\n';
     for (const auto& v : views) {
         if (!(turns & (1u << v.market.turn))) continue;
@@ -300,7 +300,7 @@ void competition(std::ostream& out, const Network& g, const std::vector<View>& v
         require(p.extra);
         for (int arm : {0, 1}) {
             p.extra = arm != 0;
-            const auto d = decide(g, v, p);
+            const auto d = inspect_decision(g, v, p);
             require(d.observation == v.key && d.turn == v.market.turn && d.side == v.market.actor());
             out << "D\t" << d.turn << '\t' << d.side << '\t' << d.observation << '\t' << arm
                 << '\t' << d.screen_nodes_spent << '\t' << d.contender_nodes_spent << '\t' << d.final_nodes_spent
@@ -312,11 +312,23 @@ void competition(std::ostream& out, const Network& g, const std::vector<View>& v
                     << '\t' << c.root_visits << '\t' << c.nodes_evaluated
                     << '\t' << (c.id == d.chosen_candidate_id) << '\t' << c.extra << '\n';
             }
+            if (!paths) continue;
+            out << "V\t" << d.paths.size() << '\n';
+            for (const auto& visit : d.paths) {
+                const auto& a = visit.attempt;
+                out << "T\t" << triple(d.candidates.at(a.candidate).loads) << '\t' << a.draw
+                    << '\t' << a.before << '\t' << a.limit << '\t' << a.after << '\t' << a.value
+                    << '\t' << a.complete << '\t' << visit.depth << '\t' << visit.reply_cut;
+                for (int x : visit.spent) out << '\t' << x;
+                for (int x : visit.choices) out << '\t' << x;
+                for (int x : visit.keys) out << '\t' << x;
+                out << '\n';
+            }
         }
     }
 }
 
-void run(const char* networks, bool compare, bool tickets, unsigned turns) {
+void run(const char* networks, bool compare, bool tickets, unsigned turns, bool paths) {
     const auto maps = read_networks(networks);
     std::string name, source, left, right, header;
     require(bool(std::getline(std::cin, header)) && header.size() < 256);
@@ -341,7 +353,7 @@ void run(const char* networks, bool compare, bool tickets, unsigned turns) {
     out << name << ' ' << g.identity << ' ' << source << ' ' << model_sha256 << ' ' << config
         << ' ' << game.seed << ' ' << game.first << ' ' << fingerprint(g, game.world) << '\n';
     if (turns) {
-        competition(out, g, observations, policy, turns);
+        competition(out, g, observations, policy, turns, paths);
         std::cout << out.str();
         return;
     }
@@ -383,15 +395,16 @@ int main(int argc, char** argv) {
         const bool compare = argc == 3 && std::string_view(argv[2]) == "--responses";
         const bool tickets = argc == 3 && std::string_view(argv[2]) == "--scenarios";
         unsigned turns = 0;
-        if (argc == 4 && std::string_view(argv[2]) == "--competition") {
+        const bool paths = argc == 4 && std::string_view(argv[2]) == "--visits";
+        if (paths || (argc == 4 && std::string_view(argv[2]) == "--competition")) {
             const auto value = std::stoul(argv[3]);
             if (!value || value >= (1ul << (2 * dispatch::days)) || std::to_string(value) != argv[3])
                 throw std::invalid_argument("invalid observation mask");
             turns = static_cast<unsigned>(value);
         }
         if (argc != 2 && !compare && !tickets && !turns)
-            throw std::invalid_argument("usage: relay_priority networks.txt [--responses|--scenarios|--competition mask]");
-        dispatch::run(argv[1], compare, tickets, turns);
+            throw std::invalid_argument("usage: relay_priority networks.txt [--responses|--scenarios|--competition mask|--visits mask]");
+        dispatch::run(argv[1], compare, tickets, turns, paths);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

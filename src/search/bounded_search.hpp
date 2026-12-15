@@ -308,6 +308,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                                  : std::vector<typename Model::Response>{};
             const bool unknown = config.reject_unresolved && config.max_adversary_responses > 0 &&
                                  cut && reactions.empty();
+            const int reply_end = eval_cursor;
+            int counter_end = reply_end, counters = 0, follows = 0;
             cand_replies[i] += static_cast<int>(reactions.size());
             if (!reactions.empty()) {
                 const auto [r, child] = select_child(
@@ -316,6 +318,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 path[depth++] = child;
                 auto &rx = reactions[r];
                 auto options = model.counters(rx, transitions.max_node_budget, eval_cursor);
+                counter_end = eval_cursor;
+                counters = static_cast<int>(options.size());
                 std::stable_sort(options.begin(), options.end(), [&](const auto& a, const auto& b) {
                     return model.value(a) > model.value(b);
                 });
@@ -330,7 +334,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                     value = std::min(base, model.value(counter));
                     if (allow_ply4 && config.max_node_budget >= 64 && eval_cursor < transitions.max_node_budget) {
                         auto next = model.follow(counter, transitions.max_node_budget, eval_cursor, nullptr);
-                        cand_replies[i] += static_cast<int>(next.size());
+                        follows = static_cast<int>(next.size());
+                        cand_replies[i] += follows;
                         if (!next.empty()) {
                             const auto [follow, leaf] = select_child(
                                 arena, grandchild, static_cast<int>(next.size()),
@@ -366,8 +371,14 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             trace.max_search_depth = std::max(trace.max_search_depth, depth);
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
-            record_event(trace, Trial{Phase::tree, i, draw, trace.nodes_evaluated - spent,
-                                      trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown});
+            const Trial attempt{Phase::tree, i, draw, trace.nodes_evaluated - spent,
+                                trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown};
+            record_event(trace, attempt);
+            record_event(trace, TreeVisit{attempt, depth,
+                {reply_end - attempt.before - 1, counter_end - reply_end, eval_cursor - counter_end},
+                {static_cast<int>(reactions.size()), counters, follows},
+                {depth > 1 ? arena[path[1]].key : 0, depth > 2 ? arena[path[2]].key : 0,
+                 depth > 3 ? arena[path[3]].key : 0}, cut});
             ++iterations;
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
             if (budget - trace.nodes_evaluated < min_tail) break;

@@ -47,7 +47,19 @@ void verify(const Network& g, Key seed, Counts& c) {
         counterfactual.traffic.next();
         counterfactual.beliefs[1 - d.side] = {};
         counterfactual.jam = (s.jam + 1) % stops;
-        auto replay = decide(g, view(g, counterfactual), p);
+        auto replay = inspect_decision(g, view(g, counterfactual), p);
+        std::size_t index = 0;
+        for (const auto& t : d.trials) {
+            if (t.phase != search::Phase::tree) continue;
+            const auto& path = replay.paths.at(index++);
+            const auto& a = path.attempt;
+            check(a.phase == t.phase && a.candidate == t.candidate && a.draw == t.draw &&
+                  a.before == t.before && a.after == t.after && a.limit == t.limit &&
+                  a.complete == t.complete && a.value == t.value, "observer changed an attempt");
+            check(1 + path.spent[0] + path.spent[1] + path.spent[2] == t.after - t.before, "unpaid path");
+            check(path.spent == path.choices, "dispatch charges one transition per option");
+        }
+        check(index == replay.paths.size(), "unexpected visits");
         check(same(d, replay), "hidden variation changed the dispatch");
         ++c.held;
         p.trained = false;

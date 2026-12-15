@@ -14,6 +14,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "tools")]
 from strategy_lab.competition import Decision, Entry, compare_versions  # noqa: E402
+from strategy_lab.visits import Visit, compare_visits, ledger  # noqa: E402
 from priority import jobs, normalized, paired_archives, recorded, require  # noqa: E402
 
 
@@ -31,10 +32,10 @@ def histories(kit):
         yield a, b, same
 
 
-def capture(entry, turns, exe):
+def capture(entry, turns, exe, visits=False):
     _, _, _, request, _, maps = entry
     mask = sum(1 << t for t in turns)
-    p = subprocess.run([exe.resolve(), maps.name, "--competition", str(mask)], cwd=maps.parent,
+    p = subprocess.run([exe.resolve(), maps.name, "--visits" if visits else "--competition", str(mask)], cwd=maps.parent,
                        input=request, capture_output=True, timeout=30)
     require(not p.returncode and not p.stderr, p.stderr.decode("utf8", "replace")[:200] or "native audit failed")
     return p.stdout.replace(b"\r\n", b"\n")
@@ -63,7 +64,23 @@ def decision(lines, case, turn, action, arm):
     return d
 
 
-def _decode(entry, turns, data):
+def read_paths(lines, d):
+    marker, size = next(lines).split("\t")
+    require(marker == "V" and 0 < int(size) <= d.budget, "missing tree visits")
+    paths = []
+    for _ in range(int(size)):
+        kind, loads, *cells = next(lines).split("\t")
+        require(kind == "T" and len(cells) == 17 and
+                all(str(int(c)) == c for c in cells), "invalid visit record")
+        draw, before, limit, after, value, valid, depth, cut, *tail = map(int, cells)
+        require(valid in (0, 1) and cut in (0, 1), "invalid visit flags")
+        paths.append(Visit(jobs(loads), draw, before, limit, after, value, bool(valid), depth, bool(cut),
+                           tuple(tail[:3]), tuple(tail[3:6]), tuple(tail[6:])))
+    ledger(d, paths)
+    return paths
+
+
+def _decode(entry, turns, data, paths):
     _, meta, history, request, _, _ = entry
     stream = iter(data.decode("ascii").splitlines())
     recorded(request, next(stream), meta, history)
@@ -76,19 +93,25 @@ def _decode(entry, turns, data):
         case = (meta["network"], meta["source"], meta["map_key"], meta["initial"], meta["seed"], meta["first"],
                 meta["left"], meta["right"], source, t, a["side"], a["before"], a["view"],
                 None if not t else (history[t - 1]["traffic"], history[t - 1]["demand"]))
-        records[t] = decision(stream, case, t, a, 0), decision(stream, case, t, a, 1)
+        pair = []
+        for arm in (0, 1):
+            d = decision(stream, case, t, a, arm)
+            if paths is not None:
+                paths[t, arm] = read_paths(stream, d)
+            pair.append(d)
+        records[t] = tuple(pair)
     require(next(stream, None) is None, "extra trace")
     return source, records
 
 
-def decode(entry, turns, data):
+def decode(entry, turns, data, paths=None):
     try:
-        return _decode(entry, turns, data)
+        return _decode(entry, turns, data, paths)
     except StopIteration as exc:
         raise ValueError("truncated trace") from exc
 
 
-def audit(kit, *, read=None, save=None, executables=()):
+def audit(kit, *, read=None, save=None, executables=(), visits=False):
     if read:
         require(not save and not executables, "choose online or offline")
     else:
@@ -96,15 +119,22 @@ def audit(kit, *, read=None, save=None, executables=()):
     totals, outputs, programs, pairs = Counter(), {}, set(), set()
     for a, b, turns in histories(kit):
         pairs.add((a[1]["model"], b[1]["model"]))
-        inputs = []
+        totals.update(dict(pairs=1, comparable=len(turns), diverged=len(a[2]) - len(turns)))
+        if visits:
+            turns = [t for t in turns if a[2][t]["mode"] == b[2][t]["mode"] == "ismcts_ucb"]
+            totals["tree_observations"] += len(turns)
+            if not turns:
+                continue
+        inputs, records = [], []
         for entry in (a, b):
             name = entry[0].name + ".tsv"
-            data = normalized(read / name) if read else capture(entry, turns, executables[int(entry[4])])
-            source, frame = decode(entry, turns, data)
+            data = normalized(read / name) if read else capture(entry, turns, executables[int(entry[4])], visits)
+            paths = {} if visits else None
+            source, frame = decode(entry, turns, data, paths)
+            records.append(paths)
             programs.add(source)
             inputs.append(frame)
             outputs[name] = data
-        totals.update(dict(pairs=1, comparable=len(turns), diverged=len(a[2]) - len(turns)))
         for t in turns:
             four = inputs[0][t] + inputs[1][t]
             result = compare_versions(*four)
@@ -126,6 +156,10 @@ def audit(kit, *, read=None, save=None, executables=()):
                     totals[name + "_demoted"] += bool(arm.demoted)
                     totals[name + "_visits"] += bool(arm.lost_visits)
                     totals[name + "_choice"] += arm.changed_choice
+                if visits:
+                    for label, (x, y), paths in zip(("prior", "current"), (four[:2], four[2:]), records):
+                        details = compare_visits(x, paths[t, 0], y, paths[t, 1])
+                        totals.update({label + "_" + k: v for k, v in details.items()})
                 if all(d.shared_draws for d in four):
                     totals["draws_" + result.draws.transition] += 1
                     if result.draws.new_deficit:
@@ -150,9 +184,10 @@ def main():
     p.add_argument("kit", type=Path)
     p.add_argument("--read", type=Path)
     p.add_argument("--save", type=Path)
+    p.add_argument("--visits", action="store_true", help="only compare matched tree decisions, with per-draw paths")
     p.add_argument("--executables", nargs=2, type=Path, default=())
     args = p.parse_args()
-    report = audit(args.kit, read=args.read, save=args.save, executables=args.executables)
+    report = audit(args.kit, read=args.read, save=args.save, executables=args.executables, visits=args.visits)
     print(json.dumps(report["totals"], sort_keys=True))
 
 
