@@ -1,0 +1,88 @@
+{
+  "saved": {
+    "panels": 293,
+    "recorded_nodes": 23241,
+    "offers": 764,
+    "paid_groups": 763,
+    "single": 0,
+    "common_projection": 1,
+    "multiple_draws": 288,
+    "unsupported": 155,
+    "masked": {
+      "tighter_pairs": 2,
+      "excess": 14,
+      "ordered": 157,
+      "without_sharing": 156,
+      "zero_score_loss": 159,
+      "minimax_includes_pick": 289,
+      "maximum_minimax": 7,
+      "sum_minimax": 780,
+      "queries": 3590
+    },
+    "first": {
+      "tighter_pairs": 2,
+      "excess": 8,
+      "ordered": 176,
+      "without_sharing": 175,
+      "zero_score_loss": 179,
+      "minimax_includes_pick": 288,
+      "maximum_minimax": 7,
+      "sum_minimax": 437,
+      "queries": 3590
+    },
+    "all": {
+      "tighter_pairs": 0,
+      "excess": 0,
+      "ordered": 293,
+      "without_sharing": 293,
+      "zero_score_loss": 293,
+      "minimax_includes_pick": 293,
+      "maximum_minimax": 0,
+      "sum_minimax": 0,
+      "queries": 3590
+    }
+  },
+  "relay": {
+    "panels": 7,
+    "recorded_nodes": 577,
+    "offers": 15,
+    "paid_groups": 15,
+    "single": 0,
+    "common_projection": 0,
+    "multiple_draws": 7,
+    "unsupported": 9,
+    "masked": {
+      "tighter_pairs": 0,
+      "excess": 0,
+      "ordered": 7,
+      "without_sharing": 7,
+      "zero_score_loss": 7,
+      "minimax_includes_pick": 7,
+      "maximum_minimax": 0,
+      "sum_minimax": 0,
+      "queries": 63
+    },
+    "first": {
+      "tighter_pairs": 0,
+      "excess": 0,
+      "ordered": 7,
+      "without_sharing": 7,
+      "zero_score_loss": 7,
+      "minimax_includes_pick": 7,
+      "maximum_minimax": 0,
+      "sum_minimax": 0,
+      "queries": 63
+    },
+    "all": {
+      "tighter_pairs": 0,
+      "excess": 0,
+      "ordered": 7,
+      "without_sharing": 7,
+      "zero_score_loss": 7,
+      "minimax_includes_pick": 7,
+      "maximum_minimax": 0,
+      "sum_minimax": 0,
+      "queries": 63
+    }
+  }
+}

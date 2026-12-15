@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from strategy_lab.computation import Plan, Probe, Reading, audit_computations
+from strategy_lab.computation import Certificate, Plan, Probe, Reading, audit_certainty, audit_computations
 from strategy_lab.continuation import WorldSet
 
 
@@ -95,6 +95,71 @@ class Computation(unittest.TestCase):
         values = [(k, [(s, 100*(s[0]-s[1])+k) for s in self.states]) for k in (-1, 0)]
         t = audit_computations(self.panel, prior, values, (self.x, self.y), 96)
         self.assertEqual((t.loss, t.optimal.first, t.tied), (0, None, (None, "x", "y")))
+
+    def test_hard_cap_and_proof_cost(self):
+        pair = (self.safe, self.bet)
+        blocked = audit_certainty(self.panel, pair, (self.x, self.y), 95)
+        self.assertEqual((blocked.best_fixed, blocked.fixed_loss, blocked.loss), ("stay", 6, 6))
+        self.assertIsNone(blocked.proof)
+        ok = audit_certainty(self.panel, pair, (self.x, self.y), 96)
+        self.assertEqual((ok.loss, ok.first, ok.proof), (0, "x", Certificate("x", 96, 96)))
+        late = readings(self.panel, "late", self.states, fee=87, requires=("x",))
+        self.assertIsNone(audit_certainty(self.panel, pair, (self.x, late), 96).proof)
+        direct = replace(late, requires=())
+        r = audit_certainty(self.panel, pair, (self.x, self.y, direct), 96)
+        self.assertEqual((r.first, r.proof), ("x", Certificate("late", 87, 87)))
+
+    def test_score_safety_is_weaker_than_proving_the_winner(self):
+        early = ("first", tuple((s, 10 if s[0] else 8) for s in self.states))
+        pair = (early, self.safe)
+        r = audit_certainty(self.panel, pair, (self.x,), 96)
+        self.assertEqual((r.best_fixed, r.loss, r.first, r.proof), ("stay", 0, None, Certificate("x",48, 48)))
+        self.assertIsNone(audit_certainty(self.panel, pair, (), 96).proof)
+        self.assertEqual(audit_certainty(self.panel, pair[::-1], (), 0).proof, Certificate(None,0, 0))
+
+    def test_deadline_discloses_only_the_timeout(self):
+        late = Probe("sensor",self.panel,tuple((s, Reading(75 if s==(1,1) else 40, s[0]))
+                                                for s in self.states))
+        pair = (self.safe, self.bet)
+        self.assertIsNone(audit_certainty(self.panel, pair, (late,), 48).proof)
+        r = audit_certainty(self.panel, pair, (late,), 48, allow_timeout=True)
+        self.assertEqual((r.loss, r.proof), (0, Certificate("sensor", 48, 48)))
+        r = audit_certainty(self.panel, pair, (late,), 39, allow_timeout=True)
+        self.assertEqual((r.loss, r.proof), (6, None))
+        with self.assertRaises(ValueError):
+            audit_certainty(self.panel, pair, (replace(late, panel=replace(self.panel, view="else")),), 96)
+
+    def test_reservation_and_cost_are_different(self):
+        x, y = (replace(readings(self.panel, k, c, fee=3), reserve=10)
+                for k,c in zip("xy",zip(*self.states),strict=True))
+        pair = self.safe, self.bet
+        self.assertIsNone(audit_certainty(self.panel, pair, (x,y), 12, allow_timeout=True).proof)
+        self.assertEqual(audit_certainty(self.panel, pair, (x,y), 13).proof, Certificate("x", 6, 13))
+        self.assertIsNone(self.solve((x,y), 12).optimal.first)
+        self.assertEqual(self.solve((x,y), 13).optimal.peak_ticks, 6)
+        for bad in (True, -1, 2, 2.5):
+            with self.assertRaises(ValueError):
+                self.solve((replace(x, reserve=bad),))
+
+    def test_mandatory_return_to_completed_panel(self):
+        safe = ("stay", tuple((s, 4) for s in self.states))
+        bet = ("try", tuple((s, 10*s[0]) for s in self.states))
+        def choose(history):
+            if not history or not history[-1][2]:
+                return "stay"
+            key, fee, finished, result = history[-1]
+            return "try" if result else "stay"
+
+        def check(limit, **kw):
+            return audit_certainty(self.panel, (bet,safe), (self.x,), limit, **kw)
+        self.assertEqual((check(0).best_fixed, check(0).fixed_loss), ("try", 4))
+        r = check(0, panel_choice=choose)
+        self.assertEqual((r.best_fixed, r.fixed_loss, r.loss), ("stay", 6, 6))
+        self.assertEqual(check(48,panel_choice=choose).proof, Certificate("x",48,48))
+        self.assertIsNone(check(48,panel_choice=lambda seen:"stay").proof)
+        self.assertIsNone(check(47,allow_timeout=True,panel_choice=choose).proof)
+        with self.assertRaises(ValueError):
+            check(48, panel_choice=lambda seen:"missing")
 
     def test_incompatible_inputs(self):
         for tasks in ((replace(self.x, key=None),), (self.x, self.x),
