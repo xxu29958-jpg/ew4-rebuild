@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace ew4::search {
@@ -40,9 +41,17 @@ struct RiskAdjustment {
     int information;
     int information_cap;
 
-    int operator()(int expected, int worst) const noexcept {
+    // For a convex tail weight the rounded blend fits in int, but the two
+    // adjustments may cross either end even when they cancel each other.
+    std::int64_t wide_score(int expected, int worst) const noexcept {
         const auto value = std::lerp(static_cast<double>(expected), static_cast<double>(worst), tail_weight);
-        return static_cast<int>(std::lround(value)) - transition_cost + std::min(information_cap, information);
+        return static_cast<std::int64_t>(std::lround(value)) - transition_cost + std::min(information_cap, information);
+    }
+
+    int operator()(int expected, int worst) const noexcept {
+        const auto score = wide_score(expected, worst);
+        return static_cast<int>(std::clamp<std::int64_t>(score, std::numeric_limits<int>::lowest(),
+                                                         std::numeric_limits<int>::max()));
     }
 };
 

@@ -3,6 +3,7 @@
 
 #include <array>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -93,6 +94,26 @@ void scenario_streams() {
     }
 }
 
+void edge_adjustments() {
+    constexpr int lo = std::numeric_limits<int>::lowest();
+    constexpr int hi = std::numeric_limits<int>::max();
+    for (double weight : {0., .15, .25, .4, .5, 1.}) {
+        const search::RiskAdjustment cost{weight, 3, 0, 18};
+        const search::RiskAdjustment benefit{weight, 0, 3, 18};
+        const search::RiskAdjustment cancel{weight, 3, 3, 18};
+        require(cost.wide_score(lo, lo) == static_cast<std::int64_t>(lo) - 3);
+        require(benefit.wide_score(hi, hi) == static_cast<std::int64_t>(hi) + 3);
+        require(cost(lo, lo) == lo && cost(lo, lo) <= cost(lo + 3, lo + 3));
+        require(benefit(hi, hi) == hi && benefit(hi, hi) >= benefit(hi - 3, hi - 3));
+        require(cancel(lo, lo) == lo && cancel(hi, hi) == hi);
+        const search::RiskAdjustment large{weight, hi, hi, hi};
+        for (int value : {lo, lo + 1, -1, 0, 1, hi - 1, hi}) {
+            require(large.wide_score(value, value) == value && large(value, value) == value);
+            require(search::summarize_risk({value}, large).total_score == value);
+        }
+    }
+}
+
 void tails() {
     const search::TailPreference preference{.25, .045, .15, .40};
     require(preference.weight(99, 1) == .15 && preference.weight(-99, 1) == .40);
@@ -128,6 +149,7 @@ void tails() {
 int main() {
     draws();
     scenario_streams();
+    edge_adjustments();
     tails();
     std::cout << "65535 scenario streams, 2000 floor tickets, 6144 paired tail prefixes, discrete draws and replay passed\n";
 }
