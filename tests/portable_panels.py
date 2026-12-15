@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from strategy_lab.competition import Decision, Entry
-from strategy_lab.batches import Batch, Charge, integer_risk, ledger
+from strategy_lab.batches import Batch, Charge, PanelRun, compare_reuse, integer_risk, ledger
 from strategy_lab.panels import Bounds, Panel, Prefix, compare_prefixes
 
 
@@ -184,6 +184,12 @@ class StagedEvidence(unittest.TestCase):
     def test_upgrade_is_all_or_nothing(self):
         out = ledger(self.d, self.jobs, self.marks)
         self.assertEqual((out.depth, out.draws, out.limit), (3, (2, 1), 15))
+        baseline = PanelRun(self.d, tuple(self.jobs), tuple(self.marks))
+        # Neither a failed trial nor a full but unusable upgrade is evidence.
+        changed = tuple(replace(t, value=98) if t.stage == 4 else t for t in self.jobs)
+        audit = compare_reuse(baseline, replace(baseline, charges=changed))
+        self.assertTrue(audit.preserved)
+        self.assertEqual((audit.accepted, audit.prefix_cost, audit.excluded), ((6, 6), (10, 10), (5, 5)))
         self.assertEqual((out.incomplete_cost, out.incomplete_rows, out.unused_upgrade_cost), (3, 2, 2))
         self.assertEqual(out.eligible, ("beta", "alpha"))
         self.assertEqual(out.values, {"beta": (25, -55), "alpha": (7, 9)})
@@ -247,6 +253,97 @@ class StagedEvidence(unittest.TestCase):
         for jobs, groups in ((j, m[:-1]), (j[:-1], m), (j, m + m[-1:])):
             with self.assertRaises(ValueError):
                 ledger(self.d, jobs, groups)
+
+
+class ReuseTests(unittest.TestCase):
+    @staticmethod
+    def run_with(names=("send", "delay", "alternate"), share=True, draws=2,
+                 winner="delay", changed=(), selected=("send", "delay", "alternate")):
+        # Both dispatches have the same forecast. Waiting becomes preferable
+        # on the second complete draw. Slot indices are not stable identities.
+        costs, batches = [], []
+
+        def cost(p, root, draw, value, bill, cached, source=None):
+            before = costs[-1].after if costs else 0
+            change = int((p, root, draw) == changed)
+            costs.append(Charge(p, root, draw, before, before + bill, 96, cached,
+                                value + change, True, source))
+
+        for name in names:
+            cost(0, name, 0, 7, 1, 0)
+        for p, d, roots in [(3, 0, names)] + [(4, k, selected) for k in range(draws)]:
+            batches.append(Batch(p, d, len(roots), True))
+            producer = None
+            for key in roots:
+                value = (14 if key == "delay" else -1) if d else (6 if key == "delay" else 7)
+                if share and key != "delay" and producer is not None:
+                    cost(p, key, d, value, 0, p, producer)
+                else:
+                    cached = 0 if d else (3 if p == 4 else 1)
+                    cost(p, key, d, value, 4 if d else 2, cached)
+                    if key != "delay":
+                        producer = key
+
+        def bill(items):
+            return sum(t.after - t.before for t in items)
+
+        spent = tuple(bill(t for t in costs if t.stage == p) for p in (0, 3, 4))
+        entries = tuple(Entry(k, 3 if k in selected else 2, 2 + draws * (k in selected),
+                              bill(t for t in costs if t.root == k), k == winner, k == "alternate")
+                        for k in names)
+        decision = Decision(("same input", 612), 96, spent, len(selected), draws, entries)
+        return PanelRun(decision, tuple(costs), tuple(batches), {k: k == "delay" for k in names})
+
+    def test_more_evidence_can_change_choice(self):
+        old = self.run_with(share=False, draws=1, winner="send")
+        new = self.run_with()
+        result = compare_reuse(old, new)
+        self.assertTrue(result.preserved and result.changed_choice)
+        self.assertEqual((result.prefix_cost, result.saved, result.spent), ((15, 11), 4, (15, 19)))
+        self.assertEqual((result.rounds, result.accepted), ((1, 2), (9, 12)))
+        self.assertEqual(compare_reuse(new, self.run_with(share=False)).saved, -8)
+
+    def test_match_by_plan_and_report_any_release(self):
+        old = self.run_with()
+        shuffled = replace(old.decision, entries=tuple(reversed(old.decision.entries)))
+        alternate = replace(old, decision=shuffled)
+        self.assertTrue(compare_reuse(old, alternate).preserved)
+        earlier = replace(old, charges=tuple(replace(t, limit=92) for t in old.charges))
+        released = replace(earlier, finish_started=True, charges=tuple(
+            replace(t, limit=96) if t.stage == 4 else t for t in earlier.charges))
+        result = compare_reuse(earlier, released)
+        self.assertTrue(result.preserved)
+        self.assertEqual(result.final_limits, (92, 96))
+        self.assertIn("screen_limit", compare_reuse(old, released).differences)
+
+    def test_unchanged_winner_is_insufficient(self):
+        old = self.run_with()
+        rev = ("alternate", "delay", "send")
+        cases = [
+            ("offers", self.run_with(names=("send", "delay"), selected=("send", "delay"))),
+            ("eligible", self.run_with(selected=("send", "delay"))),
+            ("schedule", self.run_with(names=rev, selected=rev)),
+            ("value", self.run_with(changed=(3, "delay", 0))),
+            ("missing_evidence", self.run_with(draws=1, winner="send")),
+            ("unexplained_choice", self.run_with(winner="send")),
+        ]
+        for name, other in cases:
+            result = compare_reuse(old, other)
+            self.assertFalse(result.preserved)
+            self.assertIn(name, result.differences)
+        altered = tuple(replace(e, optional=False) for e in old.decision.entries)
+        result = compare_reuse(old, replace(old, decision=replace(old.decision, entries=altered)))
+        self.assertIn("offers", result.differences)
+        self.assertIsNone(result.saved)
+
+    def test_mismatched_context_and_invalid_sharing(self):
+        new = self.run_with()
+        for other in (replace(new, decision=replace(new.decision, case=("same input", 613))),
+                      replace(new, decision=replace(new.decision, budget=97)),
+                      replace(new, projections={}),
+                      replace(new, charges=tuple(reversed(new.charges)))):
+            with self.assertRaises(ValueError):
+                compare_reuse(new, other)
 
 
 if __name__ == "__main__":

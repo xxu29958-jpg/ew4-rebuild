@@ -64,12 +64,17 @@ if(NOT RELAY_COLLECT_ONLY)
     add_executable(relay_priority priority_test.cpp scenarios_test.cpp)
     target_link_libraries(relay_priority PRIVATE relay_strategy)
     target_compile_definitions(relay_priority PRIVATE RELAY_AUDITOR_SHA256="${source_sha}")
+    add_executable(relay_contracts contracts_test.cpp)
+    target_link_libraries(relay_contracts PRIVATE relay_strategy)
     add_executable(relay_strategy_test strategy_test.cpp)
     target_link_libraries(relay_strategy_test PRIVATE relay_strategy)
     add_test(NAME relay_strategy COMMAND relay_strategy_test "${CMAKE_CURRENT_SOURCE_DIR}/networks.txt")
     add_executable(relay_predict predict.cpp)
     target_link_libraries(relay_predict PRIVATE relay_model)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME relay_contracts COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/contracts.py" $<TARGET_FILE:relay_contracts>
+            "${CMAKE_CURRENT_SOURCE_DIR}/networks.txt")
         add_test(NAME portable-research COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/portable_research.py")
         strategy_lab_add_calibration_test()

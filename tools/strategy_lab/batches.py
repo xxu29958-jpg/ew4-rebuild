@@ -201,3 +201,106 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     _check(d.winner.key in eligible and len(eligible) == d.finalists and
            len(base[d.winner.key]) == d.shared_draws, "inconsistent adjudication")
     return Support(base, eligible, depth, (done[3], done[4]), limit, lost, lost_rows, unused)
+
+
+@dataclass(frozen=True)
+class PanelRun:
+    """One set of recorded trials, with the adapter's original policy.
+
+    Decision.case must bind viewpoint, state, rules, random schedule, scoring
+    and tie policy. Entries use semantic commitment keys. Projection keys only
+    justify reuse within this run and need not have the same names in another.
+    """
+
+    decision: Decision
+    charges: tuple[Charge, ...]
+    batches: tuple[Batch, ...]
+    projections: Mapping | None = None
+    finish_started: bool = False
+
+    def support(self) -> Support:
+        return ledger(self.decision, self.charges, self.batches, projections=self.projections,
+                      finish_started=self.finish_started)
+
+
+@dataclass(frozen=True)
+class ReuseComparison:
+    """Evidence and spend, before and after a computation change.
+
+    Prefix costs end at the last common accepted row. Rejected work stays in
+    totals. A negative saving is reported, never treated as an extra credit.
+    """
+    differences: tuple[str, ...]
+    accepted: tuple[int, int]
+    rounds: tuple[int, int]
+    spent: tuple[int, int]
+    excluded: tuple[int, int]
+    prefix_cost: tuple[int, int] | None
+    final_limits: tuple[int, int]
+    changed_choice: bool
+
+    @property
+    def preserved(self):
+        return not self.differences
+
+    @property
+    def saved(self):
+        if self.prefix_cost is None:
+            return None
+        return self.prefix_cost[0] - self.prefix_cost[1]
+
+
+def compare_reuse(control: PanelRun, treatment: PanelRun) -> ReuseComparison:
+    """Verify both ledgers and check for preservation or extension of common evidence.
+
+    Detect a change of admission even if a different cutoff yields the same
+    winner. A new horizon needs a separate comparison. Extra complete draws
+    on the established panel may change the choice. Rejected or incompletely
+    upgraded rows confer no evidence. This check covers observed comparisons;
+    only the adapter can attest to domain equivalence or execution effects.
+    Report changes in final caps even with intact evidence. Isolate those
+    independently before attributing gains to sharing.
+    """
+    a, b = control.decision, treatment.decision
+    _check(a.case == b.case and a.budget == b.budget, "unmatched inputs or budgets")
+
+    def review(run):
+        _check(isinstance(run.charges, tuple) and isinstance(run.batches, tuple),
+               "provide stable tuples of charges and batches")
+        support = run.support()
+        # The contender values that produced admission matter even for a root
+        # whose final score uses only fourth-step values.
+        rows = [t for t in run.charges if t.stage == 0 or
+                (t.stage == 3 and t.draw < support.draws[0]) or
+                (t.stage == 4 and support.depth == 4 and t.draw < support.draws[1])]
+        return support, rows
+
+    x, left = review(control)
+    y, right = review(treatment)
+    names = []
+    if {(e.key, e.optional) for e in a.entries} != {(e.key, e.optional) for e in b.entries}:
+        names.append("offers")
+    if x.limit != y.limit:
+        names.append("screen_limit")
+    if x.depth != y.depth:
+        names.append("horizon")
+    if x.eligible != y.eligible:
+        names.append("eligible")
+    if len(right) < len(left):
+        names.append("missing_evidence")
+    for old, new in zip(left, right):
+        if (old.stage, old.root, old.draw) != (new.stage, new.root, new.draw):
+            names.append("schedule")
+            break
+        if old.value != new.value:
+            names.append("value")
+            break
+    changed = a.winner.key != b.winner.key
+    prefix = None if names else (left[-1].after, right[len(left)-1].after)
+    if prefix is not None and changed and len(left) == len(right):
+        names.append("unexplained_choice")
+    return ReuseComparison(tuple(names), (len(left), len(right)), (a.shared_draws, b.shared_draws),
+                           (sum(a.spent), sum(b.spent)),
+                           (x.incomplete_cost + x.unused_upgrade_cost, y.incomplete_cost + y.unused_upgrade_cost),
+                           prefix, (a.budget if control.finish_started else x.limit,
+                                    b.budget if treatment.finish_started else y.limit), changed)
