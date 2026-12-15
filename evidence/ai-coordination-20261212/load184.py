@@ -1,6 +1,6 @@
 """Pair archived first decisions. Eliminate roots that paid only the single-ply base charge."""
 from pathlib import Path
-import sys,io
+import sys,io,json
 from contextlib import redirect_stdout
 from collections import Counter
 inputs=sys.argv
@@ -10,12 +10,26 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 with redirect_stdout(io.StringIO()):
     from wide182 import updated,table,run,sha,origin
     from run145 import load
+    from strategy_lab.batches import Charge
 sys.argv=inputs
 here,folder=Path(inputs[1]),Path(inputs[16])
 assets=Path(inputs[17])if len(inputs)>17 else None
+def charges(v):
+    for e in v.events:
+        if e[0]=='E':
+            yield Charge(*map(int,e[1:9]),e[9]=='1',int(e[10])if len(e)==11 else None)
+
 def checkable(v):
-    return any(e[0]=='E' and e[1]in{'2','3','4'} and int(e[5])>int(e[4])+1 for e in v.events)
-scope={k for k,v in updated.items()if checkable(v)}
+    return any(t.followup_cost for t in charges(v))
+
+# Preserve the frozen 184/185 subsets for their original receipts. The
+# current scope also covers a single paid query after a cached prefix.
+eligible={k for k,v in updated.items()if checkable(v)}
+archived=json.loads((here/"admission185.json").read_bytes())["rows"]
+assert len(archived)==len(updated)
+assert all(v.brief[1][:16]==r[0]for v,r in zip(updated.values(),archived,strict=True))
+scope={k for k,r in zip(updated,archived,strict=True)if r[2]}
+assert scope<=eligible
 controls=set()
 for mode in ('0','1'):
     controls.update(sorted(k for k in updated.keys()-scope if updated[k].meta[7]==mode)[:4])

@@ -26,6 +26,19 @@ class Charge:
     complete: bool
     shared_from: Hashable | None = None
 
+    @property
+    def followup_cost(self) -> int:
+        """Paid work beyond the initial projection in this trial.
+
+        Use after verifying the trace. A reused prefix costs nothing
+        here. A fresh projection consumes the first unit if one was
+        available. Partial rows still count toward actual expenditure.
+        """
+        _ints(self.before, self.after, self.limit, self.reused)
+        _check(0 <= self.before <= self.after <= self.limit, "invalid cursor")
+        paid = self.after - self.before
+        return paid if self.reused else max(0, paid - 1)
+
 
 @dataclass(frozen=True)
 class Batch:

@@ -122,6 +122,23 @@ class PaidPanels(unittest.TestCase):
 
 
 class StagedEvidence(unittest.TestCase):
+    def test_billed_work_after_projection(self):
+        # Prussia 26/31. The initial projection is already cached on
+        # the first contender draw, so a single charge buys a reply.
+        row = Charge(3, 8, 0, 8, 9, 91, 1, 380, True)
+        self.assertEqual(row.followup_cost, 1)
+        self.assertEqual(replace(row, root=7, before=9).followup_cost, 0)
+        self.assertEqual(replace(row, stage=4, reused=3).followup_cost, 1)
+        self.assertEqual(replace(row, stage=4, reused=0, draw=1).followup_cost, 0)
+        self.assertEqual(replace(row, stage=2, reused=0, after=12).followup_cost, 3)
+        self.assertEqual(replace(row, stage=0, reused=0).followup_cost, 0)
+        self.assertEqual(replace(row, shared_from=7, reused=3, before=9).followup_cost, 0)
+        cut = replace(row, complete=False, limit=9)
+        self.assertEqual(cut.followup_cost, 1)
+        self.assertEqual(replace(cut, before=9, reused=0).followup_cost, 0)
+        with self.assertRaises(ValueError):
+            replace(row, after=7).followup_cost
+
     def setUp(self):
         # Order beta then alpha. Two contender draws, of which one can be
         # upgraded. The next upgrade is cut after beta and invalidates both.
