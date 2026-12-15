@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from strategy_lab.bayesian import build_design_matrix, split_groups
-from strategy_lab.calibration import Task, holdout
+from strategy_lab.calibration import Task, crossed_holdout, crossed_splits, holdout, label_support
 from strategy_lab.cpp_export import predictor_header
 from strategy_lab.deployment import Exported, check_holdout, read_predictor
 
@@ -40,10 +40,51 @@ def expect_failure(fn):
     raise RuntimeError("expected rejection")
 
 
+def unseen_days_and_hours(tr, va, te):
+    def windows(part):
+        return [dict(r, shift="late" if r["features"][0] >= 21 else "early") for r in part]
+
+    a, b, c = map(windows, (tr, va, te))
+    levels = ("early", "late", "unobserved")
+
+    def split(training=a, tuning=b, held=c, order=levels):
+        return crossed_splits(TASK, training, tuning, held, domain="shift", levels=order)
+
+    parts = split()
+    if parts["unobserved"][2] or len(parts) != 3:
+        raise RuntimeError("empty held-out domain disappeared")
+    no_events = [dict(r, met=-1) for r in b]
+    folds = crossed_holdout(TASK, a, no_events, c, domain="shift", levels=levels, lambda_grid=(1.,))
+    if ("skipped" not in folds["unobserved"] or folds["early"]["no_validation_labels"] != ["on_time"] or
+            folds["late"]["scores"]["busy"]["n"] != len(c) // 2):
+        raise RuntimeError("missing events treated as calibration evidence")
+    for shift in levels[:2]:
+        train, val, test = parts[shift]
+        if any(r["shift"] == shift for r in train + val) or any(r["shift"] != shift for r in test):
+            raise RuntimeError("wrong shift")
+        if any(len(x) * 2 != len(y) for x, y in zip(parts[shift], (tr, va, te))):
+            raise RuntimeError("wrong queue split")
+        scores, models, norm = holdout(TASK, train, val, test, lambda_grid=(1.,))
+        if not models or scores["full"]["on_time"]["n"] != len(test):
+            raise RuntimeError("missing out-of-domain queue score")
+        changed = [dict(r, load=0.25, met=1 - r["met"]) if r["shift"] == shift else r for r in a]
+        if split(training=changed)[shift] != parts[shift]:
+            raise RuntimeError("test domain leaked")
+    expect_failure(lambda: split(held=c + a[:1]))
+    expect_failure(lambda: split(tuning=b + c[:1]))
+    expect_failure(lambda: split(order=levels[1:]))
+    expect_failure(lambda: split(order=levels + ("late",)))
+    expect_failure(lambda: split(held=[dict(c[0], day=None)]))
+    info, empty = label_support(TASK, [dict(a[0], met=-1), dict(a[1], met=0)], ())
+    if info["heads"]["on_time"] != {"rows": 1, "groups": 1, "positives": 0} or empty["rows"] != 0:
+        raise RuntimeError("label eligibility changed")
+
+
 def study():
     data = list(events())
     groups = split_groups((r["day"] for r in data), split_rng_seed=51)
     tr, va, te = ([r for r in data if r["day"] in g] for g in groups)
+    unseen_days_and_hours(tr, va, te)
     metrics, models, norm = holdout(TASK, tr, va, te)
     digest = sha256(json.dumps([tr, va], sort_keys=True).encode()).hexdigest()
     options = dict(schema="queue.v1", training_sha256=digest, namespace="queue_fit")

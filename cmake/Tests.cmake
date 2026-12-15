@@ -189,6 +189,8 @@ if(BUILD_TESTING)
     add_executable(calibrated-combat-model-test tests/calibrated_combat_model_test.cpp)
     target_link_libraries(calibrated-combat-model-test PRIVATE ew4_rules)
     target_include_directories(calibrated-combat-model-test PRIVATE tools)
+    add_test(NAME crossed-calibration COMMAND "${Python3_EXECUTABLE}" -I -S -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/tests/crossed_calibration.py")
     add_test(NAME harvest-observations COMMAND "${Python3_EXECUTABLE}" -I -S -B
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/harvest_observations.py")
     add_test(NAME calibrated-combat-model COMMAND calibrated-combat-model-test)

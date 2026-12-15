@@ -201,6 +201,8 @@ python -B -I -S tests/portable_modules.py --json
 
 第二行要求使用原演示参数和模型。续跑的日志只含剩余 11 次决策。两次的 `final.relay` 应逐字节一致。不同命令行环境对重定向编码的处理不同，保存原始 TSV 时优先使用 [adapter.py](adapter.py) 的字节接口。
 
+要同时检验未见过的比赛和路网，在包根目录执行 `python -B -I -S examples/dispatch/crossed.py --report crossed.json`。逐个从训练和调参中去掉 canal、hub、ridge，只测相应路网的独立比赛。delta 继续保留给原先的外部检查。每个输出列出有效标签数、独立比赛数、正例数和误差。缺标签与真实失败分开计数。
+
 要重建模型，可直接用 [2,385 笔原始记录](events.tsv) 或先通过以下第一行生成同一份。末行将新导出接回原生程序，另用 `cmake --build rebuilt --parallel 6` 编译并以 `ctest --test-dir rebuilt --output-on-failure` 验证。自定义数据要另建任务、样本清单和验证预期。
 
 ```text

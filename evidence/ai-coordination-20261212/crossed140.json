@@ -1,0 +1,249 @@
+{
+  "events_sha256": "73a8225ecbbf35acb06f5f97afe03c95a3cc78887c22013eeead58c33504acad",
+  "excluded": "delta",
+  "networks": {
+    "canal": {
+      "no_validation_labels": [],
+      "scores": {
+        "deadline": {
+          "accuracy": 0.8839285714285714,
+          "auroc": 0.9445530043966781,
+          "base_rate": 0.7946428571428571,
+          "brier": 0.0780493005280765,
+          "brier_binned": 0.07931590983988712,
+          "brier_murphy_rel": 0.005590602409222366,
+          "brier_murphy_res": 0.08946027930402932,
+          "brier_murphy_unc": 0.1631855867346939,
+          "ece_10bin": 0.04445575440591375,
+          "grad_inf_norm": 2.8228322457302113e-12,
+          "iterations": 3,
+          "l2_lambda": 0.1,
+          "log_loss": 0.24579605078330827,
+          "n": 112,
+          "temperature": 0.9426050389624354
+        },
+        "delay": {
+          "alpha": 226.42935631187964,
+          "beta": 25.24834250152008,
+          "gamma_effective": 6.853148796066738,
+          "iterations": 5,
+          "log_evidence": 129.85295004902912,
+          "mae": 0.14565211040430612,
+          "mean_pred_std": 0.19984634314590483,
+          "n": 112,
+          "noise_variance": 0.03960656030944585,
+          "pi90_coverage": 0.9464285714285714,
+          "r2": 0.4964189891780534,
+          "rmse": 0.1783614779963244
+        }
+      },
+      "test": {
+        "groups": 6,
+        "heads": {
+          "deadline": {
+            "groups": 6,
+            "positives": 89,
+            "rows": 112
+          },
+          "delay": {
+            "groups": 6,
+            "rows": 112
+          }
+        },
+        "rows": 112
+      },
+      "train": {
+        "groups": 40,
+        "heads": {
+          "deadline": {
+            "groups": 40,
+            "positives": 578,
+            "rows": 775
+          },
+          "delay": {
+            "groups": 40,
+            "rows": 775
+          }
+        },
+        "rows": 775
+      },
+      "validation": {
+        "groups": 12,
+        "heads": {
+          "deadline": {
+            "groups": 12,
+            "positives": 172,
+            "rows": 237
+          },
+          "delay": {
+            "groups": 12,
+            "rows": 237
+          }
+        },
+        "rows": 237
+      }
+    },
+    "hub": {
+      "no_validation_labels": [],
+      "scores": {
+        "deadline": {
+          "accuracy": 0.890625,
+          "auroc": 0.9585034013605442,
+          "base_rate": 0.765625,
+          "brier": 0.07039979160020203,
+          "brier_binned": 0.06912465821646738,
+          "brier_murphy_rel": 0.016579677155861488,
+          "brier_murphy_res": 0.12689837831439393,
+          "brier_murphy_unc": 0.179443359375,
+          "ece_10bin": 0.06174433125489007,
+          "grad_inf_norm": 2.1169004049692575e-13,
+          "iterations": 3,
+          "l2_lambda": 0.1,
+          "log_loss": 0.21424978248526966,
+          "n": 128,
+          "temperature": 0.8565640153603981
+        },
+        "delay": {
+          "alpha": 232.4646522302353,
+          "beta": 23.515334431731123,
+          "gamma_effective": 6.698453472482364,
+          "iterations": 6,
+          "log_evidence": 90.72575778384453,
+          "mae": 0.16480305571692383,
+          "mean_pred_std": 0.20745050343322338,
+          "n": 128,
+          "noise_variance": 0.04252544240453667,
+          "pi90_coverage": 0.9375,
+          "r2": 0.4341553157426298,
+          "rmse": 0.1918944947410151
+        }
+      },
+      "test": {
+        "groups": 6,
+        "heads": {
+          "deadline": {
+            "groups": 6,
+            "positives": 98,
+            "rows": 128
+          },
+          "delay": {
+            "groups": 6,
+            "rows": 128
+          }
+        },
+        "rows": 128
+      },
+      "train": {
+        "groups": 40,
+        "heads": {
+          "deadline": {
+            "groups": 40,
+            "positives": 493,
+            "rows": 696
+          },
+          "delay": {
+            "groups": 40,
+            "rows": 696
+          }
+        },
+        "rows": 696
+      },
+      "validation": {
+        "groups": 12,
+        "heads": {
+          "deadline": {
+            "groups": 12,
+            "positives": 150,
+            "rows": 213
+          },
+          "delay": {
+            "groups": 12,
+            "rows": 213
+          }
+        },
+        "rows": 213
+      }
+    },
+    "ridge": {
+      "no_validation_labels": [],
+      "scores": {
+        "deadline": {
+          "accuracy": 0.8775510204081632,
+          "auroc": 0.921078431372549,
+          "base_rate": 0.6938775510204082,
+          "brier": 0.10124226953079696,
+          "brier_binned": 0.1033907621338398,
+          "brier_murphy_rel": 0.013457713815698082,
+          "brier_murphy_res": 0.12247844689218755,
+          "brier_murphy_unc": 0.21241149521032904,
+          "ece_10bin": 0.08288541204519193,
+          "grad_inf_norm": 4.474309811541843e-12,
+          "iterations": 3,
+          "l2_lambda": 0.1,
+          "log_loss": 0.325732998185751,
+          "n": 98,
+          "temperature": 0.9356167898254477
+        },
+        "delay": {
+          "alpha": 222.86124571397337,
+          "beta": 27.646834732885328,
+          "gamma_effective": 6.859557558287363,
+          "iterations": 4,
+          "log_evidence": 168.01601773887307,
+          "mae": 0.1696221800302055,
+          "mean_pred_std": 0.19134157680939637,
+          "n": 98,
+          "noise_variance": 0.0361705059426033,
+          "pi90_coverage": 0.8673469387755102,
+          "r2": 0.46599069407913074,
+          "rmse": 0.21191632634441557
+        }
+      },
+      "test": {
+        "groups": 6,
+        "heads": {
+          "deadline": {
+            "groups": 6,
+            "positives": 68,
+            "rows": 98
+          },
+          "delay": {
+            "groups": 6,
+            "rows": 98
+          }
+        },
+        "rows": 98
+      },
+      "train": {
+        "groups": 40,
+        "heads": {
+          "deadline": {
+            "groups": 40,
+            "positives": 593,
+            "rows": 789
+          },
+          "delay": {
+            "groups": 40,
+            "rows": 789
+          }
+        },
+        "rows": 789
+      },
+      "validation": {
+        "groups": 12,
+        "heads": {
+          "deadline": {
+            "groups": 12,
+            "positives": 186,
+            "rows": 242
+          },
+          "delay": {
+            "groups": 12,
+            "rows": 242
+          }
+        },
+        "rows": 242
+      }
+    }
+  }
+}

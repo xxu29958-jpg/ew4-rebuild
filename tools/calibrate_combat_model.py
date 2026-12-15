@@ -171,9 +171,12 @@ def _fmt_opt(v: Optional[float], digits: int = 4) -> str:
     return f"{v:.{digits}f}"
 
 
-def render_markdown_report(holdout_metrics: Dict[str, Any], lro_cv: Dict[str, Any]) -> str:
+def render_markdown_report(holdout_metrics: Dict[str, Any], lro_cv: Optional[Dict[str, Any]]) -> str:
     lines: List[str] = []
-    for title, block in (("Holdout Test (Zero-Leakage Seed Split)", holdout_metrics), ("5-Fold Leave-Region-Out CV (OOF)", lro_cv["aggregate"])):
+    sections = [("Holdout Test (Zero-Leakage Seed Split)", holdout_metrics)]
+    if lro_cv is not None:
+        sections.append(("5-Fold Leave-Region-Out CV (OOF)", lro_cv["aggregate"]))
+    for title, block in sections:
         lines.append(f"### {title}")
         lines.append("")
         lines.append("#### Binary Heads (Brier / Murphy REL-RES-UNC / NLL / ECE10 / AUROC / Acc)")
@@ -466,6 +469,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--output-dir", type=Path, help="Output directory for calibration_report.json and artifacts")
     parser.add_argument("--emit-cpp-inl", type=Path, help="Optional output path for C++20 calibrated_combat_weights.inl")
     parser.add_argument("--audit-harvest", action="store_true", help="Audit current or legacy observations without fitting")
+    parser.add_argument("--crossed-regions", action="store_true",
+                        help="Replace region-only CV with disjoint seed and region holdouts")
     parser.add_argument("--train-seeds", type=str, default=None, help="Explicit comma-separated train seeds")
     parser.add_argument("--val-seeds", type=str, default=None, help="Explicit comma-separated validation seeds")
     parser.add_argument("--test-seeds", type=str, default=None, help="Explicit comma-separated holdout test seeds")
@@ -479,6 +484,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--min-rows-per-head", type=int, default=20, help="Minimum training rows required to fit a head")
     args = parser.parse_args(argv)
 
+    if args.crossed_regions and (args.audit_harvest or args.self_test):
+        parser.error("--crossed-regions requires fitting observed data")
     if args.audit_harvest:
         if args.self_test or not args.input or args.output_dir or args.emit_cpp_inl:
             parser.error("--audit-harvest requires --input and does not train or write a model")
@@ -517,7 +524,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         temp_ece_threshold=args.temp_ece_threshold,
         min_rows_per_head=args.min_rows_per_head,
     )
-    lro_cv = run_lro_cv(
+    lro_cv = None if args.crossed_regions else run_lro_cv(
         rows,
         lambda_grid=lambda_grid,
         temp_ece_threshold=args.temp_ece_threshold,
@@ -559,6 +566,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "holdout_metrics": holdout_metrics,
         "lro_cv": lro_cv,
     }
+    if args.crossed_regions:
+        report["support"] = dict(zip(("train", "validation", "test"),
+                                     calibration.label_support(TASK, tr_rows, va_rows, te_rows)))
+        report["crossed_regions"] = calibration.crossed_holdout(
+            TASK, tr_rows, va_rows, te_rows, domain="region_group", levels=DEFAULT_REGIONS,
+            lambda_grid=lambda_grid, temp_ece_threshold=args.temp_ece_threshold,
+            min_rows_per_head=args.min_rows_per_head)
     (args.output_dir / "calibration_report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
     )
@@ -600,6 +614,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
 
     md = render_markdown_report(holdout_metrics, lro_cv)
+    if args.crossed_regions:
+        md += "\n### Unseen regions on unseen campaigns (full design)\n\n"
+        md += "Region-only CV was omitted to keep test campaigns out of every fit.\n\n"
+        md += "| Region | Target | Labels | Campaigns | Positives | Brier or RMSE |\n"
+        md += "|---|---|---:|---:|---:|---:|\n"
+        for region, fold in report["crossed_regions"].items():
+            for name, counts in fold["test"]["heads"].items():
+                scores = fold.get("scores", {}).get(name, {})
+                metric = scores.get("brier", scores.get("rmse"))
+                md += (f"| {region} | {name} | {counts['rows']} | {counts['groups']} "
+                       f"| {counts.get('positives', '-')} | {_fmt_opt(metric)} |\n")
     (args.output_dir / "calibration_report.md").write_text(md, encoding="utf-8")
     print(md)
 

@@ -142,12 +142,74 @@ def evaluate(task, models, norm, test, *, out_of_fold=None):
     return metrics
 
 
+def crossed_splits(task, train, validation, test, *, domain, levels):
+    """Partition by an *already specified* independent split and held-out domains.
+
+    Hold the test groups out of every fit and every choice. Remove the held-out
+    level from training and validation as well. Empty folds stay visible. No
+    domain may be selected or dropped using the labels in the test split.
+    """
+    labels = tuple(levels)
+    if not labels or len(labels) != len(set(labels)) or None in labels:
+        raise ValueError("expected distinct, nonempty domain levels")
+    parts = (tuple(train), tuple(validation), tuple(test))
+    for rows in parts:
+        if any(r.get(task.group) is None or r.get(domain) not in labels for r in rows):
+            raise ValueError("missing group or undeclared domain")
+    _separate(task, *parts)
+    return {
+        d: tuple(tuple(r for r in rows if (r[domain] == d) == (i == 2))
+                 for i, rows in enumerate(parts))
+        for d in labels
+    }
+
+
+def label_support(task, *parts):
+    """Count eligible outcomes, distinct groups and positive events per head."""
+    results = []
+    for part in parts:
+        rows = tuple(part)
+        task.check(rows)
+        heads = {}
+        for head in task.binary + task.fractions:
+            name, key, _ = head
+            sample = [r for r in rows if r[key] >= 0]
+            counts = dict(rows=len(sample), groups=len({r[task.group] for r in sample}))
+            if head in task.binary:
+                counts.update(positives=sum(int(r[key]) for r in sample))
+            heads[name] = counts
+        results.append(dict(rows=len(rows), groups=len({r[task.group] for r in rows}), heads=heads))
+    return results
+
+
 def holdout(task, train, validation, test, **options):
     if not train or not test:
         raise ValueError("empty training or holdout split")
     _separate(task, train, validation, test)
     models, norm = fit(task, train, validation, **options)
     return evaluate(task, models, norm, test), models[task.deploy], norm
+
+
+def crossed_holdout(task, train, validation, test, *, domain, levels, **options):
+    """Score only the intended full design on unseen groups in each unseen domain."""
+    from dataclasses import replace
+
+    folds = crossed_splits(task, train, validation, test, domain=domain, levels=levels)
+    restricted = replace(task, designs={task.deploy: task.designs[task.deploy]})
+    result = {}
+    for level, (tr, va, te) in folds.items():
+        counts = label_support(task, tr, va, te)
+        summary = dict(zip(("train", "validation", "test"), counts))
+        if not tr or not va or not te:
+            summary["skipped"] = "empty training, validation or test partition"
+        else:
+            scores, _, _ = holdout(restricted, tr, va, te, **options)
+            summary["scores"] = scores[task.deploy]
+            summary["no_validation_labels"] = [
+                name for name, support in summary["validation"]["heads"].items() if not support["rows"]
+            ]
+        result[level] = summary
+    return result
 
 
 def leave_domain_out(task, rows, *, domain, priority=(), split_seed, **options):
