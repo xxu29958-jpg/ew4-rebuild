@@ -153,6 +153,25 @@ def paths():
     reject(lambda: replace(partial, spent=(0, 0)))
     reject(lambda: replace(missing, spent=(0, 0, 1)))
 
+    from strategy_lab.visits import CommonOpening, OpeningColumn, opening_columns
+    proof = CommonOpening(control.case, frozenset(("x", "y")))
+    reject(lambda: opening_columns(control, events, proof))
+    reject(lambda: opening_columns(treatment, alt, proof))
+    short = replace(control, entries=(replace(x, stage=2), y))
+    resolved = (replace(clear, root="x", draw=0, before=2, after=5, spent=(2, 0, 0)), clear,
+                replace(clear, root="x", draw=1, before=6, after=9, spent=(2, 0, 0)))
+    # Both did the work for draw 1. The common evidence has just two columns.
+    group = opening_columns(short, resolved, proof)
+    require(group == (OpeningColumn(0, 6, ("x",)), OpeningColumn(1, 6, ("y", "x"))))
+    changed = resolved[:2] + (replace(resolved[-1], value=5),)
+    reject(lambda: opening_columns(short, changed, proof))
+    hit = resolved[:2] + (replace(resolved[-1], limit=9),)
+    reject(lambda: opening_columns(short, hit, proof))
+    reject(lambda: opening_columns(short, resolved, replace(proof, case="another view")))
+    reject(lambda: opening_columns(short, resolved, replace(proof, members=frozenset(("x",)))))
+    reject(lambda: opening_columns(short, resolved, replace(proof, members=frozenset(("x", "z")))))
+    reject(lambda: opening_columns(short, resolved, None))
+
 
 def slices():
     from strategy_lab.slices import minimax_gap, simulate

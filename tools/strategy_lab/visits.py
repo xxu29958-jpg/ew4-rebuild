@@ -109,3 +109,54 @@ def compare_visits(control: Decision, left: Iterable[Visit], treatment: Decision
         if key[0] not in comparison.changed_visits and old[key[0]] == new[key[0]]:
             counts['shallower_at_same_stage_and_visits'] += y.depth < x.depth
     return counts
+
+
+@dataclass(frozen=True)
+class CommonOpening:
+    """Adapter's proof claim for raw openings only.
+
+    The case binds the view, state, rules, draw stream and response policy.
+    For each draw the same raw result and empty-response test must be valid
+    for all members, independently of each root's earlier visits. This says
+    nothing about bindings, authorizations, execution or future obligations.
+    """
+    case: Hashable
+    members: frozenset[Hashable]
+
+
+@dataclass(frozen=True)
+class OpeningColumn:
+    draw: int
+    value: int
+    sampled_by: tuple[Hashable, ...]
+
+
+def opening_columns(d: Decision, paths: Iterable[Visit], proof: CommonOpening) -> tuple[OpeningColumn, ...]:
+    """Build an offline comparison on the distinct, already observed draws.
+
+    Require the entire history of each member to end at the first step with
+    a resolved absence of responses. Never silently discard just the harder
+    draws, try to align two adaptive replies, or confer extra visits. The
+    pooled schedule can itself have been selected adaptively. This is not
+    an independent validation sample or a rule for selecting a winner.
+    """
+    if not isinstance(proof, CommonOpening) or d.case != proof.case:
+        raise ValueError("unmatched opening context")
+    members = proof.members
+    if not isinstance(members, frozenset) or len(members) < 2:
+        raise ValueError("need distinct certified members")
+    samples = {}
+    used = set()
+    for v in ledger(d, paths).values():
+        if v.root not in members:
+            continue
+        if not v.accepted or v.reply_cut or v.depth != 1 or v.after >= v.limit:
+            raise ValueError("response history needs a separate proof")
+        value, owners = samples.setdefault(v.draw, (v.value, []))
+        if value != v.value:
+            raise ValueError("inconsistent opening projection")
+        owners.append(v.root)
+        used.add(v.root)
+    if used != members:
+        raise ValueError("missing or unvisited member")
+    return tuple(OpeningColumn(i, v, tuple(owners)) for i, (v, owners) in sorted(samples.items()))
