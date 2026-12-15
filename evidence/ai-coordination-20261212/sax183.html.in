@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>萨克森，第一回合 · 1805 决策复盘</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ea;color:#183438;font:16px/1.7 "Microsoft YaHei UI","PingFang SC",sans-serif;--ink:#183438;--wine:#913f2d;--sea:#07645e;--paper:#fffef7;--rule:#d7d8c9}main{max-width:1160px;margin:auto;padding:28px 5% 60px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-block:2px solid;padding:10px 0;letter-spacing:.09em}h1,h2,h3,p{margin:0}h1,h2{font-family:"Noto Serif CJK SC","SimSun",serif;line-height:1.25}h1{font-size:clamp(29px,4vw,52px);margin:32px 0 14px}h2{font-size:clamp(24px,3vw,32px);margin:12px 0 16px}h3{font-size:19px}p{max-width:50em}small,.small{color:#4a615d;font-size:14px}strong{color:var(--wine)}.num,output,code{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}section{margin-top:29px;border-top:1px solid var(--ink);padding-top:18px}nav{justify-content:flex-start;margin:17px 0 13px;gap:8px}
+button{background:transparent;color:var(--ink);border:1px solid #83948b;font:inherit;border-radius:5px;cursor:pointer;min-height:44px;padding:6px 15px}button:hover{background:#e7e7d8}button[aria-pressed=true]{background:var(--ink);color:white}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #bd650b;outline-offset:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:27px;align-items:center}.board{background:var(--paper);border:1px solid var(--rule);padding:10px 12px;border-radius:6px}svg{display:block;width:100%;height:auto}svg text{font:16px Consolas,monospace;fill:var(--ink);text-anchor:middle}svg text.id{font:700 17px "Microsoft YaHei",sans-serif}.fact{font-size:17px}dl{margin:12px 0;display:grid;grid-template-columns:auto 1fr;gap:8px 14px}dt,dd{margin:0;padding:6px 0;border-bottom:1px solid var(--rule)}dt{color:#49615a}dd{font-weight:bold;text-align:right}.label{font-weight:700;letter-spacing:.09em;color:var(--wine);font-size:14px}.dash{padding-top:4px;border-top:1px solid var(--rule)}.risk{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding-top:18px}.meter{padding:18px;background:var(--paper);border:1px solid var(--rule);border-radius:5px}.bar{background:#e5e5d9;height:11px;width:100%;margin:5px 0 13px}.bar div{height:100%;background:var(--sea)}.far{color:var(--wine)}.near{color:var(--sea)}.bar div.a{background:var(--wine)}.tot{border-top:1px solid var(--rule);padding-top:9px;font-weight:700}.control{padding:17px 0 0;max-width:825px}input[type=range]{display:block;width:100%;margin:4px 0;height:34px;accent-color:var(--sea)}output{font-size:26px;font-weight:bold;color:var(--sea)}.card{margin-top:15px}.menu button{font-size:14px}.scroll{overflow:auto;margin-top:12px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}td,th{border-bottom:1px solid var(--rule);padding:8px}td:first-child,th:first-child{text-align:left}tr.mark{background:#dce9df;font-weight:bold}summary{font-weight:700;cursor:pointer;min-height:40px}details{margin:18px 0 0}footer{margin-top:25px;border-top:2px solid var(--ink);padding:12px 0}p+p{margin-top:9px}ol{padding-left:1.5em}li{margin:.4em 0}
+@media(max-width:800px){.grid,.risk{grid-template-columns:1fr;gap:15px}main{padding:17px 4% 34px}.board{padding:6px 5px}.line,nav{gap:6px}button{padding:6px 10px;font-size:15px}.label,small,.small{font-size:13px}dl{gap:5px 10px}td,th{padding:7px 5px;font-size:14px}header{font-size:14px}h1{margin-top:20px}}@media(max-width:415px){h1{font-size:27px}.routes button{font-size:14px;padding:6px 7px}svg text{font-size:18px}svg text.id{font-size:18px}}
+</style></head>
+<body><main>
+<header><b>1805　/　萨克森</b><span class="small">第一回合 · 战区决策复盘</span></header>
+<h1>受命守城，为何走远？</h1>
+<p>第 0 战区的目标是守住 <b>5509</b>。萨克森调来三支部队，135 号进城，134 号靠近，136 号却离目标更远，拿下了普鲁士的 5073。</p>
+<section><span class="label">01　同一个存档，三种走法</span>
+<nav class="routes" aria-label="切换首个局部决定"><button data-route="5073">取城 5073</button><button data-route="5508">靠近 5508</button><button data-route="5075">等待 5075</button></nav>
+<div class="grid"><div class="board">
+<svg viewBox="0 0 538 304" aria-label="三支部队的起点与落点。连线只表示起终点，未显示具体行军路径。" role="img" id="map"></svg>
+<div class="small dash">红棕为 136 号，青色为两名队友。按原六角格排列。线条只连起点和落点。省略地形和其他单位。</div></div>
+<div aria-live="polite"><div class="label" id="mode"></div><h3 id="headline"></h3><dl id="facts"></dl>
+<p class="small">3 个分支都先花费 60 招募。此后 8 个国家各自行动，46 条实令相同，第二回合交还玩家。普鲁士尚未再次行动，无法据此推断最终得失。</p></div></div>
+<details><summary>查看本国实令与当时能选的落点</summary><ol id="events"></ol>
+<p class="small">原令、战术层接收的目标均为 5509。136 号有 8 个可直接移动的空位和原地等待。其余选项含攻击与需队友先让开的落点。下表固定后两名队友的动作，只改 136 号的首个选项。分数来自局部模型，未回灌正式搜索。</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>落点</th><th>格距</th><th>当步</th><th>对方</th><th>后续</th><th>总分</th></tr></thead><tbody id="options"></tbody></table></div>
+<p class="small">每项总分 = 当步 + 取整(0.85 × 对方) + 取整(0.45 × 后续)。原搜索只在另一套组合的浅层评过 5508，当时两名队友都改去攻击，得 42 分。这一行的 383 分来自补做的同条件计算。</p></details>
+</section>
+<section><span class="label">02　换一个对手反应</span>
+<h2>对方若不行动，哪条路更有价值？</h2>
+<p>原模型预想普军从 4860 走到 5293 后攻击 5509。只把这一支改为在原地等候，保留其反击能力，两条主路线的优劣就会倒转。</p>
+<div class="control">
+<div class="line"><label for="chance"><b>假设普军按预想出手的概率</b></label><output for="chance" id="prob"></output></div>
+<input id="chance" type="range" min="0" max="1000" step="1" value="750">
+<div class="line small"><span>0%　留在原地</span><span>按推演出手　100%</span></div>
+<nav class="menu" aria-label="条件概率示例"><button data-p="0">原地等候</button><button data-p="mean">均值打平</button><button data-p="0.75">75% 反例</button><button data-p="risk">计入风险后打平</button><button data-p="1">原推演</button></nav>
+</div>
+<div id="scores" class="risk" aria-live="polite"></div>
+<p class="small card">为了隔离反应本身，假设两条路线的出手概率相同。实际对手会根据局面应变，游戏没有测出这个概率。这里按报告参数演示下尾风险，未改游戏的评分。</p>
+<details><summary>查看两种反应各自的计算过程</summary>
+<div class="scroll" tabindex="0"><table><thead><tr><th>普军</th><th>落点</th><th>当步</th><th>对方</th><th>后续</th><th>总分</th></tr></thead><tbody id="replies"></tbody></table></div>
+<p>原推演中，5508 路线预计由 134 号接替进城，新招募的部队再去占 5073。对方按兵不动，模型就不再给同样的换防收益。原路线多拿一城的即期价值更大。</p>
+<p>两条路线的均值差为 149p − 105。在 105/149 处相等。将均值占比设为 75%，最差四分之一情景的均值占比设为 25%，在 675/851 处打平。此处 p 取 0 到 1 间的值。</p></details></section>
+<section><span class="label">03　哪些事真的发生过</span><h2>旧长测有相似的一步</h2>
+<p>同一开局的旧版记录中，普军在第一回合就从 4860 移到 4861。萨克森第二回合确实从 5506 进入 5073，但此前行动已经不同。第七回合普鲁士拿到 5509。这条旧历史无法裁决上面的走法。</p>
+<p>能够确定的是，原决策在同一组行动中同时完成了守城与取城。另一种配合在决选前漏掉了，值得追查。只凭一次局部高分，还无法判断哪种配合更能经受对方调整。</p>
+</section>
+<footer class="small">研究版 9bfe1f0　·　存档 <code>03f55e3e</code>　·　国家搜索 80 / 96 节点　·　离线复盘 183</footer>
+</main>
+<script>
+const D=__DECISIONS__;
+const by=id=>document.getElementById(id);
+const names=['5073','5508','5075'],moves={'5073':'取城','5508':'靠近','5075':'等待'};
+function point(t){
+ const r=Math.floor(t/216);
+ return [69+78*((t%216)+(r%2)/2-105.5),47+67.55*(r-22)];
+}
+function hex(x,y){return Array.from({length:6},(_,i)=>[x+44.2*Math.sin(i*Math.PI/3),y+44.2*Math.cos(i*Math.PI/3)].join(',')).join(' ')}
+function map(w){
+ const sites={5073:'普方城',5509:'守城',4860:'普军',5506:'新募',5075:'136',5076:'134',5293:'135'};
+ sites[w]='136';sites[5294]='134';sites[5509]='135';
+ const origin=[5075,5076,5293],ends=[+w,5294,5509];
+ let shapes='',labels='',lines='';
+ for(let r=21;r<=26;r++)for(let x=104;x<=112;x++){
+   const k=r*216+x,[a,b]=point(k),i=ends.indexOf(k),start=origin.includes(k);
+   const col=i===0?'#f2cfba':i>0?'#c2e4d9':k===4860||k===5073?'#e9e2cd':start?'#e3ecea':'#f6f5eb';
+   const stroke=i>=0?i?'#07645e':'#913f2d':'#e1dfcf';
+   shapes+='<polygon points="'+hex(a,b)+'" fill="'+col+'" stroke="'+stroke+'" stroke-width="'+(i>=0?2.7:1)+'"/>';
+   if(sites[k]||k===5508||k===5507){
+     let note=sites[k]||'';
+     if(i<0&&start)note='起点';
+     if(k===5509)note='135 守';
+     const isoff=!sites[k];
+     labels+='<text x="'+a+'" y="'+(b+(note?17:6))+'" opacity="'+(isoff ? .7 : 1)+'">'+k+'</text>';
+     if(note)labels+='<text class="id" x="'+a+'" y="'+(b-5)+'">'+note+'</text>';
+   }
+ }
+ for(let i=0;i<3;i++){
+    const [a,b]=point(origin[i]),[c,d]=point(ends[i]);
+    const dx=c-a,dy=d-b,mag=Math.hypot(dx,dy);if(!mag)continue;
+    const cut=mag>100?32:25,len=mag-2*cut;
+    lines+='<g transform="translate('+a+' '+b+') rotate('+(180*Math.atan2(dy,dx)/Math.PI)+') translate('+cut+' 0)"><path d="M0,-2.8 H'+(len-10)+' v-5 l11,7.8 l-11,7.8 v-5 H0 Z" fill="'+(i?'#07645e':'#913f2d')+'" stroke="#fffef7" stroke-width="1.3" /></g>';
+ }
+ by('map').innerHTML=shapes+lines+labels;
+}
+function rows(list,focus){return list.map(r=>'<tr'+(r[0]===focus?' class="mark"':'')+'>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}
+function route(k){
+ const primary=k==='5073',s=D.views[k];
+ document.querySelectorAll('[data-route]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.route===k));
+ by('mode').textContent=primary?'原选项 · 同初态执行':'条件对照 · 只替换首个落点';
+ by('headline').textContent=primary?'多占一城，同时补上了守军':k==='5508'?'两支部队靠近，135 号进城':'136 号留在原地，队友继续行动';
+ by('facts').innerHTML=[['136 号距目标','3 → '+s.distance+' 格'],['5509 守军','135 号 · '+s.guard],['5073 归属',s.claim===23?'萨克森':'普鲁士'],['资金 / 工业 / 粮食',s.wallet.join(' / ')]].map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('');
+ by('events').innerHTML=s.moves.map(r=>'<li>'+r+'</li>').join('');
+ by('options').innerHTML=rows(D.local,k);map(k);
+}
+function val(a,p,risk){
+ const [x,y]=D.totals[a],portion=x<y?p:1-p,h=Math.min(1,4*portion);
+ const tail=h*Math.min(x,y)+(1-h)*Math.max(x,y);
+ return (1-risk)*(p*x+(1-p)*y)+risk*tail;
+}
+function review(p){
+ by('prob').textContent=(100*p).toFixed(2)+'%';
+ by('chance').value=Math.round(p*1000);
+ by('chance').setAttribute('aria-valuetext',by('prob').textContent);
+ by('scores').innerHTML=[0,.25].map(risk=>{
+  const vals=names.slice(0,2).map(a=>val(a,p,risk)),d=vals[1]-vals[0];
+  const legend=risk?'兼顾下尾风险':'只看均值';
+  const verdict=Math.abs(d)<1e-7?'两条路线打平':(d>0?'靠近':'取城')+'领先 '+Math.abs(d).toFixed(2)+' 分';
+  const bars=vals.map((v,i)=>'<div class="line"><b class="'+(i?'near':'far')+'">'+(i?'靠近 5508':'取城 5073')+'</b><span class="num">'+v.toFixed(2)+'</span></div><div class="bar"><div class="'+(i?'b':'a')+'" style="width:'+(v/4)+'%"></div></div>').join('');
+  return '<div class="meter"><h3>'+legend+'</h3><div class="card">'+bars+'</div><p class="tot">'+verdict+'</p></div>';
+ }).join('');
+}
+by('replies').innerHTML=rows(D.reply,'');
+for(const b of document.querySelectorAll('[data-route]'))b.onclick=()=>route(b.dataset.route);
+for(const b of document.querySelectorAll('[data-p]'))b.onclick=()=>review(b.dataset.p==='mean'?105/149:b.dataset.p==='risk'?675/851:Number(b.dataset.p));
+by('chance').oninput=e=>review(Number(e.target.value)/1000);
+route('5073');review(.75);
+</script>
+</body></html>
