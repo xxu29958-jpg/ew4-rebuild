@@ -110,6 +110,9 @@ struct JointDecisionTrace : search::SearchRecord<JointCandidate> {
     std::uint64_t info_set_hash = 0;
     int ordinary_shortlist_count = 0;
 
+    // Lead sector, missions, targets, reserve assignments, complete commitment.
+    search::ConditionalPath<5> screen_path{};
+    search::ConditionalPath<5> conditioned(int slot) const;
     const JointCandidate* chosen() const;
 };
 

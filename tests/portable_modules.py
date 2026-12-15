@@ -39,6 +39,7 @@ def subset_cases():
     _, picker = select(files, ["search/bounded_search.hpp"])
     _, exporter = select(files, ["strategy_lab/cpp_export.py"])
     if ("src/search/risk.hpp" not in picker or "src/search/results.hpp" not in picker or
+            "src/search/continuation.hpp" not in picker or
             any(key.startswith("tools/") for key in picker) or "src/algorithms/bayesian.hpp" not in exporter or
             "tools/strategy_lab/bayesian.py" not in exporter):
         raise AssertionError("incomplete or unrelated dependencies")
@@ -87,7 +88,7 @@ def check(folder, args, area, *, python=False):
             probe = path / "standalone.cpp"
             probe.write_text(f'#include "{name}"\n#include "{name}"\n', encoding="utf8")
             msvc = Path(args.compiler).stem.lower() in ("cl", "clang-cl")
-            flags = (["/nologo", "/permissive-", "/std:c++20", "/Zs", "/W4", "/WX", "/utf-8"] if msvc
+            flags = (["/nologo", "/permissive-", "/std:c++20", "/EHsc", "/Zs", "/W4", "/WX", "/utf-8"] if msvc
                      else ["-std=c++20", "-fsyntax-only", "-Wall", "-Wextra", "-Werror", "-Wpedantic"])
             cmd = [args.compiler, *flags, *args.flag, probe.name]
         run = subprocess.run(cmd, cwd=path, capture_output=True, timeout=120)

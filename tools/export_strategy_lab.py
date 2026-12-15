@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from strategy_modules import select  # noqa: E402
 
 RECORDS = "evidence/ai-coordination-20261212/"
-FIXTURES = ("bounded_search", "group_selection", "evolution", "portfolio",
+FIXTURES = ("bounded_search", "continuation", "group_selection", "evolution", "portfolio",
             "risk_bounds", "risk_random", "probability", "spatial", "allocation", "forecast", "methods", "itinerary", "cover", "mixture")
 INCLUDE = {"cmake/StrategyLab.cmake", "tools/export_strategy_lab.py", "tests/portable_panels.py",
            "tests/portable_continuation.py",

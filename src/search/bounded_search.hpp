@@ -127,8 +127,10 @@ void schedule_portfolio(Limits& config, const Candidates& candidates, Classify c
 // Only this scheduler selects children and the final root. No commit hook.
 template<class Model, class Report>
 void run(Model& model, const Limits& config, std::size_t canonical_count, Report& trace) {
+    trace.adjudicated = {};
+    trace.chosen_candidate_id = -1;
+    if constexpr (requires { trace.screen_path; }) trace.screen_path = {};
     if (trace.nodes_evaluated >= std::min(2048, config.max_node_budget)) {
-        trace.chosen_candidate_id = -1;
         trace.fell_back_to_local = true;
         trace.fallback_reason = "node_budget_exhausted";
         return;
@@ -426,13 +428,17 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             }
         }
     }
-    trace.chosen_candidate_id = *std::max_element(legal.begin(), legal.end(), [&](int a, int b) {
-        const auto& x = candidates[a];
-        const auto& y = candidates[b];
-        if (x.total_score != y.total_score || keys.empty()) return x.total_score < y.total_score;
-        if (x.base_score != y.base_score) return x.base_score < y.base_score;
-        return keys[b] < keys[a];
-    });
+    // Equal totals without semantic keys retain the earlier offer.
+    const auto best = maximize_completions<0>(legal, -1, [](int) { return 0; },
+        [&](int i) { return candidates[i].total_score; },
+        [&](int i, int j) {
+            if (keys.empty()) return false;
+            if (candidates[i].base_score != candidates[j].base_score)
+                return candidates[i].base_score > candidates[j].base_score;
+            return keys[i] < keys[j];
+        });
+    trace.chosen_candidate_id = best.levels.front().witness;
+    trace.adjudicated = {Comparison::individual, std::move(legal)};
 }
 
 } // namespace ew4::search

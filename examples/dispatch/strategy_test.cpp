@@ -22,7 +22,7 @@ void reject(F test) {
 bool same(const Decision& a, const Decision& b) {
     using Base = search::SearchRecord<Offer>;
     return static_cast<const Base&>(a) == static_cast<const Base&>(b) &&
-           a.order() == b.order() && a.cost == b.cost && a.trials.size() == b.trials.size();
+           a.screen_path == b.screen_path && a.order() == b.order() && a.cost == b.cost && a.trials.size() == b.trials.size();
 }
 
 struct Counts {
@@ -41,6 +41,29 @@ void verify(const Network& g, Key seed, Counts& c) {
         const auto v = view(g, s);
         Policy p;
         auto d = decide(g, v, p);
+        if (d.adjudication_mode.starts_with("staged_")) {
+            check(d.screen_path.reference >= 0 && d.adjudicated.basis == search::Comparison::shared,
+                  "missing screening reference");
+            const auto asked = d.conditioned(d.screen_path.reference);
+            check(asked.levels[0].witness == d.chosen_candidate_id &&
+                  asked.levels[0].value == d.winner().total_score, "inconsistent decision");
+            for (std::size_t k = 0; k < asked.levels.size(); ++k) {
+                const auto& a = asked.levels[k];
+                const auto& b = d.screen_path.levels[k];
+                check(a.value == b.value && a.support == b.support && a.ties == b.ties,
+                      "conditional projection changed");
+            }
+            for (int slot : d.adjudicated.slots) {
+                const auto path = d.conditioned(slot);
+                check(path.levels.back().value == d.candidates.at(slot).total_score, "wrong offer");
+                check(*path.cost(1) + *path.cost(2) + *path.cost(3) ==
+                      std::int64_t{d.winner().total_score} - d.candidates.at(slot).total_score,
+                      "repeated loss");
+            }
+        } else {
+            check(d.screen_path.reference == -1 && !d.conditioned(d.chosen_candidate_id).levels[0].value,
+                  "unsupported projection");
+        }
         check(fingerprint(g, s) == before, "planning consumed live state");
         auto counterfactual = s;
         counterfactual.demand.next();

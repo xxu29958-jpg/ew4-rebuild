@@ -8,6 +8,7 @@
 #include "recorded_harvest.hpp"
 #include "guarded_entry.hpp"
 #include "joint_execution_record.hpp"
+#include "search/conditional_table.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_garrison.hpp"
@@ -1252,9 +1253,9 @@ int main(int argc, char **argv) {
             profile_world(saved.state,catalog.definitions,std::stoi(argv[4]),std::stoi(argv[5]));
             return 0;
         }
-        if (mode == "joint-trace") {
+        if (mode == "joint-trace" || mode == "joint-values") {
             require(argc >= 6 && argc <= 10,
-                    "joint-trace ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [MAX-CANDIDATES [NODE-BUDGET]] [--trial SPEC]");
+                    "joint-trace|joint-values ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [MAX-CANDIDATES [NODE-BUDGET]] [--trial SPEC]");
             const auto saved = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
                                                              catalog.definitions);
             const int target_country = std::stoi(argv[4]);
@@ -1282,11 +1283,18 @@ int main(int argc, char **argv) {
             const auto eval = evaluate_theater_joint_tree(saved.state.position, defs, saved.state.battle,
                                                           target_country, cfg);
             const fs::path out_path(argv[5]);
+            if (mode == "joint-values") require(!fs::exists(out_path), "Choose a new joint-values output file");
             if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
             std::ofstream out(out_path);
             require(bool(out), "Cannot open joint-trace output");
-            write_joint_header(out);
-            write_joint_trace_rows(out, saved.state.position, eval, "snapshot_eval");
+            if (mode == "joint-values") {
+                ew4::search::write_conditional_header(out);
+                ew4::search::write_conditional_rows(out, eval, eval.round, eval.country, eval.info_set_hash);
+                require(bool(out.flush()), "Cannot write joint values");
+            } else {
+                write_joint_header(out);
+                write_joint_trace_rows(out, saved.state.position, eval, "snapshot_eval");
+            }
             return 0;
         }
         if (mode == "joint-rollout-eval") {

@@ -1,5 +1,6 @@
 #include "journal.hpp"
 #include "catalog.hpp"
+#include "conditional_table.hpp"
 
 #include <algorithm>
 #include <array>
@@ -184,7 +185,7 @@ void write_beliefs(const Network& g, const std::vector<View>& history, const std
 
 // Replay the original commands. The solver receives a pre-action view only.
 void witness(const Request& r, const fs::path& folder, const std::string& source,
-             bool regions, bool beliefs, bool decisions) {
+             bool regions, bool beliefs, bool decisions, bool values) {
     if (source.size() != 64 || source.find_first_not_of("0123456789abcdef") != std::string::npos)
         throw std::invalid_argument("invalid archived source identity");
     const auto& g = *r.g;
@@ -202,6 +203,8 @@ void witness(const Request& r, const fs::path& folder, const std::string& source
         throw std::runtime_error("wrong journal prefix or incomplete final");
     Tables<std::ostringstream> tables;
     tables.columns();
+    std::ostringstream paths;
+    if (values) search::write_conditional_header(paths);
     if (decisions) {
         std::size_t first = 0;
         for (std::size_t i = 0; i < full.log.size(); ++i) {
@@ -215,7 +218,8 @@ void witness(const Request& r, const fs::path& folder, const std::string& source
             const auto paid = after.firms[d.side].paid - v.market.firms[d.side].paid;
             if (last < first || last > full.delivered.size() || paid != d.winner().bill)
                 throw std::runtime_error("different settlement at " + std::to_string(i));
-            tables.append(g, v, d, step, after, std::span(full.delivered).subspan(first, last - first));
+            if (values) search::write_conditional_rows(paths, d, d.turn, d.side, d.observation);
+            else tables.append(g, v, d, step, after, std::span(full.delivered).subspan(first, last - first));
             first = last;
         }
         if (first != full.delivered.size()) throw std::logic_error("missing receipts");
@@ -227,6 +231,10 @@ void witness(const Request& r, const fs::path& folder, const std::string& source
         if (d.order() != step.command || apply(g, m, d.order()) != Status::accepted || m.log.back() != step)
             throw std::runtime_error("different decision or settlement at checkpoint");
         tables.append(g, v, d, step, m.world.market, std::span(m.delivered).subspan(before));
+    }
+    if (values) {
+        if (!(std::cout << paths.str()).flush()) throw std::runtime_error("cannot write conditional values");
+        return;
     }
     row(std::cout, rules_id, RELAY_SOURCE_SHA256, model_sha256, source, g.identity, cfg, r.configuration(),
         fingerprint(g, full.world), full.log.size(), full.delivered.size(),
@@ -304,15 +312,16 @@ int main(int argc, char** argv) try {
     using namespace dispatch;
     if (argc < 3 || argc > 5) throw std::invalid_argument(
         "relay batch networks.txt | relay audit networks.txt new_folder [checkpoint] | "
-        "relay witness|decisions[+regions][+beliefs]|regions|beliefs|regions+beliefs networks.txt archive source_hash");
+        "relay values|witness|decisions[+regions][+beliefs]|regions|beliefs|regions+beliefs networks.txt archive source_hash");
     const bool audit_mode = std::string_view(argv[1]) == "audit";
     std::string_view request_mode = argv[1];
     constexpr std::string_view prefix = "decisions+";
-    const bool decisions = request_mode == "decisions" || request_mode.starts_with(prefix);
+    const bool values = request_mode == "values";
+    const bool decisions = values || request_mode == "decisions" || request_mode.starts_with(prefix);
     if (request_mode.starts_with(prefix)) request_mode.remove_prefix(prefix.size());
     const bool regions = request_mode == "regions" || request_mode == "regions+beliefs";
     const bool beliefs = request_mode == "beliefs" || request_mode == "regions+beliefs";
-    const bool read_only = regions || beliefs || (!decisions && request_mode == "witness") ||
+    const bool read_only = values || regions || beliefs || (!decisions && request_mode == "witness") ||
                            std::string_view(argv[1]) == "decisions";
     if (read_only ? argc != 5 : audit_mode ? argc < 4 : (argc != 3 || std::string_view(argv[1]) != "batch"))
         throw std::invalid_argument("bad command");
@@ -321,7 +330,7 @@ int main(int argc, char** argv) try {
     if (read_only) {
         if (!std::getline(std::cin, line) || std::cin.peek() != std::char_traits<char>::eof())
             throw std::invalid_argument("expected exactly one archived request");
-        witness(read(networks, line), argv[3], argv[4], regions, beliefs, decisions);
+        witness(read(networks, line), argv[3], argv[4], regions, beliefs, decisions, values);
         return 0;
     }
     std::set<std::tuple<Key, Key, int, Key>> ids;

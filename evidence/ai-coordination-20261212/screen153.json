@@ -1,0 +1,1044 @@
+{
+  "changes": [
+    {
+      "case": "g0027-2-176143643_23",
+      "curve": [
+        57,
+        57,
+        57,
+        57,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 68,
+      "reference": 1,
+      "values": {
+        "2": 57,
+        "3": 56,
+        "9": 57
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0029-1-3575920021_13",
+      "curve": [
+        242,
+        242,
+        242,
+        242,
+        225,
+        225
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 74,
+      "reference": 1,
+      "values": {
+        "0": 241,
+        "1": 225,
+        "7": 242
+      },
+      "winner": 7
+    },
+    {
+      "case": "g0032-1-1459937100_2",
+      "curve": [
+        365,
+        365,
+        339,
+        339,
+        339,
+        339
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 5,
+      "values": {
+        "5": 339,
+        "9": 365
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0025-0-2119981987_4",
+      "curve": [
+        444,
+        444,
+        429,
+        429,
+        429,
+        429
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 92,
+      "reference": 10,
+      "values": {
+        "3": 444,
+        "10": 429
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0025-0-2119981987_2",
+      "curve": [
+        412,
+        412,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 77,
+      "reference": 5,
+      "values": {
+        "3": 392,
+        "9": 412
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0029-1-3575920021_10",
+      "curve": [
+        331,
+        331,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 8,
+      "values": {
+        "2": 313,
+        "3": 328,
+        "9": 331
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0033-2-151948370_12",
+      "curve": [
+        190,
+        190,
+        177,
+        177,
+        177,
+        177
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 87,
+      "reference": 10,
+      "values": {
+        "5": 190,
+        "9": 173,
+        "10": 177
+      },
+      "winner": 5
+    },
+    {
+      "case": "g0026-1-4041177036_12",
+      "curve": [
+        201,
+        191,
+        191,
+        191,
+        191,
+        191
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 77,
+      "reference": 7,
+      "values": {
+        "5": 201,
+        "7": 191,
+        "10": 187
+      },
+      "winner": 5
+    },
+    {
+      "case": "g0030-2-3193312765_13",
+      "curve": [
+        232,
+        232,
+        232,
+        232,
+        228,
+        228
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 74,
+      "reference": 1,
+      "values": {
+        "0": 231,
+        "1": 228,
+        "7": 232
+      },
+      "winner": 7
+    },
+    {
+      "case": "g0026-1-4041177036_2",
+      "curve": [
+        438,
+        438,
+        408,
+        408,
+        408,
+        408
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 5,
+      "values": {
+        "5": 408,
+        "9": 438
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0030-2-3193312765_7",
+      "curve": [
+        423,
+        423,
+        411,
+        411,
+        411,
+        411
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 83,
+      "reference": 6,
+      "values": {
+        "6": 411,
+        "7": 423,
+        "8": 400
+      },
+      "winner": 7
+    },
+    {
+      "case": "g0030-2-3193312765_19",
+      "curve": [
+        70,
+        70,
+        55,
+        55,
+        55,
+        55
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 83,
+      "reference": 5,
+      "values": {
+        "5": 55,
+        "6": 70,
+        "10": 68
+      },
+      "winner": 6
+    },
+    {
+      "case": "r16_2",
+      "curve": [
+        895,
+        874,
+        874,
+        874,
+        874,
+        874
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 90,
+      "reference": 4,
+      "values": {
+        "4": 874,
+        "5": 895
+      },
+      "winner": 5
+    },
+    {
+      "case": "g0029-1-3575920021_2",
+      "curve": [
+        437,
+        437,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 77,
+      "reference": 5,
+      "values": {
+        "3": 414,
+        "9": 437
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0026-1-4041177036_23",
+      "curve": [
+        71,
+        71,
+        64,
+        64,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 68,
+      "reference": 4,
+      "values": {
+        "2": 64,
+        "3": 71,
+        "9": 64
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0026-1-4041177036_4",
+      "curve": [
+        433,
+        433,
+        395,
+        395,
+        395,
+        395
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 88,
+      "reference": 10,
+      "values": {
+        "2": 392,
+        "3": 433,
+        "10": 395
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0028-0-3083128073_23",
+      "curve": [
+        55,
+        55,
+        55,
+        55,
+        53,
+        53
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 78,
+      "reference": 4,
+      "values": {
+        "1": 37,
+        "4": 53,
+        "9": 55
+      },
+      "winner": 9
+    },
+    {
+      "case": "r36_0",
+      "curve": [
+        75,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 79,
+      "reference": 2,
+      "values": {
+        "1": 49,
+        "2": 50,
+        "7": 75
+      },
+      "winner": 7
+    },
+    {
+      "case": "g0028-0-3083128073_2",
+      "curve": [
+        438,
+        438,
+        407,
+        407,
+        407,
+        407
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 5,
+      "values": {
+        "5": 407,
+        "9": 438
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0031-0-3655237059_19",
+      "curve": [
+        7,
+        7,
+        7,
+        -9,
+        -9,
+        -9
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 67,
+      "reference": 5,
+      "values": {
+        "5": -9,
+        "8": 7,
+        "9": -4
+      },
+      "winner": 8
+    },
+    {
+      "case": "g0033-2-151948370_15",
+      "curve": [
+        434,
+        434,
+        419,
+        419,
+        419,
+        419
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 67,
+      "reference": 8,
+      "values": {
+        "2": 424,
+        "3": 434,
+        "8": 419
+      },
+      "winner": 3
+    },
+    {
+      "case": "r31_2",
+      "curve": [
+        824,
+        824,
+        824,
+        798,
+        798,
+        798
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 88,
+      "reference": 9,
+      "values": {
+        "5": 824,
+        "9": 798
+      },
+      "winner": 5
+    },
+    {
+      "case": "g0031-0-3655237059_23",
+      "curve": [
+        47,
+        47,
+        47,
+        47,
+        34,
+        34
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 73,
+      "reference": 4,
+      "values": {
+        "3": 47,
+        "4": 34,
+        "9": 47
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0026-1-4041177036_15",
+      "curve": [
+        399,
+        399,
+        398,
+        398,
+        398,
+        398
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 8,
+      "values": {
+        "3": 399,
+        "8": 398,
+        "9": 387
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0026-1-4041177036_10",
+      "curve": [
+        309,
+        309,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 8,
+      "values": {
+        "2": 306,
+        "3": 308,
+        "9": 309
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0026-1-4041177036_19",
+      "curve": [
+        56,
+        56,
+        40,
+        40,
+        40,
+        40
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 83,
+      "reference": 5,
+      "values": {
+        "5": 40,
+        "6": 56,
+        "10": 54
+      },
+      "winner": 6
+    },
+    {
+      "case": "g0030-2-3193312765_12",
+      "curve": [
+        240,
+        240,
+        232,
+        232,
+        232,
+        232
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 93,
+      "reference": 9,
+      "values": {
+        "5": 240,
+        "9": 232
+      },
+      "winner": 5
+    },
+    {
+      "case": "g0029-1-3575920021_19",
+      "curve": [
+        37,
+        37,
+        31,
+        31,
+        31,
+        31
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 72,
+      "reference": 5,
+      "values": {
+        "5": 31,
+        "6": 37,
+        "9": 31
+      },
+      "winner": 6
+    },
+    {
+      "case": "g0025-0-2119981987_15",
+      "curve": [
+        436,
+        436,
+        421,
+        421,
+        421,
+        421
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 68,
+      "reference": 8,
+      "values": {
+        "3": 436,
+        "8": 421,
+        "9": 425
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0032-1-1459937100_4",
+      "curve": [
+        429,
+        429,
+        367,
+        367,
+        367,
+        367
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 94,
+      "reference": 10,
+      "values": {
+        "3": 429,
+        "10": 367
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0028-0-3083128073_13",
+      "curve": [
+        244,
+        244,
+        244,
+        244,
+        235,
+        235
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 74,
+      "reference": 1,
+      "values": {
+        "0": 243,
+        "1": 235,
+        "7": 244
+      },
+      "winner": 7
+    },
+    {
+      "case": "g0033-2-151948370_10",
+      "curve": [
+        304,
+        304,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 8,
+      "values": {
+        "2": 300,
+        "3": 302,
+        "9": 304
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0025-0-2119981987_19",
+      "curve": [
+        41,
+        41,
+        19,
+        19,
+        19,
+        19
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 72,
+      "reference": 5,
+      "values": {
+        "5": 19,
+        "8": 17,
+        "9": 41
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0025-0-2119981987_10",
+      "curve": [
+        322,
+        322,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 8,
+      "values": {
+        "2": 304,
+        "3": 319,
+        "9": 322
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0027-2-176143643_12",
+      "curve": [
+        218,
+        218,
+        211,
+        211,
+        211,
+        211
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 87,
+      "reference": 9,
+      "values": {
+        "5": 218,
+        "9": 211,
+        "10": 205
+      },
+      "winner": 5
+    },
+    {
+      "case": "g0033-2-151948370_4",
+      "curve": [
+        432,
+        432,
+        407,
+        407,
+        407,
+        407
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 95,
+      "reference": 10,
+      "values": {
+        "3": 432,
+        "10": 407
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0031-0-3655237059_2",
+      "curve": [
+        430,
+        430,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 77,
+      "reference": 5,
+      "values": {
+        "3": 410,
+        "9": 430
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0032-1-1459937100_23",
+      "curve": [
+        74,
+        74,
+        69,
+        69,
+        69,
+        69
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 73,
+      "reference": 4,
+      "values": {
+        "3": 74,
+        "4": 69,
+        "9": 65
+      },
+      "winner": 3
+    },
+    {
+      "case": "g0028-0-3083128073_12",
+      "curve": [
+        209,
+        201,
+        201,
+        201,
+        201,
+        201
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 77,
+      "reference": 7,
+      "values": {
+        "5": 209,
+        "7": 201,
+        "10": 196
+      },
+      "winner": 5
+    },
+    {
+      "case": "g0032-1-1459937100_13",
+      "curve": [
+        217,
+        217,
+        217,
+        217,
+        213,
+        213
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 74,
+      "reference": 1,
+      "values": {
+        "0": 216,
+        "1": 213,
+        "7": 217
+      },
+      "winner": 7
+    },
+    {
+      "case": "g0027-2-176143643_10",
+      "curve": [
+        302,
+        302,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 8,
+      "values": {
+        "2": 299,
+        "3": 300,
+        "9": 302
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0028-0-3083128073_19",
+      "curve": [
+        35,
+        35,
+        35,
+        32,
+        32,
+        32
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 74,
+      "reference": 5,
+      "values": {
+        "0": 21,
+        "5": 32,
+        "9": 35
+      },
+      "winner": 9
+    },
+    {
+      "case": "g0025-0-2119981987_8",
+      "curve": [
+        455,
+        454,
+        454,
+        454,
+        454,
+        454
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 75,
+      "reference": 4,
+      "values": {
+        "1": 455,
+        "4": 454,
+        "6": 454
+      },
+      "winner": 1
+    },
+    {
+      "case": "cycle1step2",
+      "curve": [
+        595,
+        595,
+        595,
+        593,
+        593,
+        593
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 95,
+      "reference": 10,
+      "values": {
+        "6": 595,
+        "10": 593
+      },
+      "winner": 6
+    },
+    {
+      "case": "cycle1step155",
+      "curve": [
+        330,
+        330,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 76,
+      "reference": 8,
+      "values": {
+        "2": 313,
+        "3": 329,
+        "9": 330
+      },
+      "winner": 9
+    },
+    {
+      "case": "cycle1step286",
+      "curve": [
+        41,
+        41,
+        34,
+        34,
+        34,
+        34
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 83,
+      "reference": 5,
+      "values": {
+        "5": 34,
+        "6": 41,
+        "10": 40
+      },
+      "winner": 6
+    },
+    {
+      "case": "cycle2step143",
+      "curve": [
+        368,
+        367,
+        367,
+        367,
+        367,
+        367
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 79,
+      "reference": 4,
+      "values": {
+        "1": 368,
+        "4": 367,
+        "7": 367
+      },
+      "winner": 1
+    },
+    {
+      "case": "cycle2step219",
+      "curve": [
+        139,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 82,
+      "reference": 5,
+      "values": {
+        "1": 139,
+        "8": 139
+      },
+      "winner": 1
+    },
+    {
+      "case": "cycle2step276",
+      "curve": [
+        435,
+        435,
+        433,
+        433,
+        433,
+        433
+      ],
+      "mode": "staged_shared_panel_ply4",
+      "paid": 84,
+      "reference": 5,
+      "values": {
+        "3": 435,
+        "5": 433,
+        "9": 433
+      },
+      "winner": 3
+    }
+  ],
+  "checked": [
+    "aus-1051580806-01_r15_s15350",
+    "aus-1051580806-11_r16_s16916",
+    "aus-1135410633-01_r14_s13139",
+    "aus-2735807809-01_r8_s5682",
+    "aus-3203887346-11_r14_s13182",
+    "cycle1step155",
+    "cycle2step219",
+    "cycle2step405",
+    "g0025-0-2119981987_10",
+    "g0025-0-2119981987_2",
+    "g0025-0-2119981987_31",
+    "g0026-1-4041177036_10",
+    "g0026-1-4041177036_12",
+    "g0026-1-4041177036_23",
+    "g0027-2-176143643_10",
+    "g0027-2-176143643_23",
+    "g0027-2-176143643_9",
+    "g0029-1-3575920021_10",
+    "g0029-1-3575920021_13",
+    "g0029-1-3575920021_2",
+    "g0031-0-3655237059_19",
+    "g0031-0-3655237059_2",
+    "g0032-1-1459937100_2",
+    "g0033-2-151948370_10",
+    "gbr-1135410633-01_r15_s14957",
+    "gbr-4225648176-01_r12_s10251",
+    "gbr-4225648176-01_r16_s16036",
+    "r31_0",
+    "r31_4",
+    "r66_1",
+    "r66_2",
+    "r66_4",
+    "r86_6"
+  ],
+  "ew4": {
+    "applied": 31,
+    "completed": 81,
+    "decisions": 33,
+    "levels": 2112,
+    "nodes": 2691,
+    "positive": 141,
+    "selected": 91,
+    "slots": 363,
+    "staged": 31,
+    "unknown": 912,
+    "unmatched": 11
+  },
+  "relay": {
+    "completed": 15,
+    "decisions": 16,
+    "levels": 248,
+    "nodes": 1153,
+    "positive": 16,
+    "selected": 52,
+    "slots": 99,
+    "staged": 7,
+    "unknown": 109,
+    "unmatched": 37
+  },
+  "screen": {
+    "cost1": 6,
+    "cost2": 22,
+    "cost3": 4,
+    "cost4": 6,
+    "cut": 12,
+    "different": 49,
+    "matched": 293,
+    "missing1": 1,
+    "missing2": 9,
+    "missing4": 2,
+    "rank_flip": 37,
+    "tree": 155
+  }
+}

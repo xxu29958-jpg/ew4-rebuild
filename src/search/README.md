@@ -8,7 +8,13 @@
 | 先比较来源，仅为有机会领先的来源准备可行选项 | [select_group](group_selection.hpp) | [交付时段与承运方](../../tests/group_selection_test.cpp) | [征募报价](../rules/ai_production_plan.cpp) |
 | 组合方案需要多代筛选、反馈和有限的深入比较 | [evolve、rank_parents、refill_finalists](evolution.hpp) | [作业排程](../../tests/evolution_test.cpp) | [战术调度](../rules/ai_oep_tactics.cpp)、[行动等价](../rules/ai_oep_internal.hpp)与[父代反馈](../rules/ai_oep_search.cpp) |
 
-[完整清单](../../docs/ALGORITHM-MODULES.md)还包括对抗回应、承诺去重、可达性分配、风险、序列重排与观测记录。只取有限搜索时可用[按需导出](../../examples/dispatch/README.md#按需取出公共代码)。只需要 bounded_search.hpp、panel_search.hpp、results.hpp 和 risk.hpp。它们可以脱离游戏与离线工具编译。
+[完整清单](../../docs/ALGORITHM-MODULES.md)还包括对抗回应、承诺去重、可达性分配、风险、序列重排与观测记录。只取有限搜索时可用[按需导出](../../examples/dispatch/README.md#按需取出公共代码)。只需要 bounded_search.hpp、panel_search.hpp、results.hpp、continuation.hpp 和 risk.hpp。它们可以脱离游戏与离线工具编译。
+
+## 条件价值
+
+[联合延续](continuation.hpp)对同一批完整方案取各约束下的最大终分。分阶段接入方可以在结果上声明 `ConditionalPath<N> screen_path`，在模型实现 `common_prefix(left_key, right_key)` 返回首先相同的选择层数。语义键在同一轮提案中稳定，每张表的共同支持需真实成立。第 0 层仍以原选优规则决定实际胜者。其他层只作解释。每项最多更新 N+1 层，用时 O(入围数 × (N+1)) 加计算前缀的时间，占用 O(N+1) 个统计量。原有决选名单移动给结果持有。
+
+[核对与导出](conditional_table.hpp)只用于诊断。保留结果的原候选、原顺序与实际承诺。查询时须使用同一次调用的索引。见[两个原型](../../evidence/ai-coordination-20261212/screen153.md)。
 
 ## 接入顺序
 

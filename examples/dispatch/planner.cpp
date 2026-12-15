@@ -13,6 +13,23 @@
 
 namespace dispatch {
 
+// Conditional levels fix the number of vans, the job multiset, then the
+// actual assignment to each van. Job identifiers are local to this turn.
+static int common_load_prefix(Manifest left, Manifest right) {
+    if (left == right) return 3;
+    if (std::count(left.begin(), left.end(), -1) != std::count(right.begin(), right.end(), -1))
+        return 0;
+    std::sort(left.begin(), left.end());
+    std::sort(right.begin(), right.end());
+    return left == right ? 2 : 1;
+}
+
+search::ConditionalPath<3> Decision::conditioned(int slot) const {
+    return search::condition<3>(*this, slot, [](const Offer& a, const Offer& b) {
+        return common_load_prefix(a.loads, b.loads);
+    });
+}
+
 bool valid(const Policy& p) {
     return 0 <= p.tail && p.tail <= 80 && 0 <= p.reserve && p.reserve <= 40 &&
            0 <= p.decay && p.decay <= 20 && 0 <= p.contest && p.contest <= 100;
@@ -76,6 +93,7 @@ struct Model {
     bool legal(const Offer& o) const {
         return o.feasible && quote(g, v.market, o.loads).status == Status::accepted;
     }
+    int common_prefix(const Key& a, const Key& b) const { return common_load_prefix(a, b); }
     Manifest key(const Offer& o) const { return o.loads; }
     Manifest signature(const Offer& o) const { return o.loads; }
     int key(const Branch& b) const { return b.action; }

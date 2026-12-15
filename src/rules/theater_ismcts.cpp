@@ -522,6 +522,9 @@ class TheaterModel {
 
     // Generated and supplied roots have both passed through validate_candidate_feasibility.
     bool legal(const JointCandidate& c) const { return c.feasible; }
+    int common_prefix(const Key& a, const Key& b) const {
+        return theater_joint_detail::common_commitment_prefix(a, b);
+    }
     Key key(const JointCandidate& c) const { return theater_joint_detail::commitment_signature(c); }
     Signature signature(const JointCandidate& c) const { return make_directive_signature(c); }
     int key(const Response& r) const { return reaction_key(r.response); }

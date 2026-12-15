@@ -1,5 +1,7 @@
 #pragma once
 
+#include "continuation.hpp"
+
 #include <array>
 #include <string>
 #include <vector>
@@ -46,6 +48,7 @@ struct SearchRecord {
     int screen_nodes_spent = 0;
     int contender_nodes_spent = 0;
     int final_nodes_spent = 0;
+    Adjudication adjudicated{};
 };
 
 // Optional per-call observation. A completed trial can still be excluded

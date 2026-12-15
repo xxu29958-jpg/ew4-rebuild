@@ -166,6 +166,16 @@ int main() {
         ew4::search::run(jobs, limits, 3, report);
         if (report.nodes_evaluated > budget || report.candidates[0].nodes_evaluated) return 1;
         if ((budget == 0 || !credit) != (report.chosen_candidate_id < 0)) return 2;
+        const auto& pool = report.adjudicated;
+        if (report.chosen_candidate_id < 0) {
+            if (!pool.slots.empty() || pool.basis != ew4::search::Comparison::none) return 16;
+        } else {
+            if (std::find(pool.slots.begin(), pool.slots.end(), report.chosen_candidate_id) == pool.slots.end())
+                return 17;
+            if ((pool.basis == ew4::search::Comparison::shared) != (staged && credit == 4)) return 18;
+            for (int i : pool.slots)
+                if (!report.candidates.at(i).nodes_evaluated) return 19;
+        }
         if (credit == 2 && budget > 0 && report.chosen_candidate_id != 1) return 3;
         if (budget == 96 && credit == 4 && (report.chosen_candidate_id != 2 || report.max_search_depth < 3)) return 4;
     }

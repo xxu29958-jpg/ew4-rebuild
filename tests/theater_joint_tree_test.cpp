@@ -1834,6 +1834,39 @@ void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
                stg_tr.chosen()->allocator_stage_reached == max_stage,
            "Winner must come strictly from the common-condition finalist panel");
 
+    const auto verify_projection = [](const JointDecisionTrace& t) {
+        expect(t.adjudicated.basis == ew4::search::Comparison::shared &&
+                   t.adjudicated.slots.size() == static_cast<std::size_t>(t.adjudication_finalists),
+               "missing common panel");
+        const auto& path = t.screen_path;
+        const auto query = t.conditioned(path.reference);
+        expect(path.levels.front().witness == t.chosen_candidate_id &&
+                   path.levels.front().value == t.chosen()->total_score, "inconsistent best completion");
+        for (std::size_t n = 0; n < path.levels.size(); ++n) {
+            const auto& x = path.levels[n];
+            const auto& y = query.levels[n];
+            expect(x.value == y.value && x.support == y.support && x.ties == y.ties,
+                   "live and reconstructed conditional values disagree");
+        }
+        for (int slot : t.adjudicated.slots) {
+            const auto& proposal = t.candidates.at(slot);
+            const auto constrained = t.conditioned(slot);
+            std::int64_t cost = 0;
+            for (std::size_t n = 1; n < constrained.levels.size(); ++n) {
+                expect(constrained.cost(n).value() >= 0, "constraint created value");
+                cost += *constrained.cost(n);
+            }
+            expect(cost == static_cast<std::int64_t>(t.chosen()->total_score) - proposal.total_score,
+                   "overlap across commitment levels");
+        }
+    };
+    verify_projection(stg_tr);
+    if (base_tr.adjudication_mode == "ismcts_ucb") {
+        expect(base_tr.adjudicated.basis == ew4::search::Comparison::individual &&
+                   !base_tr.conditioned(base_tr.chosen_candidate_id).levels.front().value,
+               "adaptive evaluation cannot establish common support");
+    }
+
     // 3. Candidate-order invariance: reversing the candidate pool must yield identical directives and score.
     std::vector<JointCandidate> rev_pool = stg_tr.candidates;
     std::reverse(rev_pool.begin(), rev_pool.end());
@@ -1942,6 +1975,7 @@ void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
                tight_tr.nodes_evaluated <= 10 &&
                tight_tr.adjudication_mode == "staged_comparable_screen_fallback",
            "Tight budget must trigger explicit comparable screen fallback within 10 nodes");
+    verify_projection(tight_tr);
 
     // 5. Rejected-extra-candidate control: appending a clearly inferior regroup-all candidate must not flip winner.
     std::vector<JointCandidate> extra_pool = stg_tr.candidates;

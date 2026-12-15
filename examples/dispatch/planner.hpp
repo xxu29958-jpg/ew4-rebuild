@@ -49,6 +49,8 @@ struct Decision : search::SearchRecord<Offer> {
     std::vector<search::Panel> panels;
     void record(search::Trial trial) { trials.push_back(trial); }
     void record(search::Panel panel) { panels.push_back(panel); }
+    search::ConditionalPath<3> screen_path{};
+    search::ConditionalPath<3> conditioned(int slot) const;
     const Offer& winner() const { return candidates.at(chosen_candidate_id); }
     Command order() const { return {observation, turn, side, winner().loads}; }
 };

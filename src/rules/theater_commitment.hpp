@@ -37,4 +37,22 @@ inline CommitmentKey commitment_signature(const JointCandidate& candidate) {
     // once the complete directive set and optional entry intent match.
     return {std::move(directives), candidate.surge, lead == candidate.directives.end() ? -1 : lead->sector};
 }
+// Use the same sector order and first-maximum lead as commitment identity.
+// A level constrains the entire joint offer, never independent per-sector sums.
+inline int common_commitment_prefix(const CommitmentKey& a, const CommitmentKey& b) {
+    const auto& [left, surge_a, lead_a] = a;
+    const auto& [right, surge_b, lead_b] = b;
+    if (lead_a != lead_b) return 0;
+    if (left.size() != right.size()) return 1;
+    int matched = 5;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const auto& x = left[i];
+        const auto& y = right[i];
+        if (std::get<0>(x) != std::get<0>(y) || std::get<1>(x) != std::get<1>(y)) return 1;
+        if (std::get<2>(x) != std::get<2>(y)) matched = 2;
+        else if (matched > 2 && std::get<10>(x) != std::get<10>(y)) matched = 3;
+        else if (matched > 4 && x != y) matched = 4;
+    }
+    return matched == 5 && surge_a != surge_b ? 4 : matched;
+}
 } // namespace ew4::rules::theater_joint_detail

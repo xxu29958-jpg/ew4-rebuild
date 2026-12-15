@@ -35,6 +35,14 @@ static void release_invalid_reserves(TheaterDirective& dir, const CombatSnapshot
     });
 }
 
+search::ConditionalPath<5> JointDecisionTrace::conditioned(int slot) const {
+    if (adjudicated.basis != search::Comparison::shared) return {};
+    const auto reference = commitment_signature(candidates.at(slot));
+    return search::condition<5>(*this, slot, [&](const JointCandidate&, const JointCandidate& c) {
+        return common_commitment_prefix(reference, commitment_signature(c));
+    });
+}
+
 const JointCandidate* JointDecisionTrace::chosen() const {
     for (const auto& c : candidates) {
         if (c.id == chosen_candidate_id) return &c;

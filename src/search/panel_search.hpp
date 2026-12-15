@@ -615,14 +615,24 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         model.finish(c, tk.notes, tk.best_actor, true);
     }
 
-    // Select winner STRICTLY from the shared adjudication panel `adj_pool` (zero apples-to-oranges comparisons).
-    trace.chosen_candidate_id = *std::max_element(adj_pool.begin(), adj_pool.end(), [&](int a, int b) {
-        const auto &ca = candidates[static_cast<std::size_t>(a)];
-        const auto &cb = candidates[static_cast<std::size_t>(b)];
-        if (ca.total_score != cb.total_score) return ca.total_score < cb.total_score;
-        if (ca.base_score != cb.base_score) return ca.base_score < cb.base_score;
-        return canon_keys[static_cast<std::size_t>(a)] > canon_keys[static_cast<std::size_t>(b)];
-    });
+    // Both early preferences and final alternatives use the *final* common
+    // scores here. A discarded screen leader can have unsupported descendants.
+    const auto score = [&](int i) { return candidates[i].total_score; };
+    const auto prefer = [&](int i, int j) {
+        if (candidates[i].base_score != candidates[j].base_score)
+            return candidates[i].base_score > candidates[j].base_score;
+        return canon_keys[i] < canon_keys[j];
+    };
+    if constexpr (requires { trace.screen_path; model.common_prefix(canon_keys[0], canon_keys[0]); }) {
+        const int first = s1_pool.front();
+        trace.screen_path = maximize_completions<decltype(trace.screen_path)::depth>(adj_pool, first,
+            [&](int i) { return model.common_prefix(canon_keys[first], canon_keys[i]); }, score, prefer);
+        trace.chosen_candidate_id = trace.screen_path.levels.front().witness;
+    } else {
+        const auto best = maximize_completions<0>(adj_pool, -1, [](int) { return 0; }, score, prefer);
+        trace.chosen_candidate_id = best.levels.front().witness;
+    }
+    trace.adjudicated = {Comparison::shared, std::move(adj_pool)};
 }
 
 } // namespace ew4::search
