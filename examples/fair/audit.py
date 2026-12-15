@@ -210,7 +210,48 @@ def audit(exe):
     return dict(sorted(counters.items()))
 
 
+def check_terms(exe):
+    """Compare every legal payment, public strategy, best tie and value."""
+    wire, expected = [], []
+    counts = Counter()
+    for name, days in load_days().items():
+        for cash, wages in product(range(11), ((3, 4), (2, 2), (6, 1))):
+            market = Market(name, cash, wages, days)
+            direct, shared = project(market), project(market, reuse=True)
+            check(shared.offers == direct.offers, "lost an offer, message or outcome")
+            check(shared.nodes + shared.composed == direct.nodes <= 96, "ledger")
+            rejects(lambda: project(market, shared.nodes - 1, reuse=True))
+            counts["profiles"] += 1
+            counts["direct"] += direct.nodes
+            counts["fresh"] += shared.nodes
+            counts["composed"] += shared.composed
+            counts["max_fresh"] = max(counts["max_fresh"], shared.nodes)
+            counts["fits_48_direct"] += direct.nodes <= 48
+            counts["fits_48_shared"] += shared.nodes <= 48
+            for disclose in (False, True):
+                check(decide(direct, disclose) == decide(shared, disclose), "changed policy set")
+            paid = {}
+            for offer, study in direct.offers:
+                counts["policies"] += sum(1 for _ in product(*(m for _, m in study.menus)))
+                values = {(o.world, o.action): o.total // UNIT for o in study.outcomes}
+                if not offer.stall:
+                    paid = values
+                    continue
+                for (world, crew), net in values.items():
+                    if crew:
+                        wire.append(f"{values[world, 0]} {paid[world, 0]} {paid[world, crew]}")
+                        expected.append(str(net))
+    check(len(wire) == counts["composed"] > 0, "logical reads")
+    check(counts["fits_48_direct"] < counts["fits_48_shared"], "no additional complete projections")
+    proc = subprocess.run([exe, "--terms"], input="\n".join(wire)+"\n", capture_output=True,
+                          text=True, check=True, timeout=20)
+    check(proc.stdout.splitlines() == expected, "native terminal composition failed")
+    return dict(sorted(counts.items()))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
-    print(json.dumps(audit(parser.parse_args().checker.resolve()), sort_keys=True))
+    parser.add_argument("--terms", action="store_true")
+    args = parser.parse_args()
+    print(json.dumps((check_terms if args.terms else audit)(args.checker.resolve()), sort_keys=True))

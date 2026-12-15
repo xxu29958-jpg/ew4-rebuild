@@ -228,6 +228,19 @@ class StagedEvidence(unittest.TestCase):
         evidence = {"a": (3,7), "b": (3,7)}
         result = ledger(d, charges, panels, projections=evidence)
         self.assertEqual(result.values, {"a": (19,18), "b": (19,18)})
+        # Only the producer has a terminal query. Two reads do not give
+        # the source or the consumer any extra votes, credit or costs.
+        producer = charges[:4] + [replace(charges[4], composed_leaves=2)] + charges[5:]
+        run = PanelRun(d, tuple(producer), tuple(panels), evidence, terminal_counts={("a", 0): 2})
+        self.assertEqual(run.support(), result)
+        for proof in (None, {}, {("a", 0): True}, {("b", 0): 2}, {("a", 1): 2},
+                      {("a", 0): 1}, {("a", 0): 2, ("a", 1): 1}):
+            with self.assertRaises(ValueError):
+                replace(run, terminal_counts=proof).support()
+        for i in (0, 2, 5):
+            wrong = charges[:i] + [replace(charges[i], composed_leaves=2)] + charges[i+1:]
+            with self.assertRaises(ValueError):
+                replace(run, charges=tuple(wrong), terminal_counts={(charges[i].root, 0): 2}).support()
         for proof in (None, {}, {"a": 1}, {"a": 1, "b": 2}, {"a": None, "b": None}):
             with self.assertRaises(ValueError):
                 ledger(d, charges, panels, projections=proof)

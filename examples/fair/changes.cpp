@@ -2,6 +2,9 @@
 // payoffs, never any private state, market implementation or Python scores.
 #include "conditional_changes.hpp"
 #include "risk.hpp"
+#include "ordered_terms.hpp"
+#include <cmath>
+#include <string_view>
 
 #include <algorithm>
 #include <array>
@@ -68,10 +71,41 @@ void process(int batch, int count) {
     }
     std::cout << '\n';
 }
+// For the terminal-only check, each input is one new waiting value and
+// two paid values with and without the crew at a separate free stall.
+// The adapter has checked occupancy, response and credit for this atom.
+int compose() {
+    using Terms = ew4::algorithms::OrderedTerms;
+    int wait, count = 0;
+    while (std::cin >> wait) {
+        const int source = read_number(), assigned = read_number();
+        Terms current, effect;
+        const auto record = [](Terms& t, int booking, int crew, int baseline) {
+            Terms::Sum sum(0, &t, 2);
+            sum.begin(0);
+            sum += booking;
+            sum.begin(1);
+            sum += crew;
+            sum -= baseline;
+            sum.finish();
+        };
+        record(current, wait, 0, 0);
+        record(effect, source, assigned, source);
+        const auto value = current.substitute(1, effect);
+        if (!value) throw std::runtime_error("missing effect");
+        std::cout << std::llround(*value) << '\n';
+        ++count;
+    }
+    if (!std::cin.eof() || !count) throw std::runtime_error("missing orders");
+    return 0;
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--terms") return compose();
+        if (argc != 1) throw std::runtime_error("unknown option");
         int count = 0, batch = 0;
         while (std::cin >> count) process(batch++, count);
         if (!std::cin.eof() || batch == 0) throw std::runtime_error("bad input");

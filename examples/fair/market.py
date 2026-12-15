@@ -136,6 +136,48 @@ def alternatives(market, invitation, day, charge):
         yield notice, _settle(market, day, notice, crew)
 
 
+def terminal_values(market, charge, reuse):
+    """Paid effects live only for this market, this projection and their exact atom.
+
+    The crew earns the same net at an unoccupied stall as in the paid outside
+    option. Reply, available credit and current occupancy are checked afresh.
+    Never synthesize a settlement or use an average across days.
+    """
+    require(type(reuse) is bool, "bad reuse option")
+    paid = {}
+    for offer in menu(market):
+        charge()
+        invitation = reserve(market, offer)
+        panel = []
+        for world, day in enumerate(market.prior):
+            if not reuse or not offer.stall:
+                direct = tuple(alternatives(market, invitation, day, charge))
+                signal = direct[0][0].signal
+                gains = tuple((r.crew, r.gain(market), False) for _, r in direct)
+                if reuse:
+                    for crew, net, _ in gains:
+                        if crew:
+                            paid[world, crew] = net - gains[0][1]
+                panel.append((signal, gains))
+                continue
+            charge()
+            notice = reply(invitation, day)
+            wait = _settle(market, day, notice, 0).gain(market)
+            gains = [(0, wait, False)]
+            for crew in assignments(market, notice):
+                if not crew:
+                    continue
+                key = (world, crew)
+                if key in paid:
+                    gains.append((crew, wait + paid[key], True))
+                    continue
+                charge()
+                net = _settle(market, day, notice, crew).gain(market)
+                gains.append((crew, net, False))
+            panel.append((notice.signal, tuple(gains)))
+        yield offer, tuple(panel)
+
+
 class Fair:
     """A single event. Only a notice issued by this instance can advance the booking."""
     def __init__(self, market, realized, *, disclose=True):

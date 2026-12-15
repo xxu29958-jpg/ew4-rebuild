@@ -174,11 +174,17 @@ struct RelativeValue {
     double unopposed_cap, unopposed_scale;
     double credit_cap, credit_share, exchange_scale, exchange_cap;
 
-    void accumulate(double& total, int primary, double support, int rival, int initial, int initial_rival) const {
+    template<class Sum>
+    void accumulate(Sum& total, int primary, double support, int rival, int initial, int initial_rival) const {
         if (rival > 0) {
             const double available = static_cast<double>(primary) + support;
             const double ratio = LogContrast{available, static_cast<double>(rival), smoothing}.log_ratio();
-            total += amplitude * std::tanh(ratio * slope);
+            const double contrast = std::tanh(ratio * slope);
+            if constexpr (requires { total.add_product(amplitude, contrast); }) {
+                total.add_product(amplitude, contrast);
+            } else {
+                total += amplitude * contrast;
+            }
             total += std::clamp((available - rival) / difference_scale, -difference_cap, difference_cap);
         } else {
             total += std::min(unopposed_cap, static_cast<double>(primary) / unopposed_scale);

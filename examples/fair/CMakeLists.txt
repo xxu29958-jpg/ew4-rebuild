@@ -12,8 +12,10 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 endif()
 
 add_executable(fair_changes changes.cpp)
-target_link_libraries(fair_changes PRIVATE strategy_lab::search)
+target_link_libraries(fair_changes PRIVATE strategy_lab::search strategy_lab::algorithms)
 if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME fair_delegation COMMAND "${Python3_EXECUTABLE}" -B -I -S
              "${CMAKE_CURRENT_SOURCE_DIR}/audit.py" "$<TARGET_FILE:fair_changes>")
+    add_test(NAME fair_composition COMMAND "${Python3_EXECUTABLE}" -B -I -S
+             "${CMAKE_CURRENT_SOURCE_DIR}/audit.py" "$<TARGET_FILE:fair_changes>" --terms)
 endif()

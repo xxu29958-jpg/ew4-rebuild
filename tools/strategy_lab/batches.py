@@ -25,6 +25,7 @@ class Charge:
     value: int
     complete: bool
     shared_from: Hashable | None = None
+    composed_leaves: int = 0
 
     @property
     def followup_cost(self) -> int:
@@ -85,11 +86,16 @@ def integer_risk(values: Iterable[int]) -> tuple[int, int]:
 
 
 def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
-           projections: Mapping[Hashable, Hashable] | None = None, finish_started: bool = False) -> Support:
+           projections: Mapping[Hashable, Hashable] | None = None, finish_started: bool = False,
+           terminal_counts: Mapping[tuple[Hashable, int], int] | None = None) -> Support:
     """Check screens, nested cohorts, contiguous billing and fixed-stage fallback.
 
     For shared rows the caller must independently certify equal raw projections
     on every column in this decision. Never infer equality from the scores.
+    For composed terminal values, provide the adapter's independently
+    checked count by (root, draw) for producers only. These are neither
+    fresh transitions nor extra observations. Never estimate them from
+    a lower bill or a repeat of the same score.
     Paid work on a failed batch includes its completed members. A full fourth
     step can also be unused if it did not upgrade every third-step draw.
     Both remain in total charges. Neither enters the returned values.
@@ -110,8 +116,16 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     limit = items[0].limit
     cursor = 0
     paid, visits, stages = Counter(), Counter(), Counter()
+    verified = {} if terminal_counts is None else dict(terminal_counts)
+    for value in verified.values():
+        _ints(value)
+        _check(value > 0, "invalid effect count")
     for t in items:
-        _ints(t.stage, t.draw, t.before, t.after, t.limit, t.reused, t.value)
+        _ints(t.stage, t.draw, t.before, t.after, t.limit, t.reused, t.value, t.composed_leaves)
+        if t.composed_leaves:
+            _check(t.stage == 4 and t.shared_from is None and t.before < t.limit and
+                   verified.pop((t.root, t.draw), None) == t.composed_leaves,
+                   "unproven terminal effect")
         _check(type(t.complete) is bool and t.root in available and t.stage in (0, 3, 4), "unknown charge")
         cap = d.budget if t.stage == 4 and finish_started else limit
         _check(cursor == t.before <= t.after <= t.limit == cap <= d.budget, "invalid cursor")
@@ -120,6 +134,7 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
         stages[t.stage] += t.after - cursor
         visits[t.root] += t.complete
         cursor = t.after
+    _check(not verified, "unused terminal effect")
     _check(tuple(stages[i] for i in (0, 3, 4)) == d.spent, "unbalanced phase costs")
     for e in d.entries:
         _check((paid[e.key], visits[e.key]) == (e.cost, e.visits), "unbalanced root costs or visits")
@@ -217,10 +232,11 @@ class PanelRun:
     batches: tuple[Batch, ...]
     projections: Mapping | None = None
     finish_started: bool = False
+    terminal_counts: Mapping | None = None
 
     def support(self) -> Support:
         return ledger(self.decision, self.charges, self.batches, projections=self.projections,
-                      finish_started=self.finish_started)
+                      finish_started=self.finish_started, terminal_counts=self.terminal_counts)
 
 
 @dataclass(frozen=True)

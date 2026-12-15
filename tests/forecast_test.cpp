@@ -1,5 +1,6 @@
 #include "adversary.hpp"
 #include "forecast.hpp"
+#include "ordered_terms.hpp"
 
 #include <initializer_list>
 #include <iostream>
@@ -10,6 +11,58 @@ namespace {
 using namespace ew4;
 void require(bool ok) {
     if (!ok) throw std::runtime_error("contest or continuation");
+}
+
+void component_replay() {
+    using Steps = algorithms::OrderedTerms;
+    const auto record = [](Steps& p, double initial, double a, double b, bool duplicate = false) {
+        Steps::Sum s(initial, &p, 3);
+        s.begin(11);
+        s += a;
+        s.begin(12);
+        s += b;
+        s.begin(duplicate ? 12 : 13);
+        s -= .5;
+        return s.finish();
+    };
+    Steps x, y, no;
+    record(x, 1, 0, -.5);
+    record(y, 1, .25, -0x1p-54);
+    const auto both = x.substitute(12, y);
+    // A recombined sum differs from adding a delta after rounding.
+    require(both && *both == .5 && std::lround(*both) == 1 && std::lround(.5 - 0x1p-54) == 0);
+    require(!x.substitute(12, no) && !x.substitute(99, y));
+    record(y, 1, 1, 0, true);
+    require(!x.substitute(12, y));
+    record(y, 2, 0, 1);
+    require(!x.substitute(12, y));
+    record(y, 1, -.5, -.5);
+    require(std::lround(x.substitute(11, y).value()) == -1);
+    Steps::Sum unpaid(1, &y, 1);
+    unpaid.begin(11);
+    unpaid += 42;
+    require(!x.substitute(11, y));
+
+    // The same operands sit on opposite sides of a half point with
+    // separate and contracted arithmetic. Follow this build's evaluator.
+    volatile double weight = 1 + 0x1p-27, operand = (1 - 0x1p-27) * 0x1p-53;
+    double reference = 1 + 0x1p-52;
+    reference += weight * operand;
+    reference -= .5 + 0x1p-51;
+    const auto weighted = [&](Steps& p, double a, double b) {
+        Steps::Sum acc(1, &p, 3);
+        acc.begin(1);
+        acc += a;
+        acc.begin(2);
+        acc.add_product(weight, b);
+        acc.begin(3);
+        acc -= .5 + 0x1p-51;
+        return acc.finish();
+    };
+    weighted(x, 0x1p-52, 1);
+    weighted(y, 2, operand);
+    require(x.substitute(2, y).value() == reference);
+    require(weighted(no, 0x1p-52, operand) == reference);
 }
 
 void identical_requests() {
@@ -229,6 +282,7 @@ void adversary() {
 } // namespace
 
 int main() {
+    component_replay();
     feature_transforms();
     completion();
     adversary();

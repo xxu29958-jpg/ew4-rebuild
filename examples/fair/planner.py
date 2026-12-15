@@ -6,7 +6,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "tools")]
-from market import Offer, alternatives, menu, reserve  # noqa: E402
+from market import Offer, terminal_values  # noqa: E402
 from strategy_lab.continuation import WorldSet  # noqa: E402
 from strategy_lab.recourse import Observation, Payoff, Study, solve_independent  # noqa: E402
 
@@ -19,9 +19,10 @@ LIMIT = 96
 class Table:
     offers: tuple[tuple[Offer, Study], ...]
     nodes: int
+    composed: int = 0
 
 
-def project(market, cap=LIMIT):
+def project(market, cap=LIMIT, *, reuse=False):
     """One joint experiment. Both information treatments use these same paid outcomes."""
     if type(cap) is not int or not 0 <= cap <= LIMIT:
         raise ValueError("bad projection cap")
@@ -35,21 +36,19 @@ def project(market, cap=LIMIT):
 
     scope = WorldSet(market, "organizer", "one fair v1, uniform", tuple(range(len(market.prior))))
     result = []
-    for offer in menu(market):
-        charge()
-        invitation = reserve(market, offer)
+    composed = 0
+    for offer, panel in terminal_values(market, charge, reuse):
         observations, menus, payoffs = [], {}, []
-        for world, day in enumerate(market.prior):
-            choices = tuple(alternatives(market, invitation, day, charge))
-            signal = choices[0][0].signal
-            actions = tuple(r.crew for _, r in choices)
+        for world, (signal, gains) in enumerate(panel):
+            actions = tuple(crew for crew, _, _ in gains)
+            composed += sum(shared for _, _, shared in gains)
             if menus.setdefault(signal, actions) != actions:
                 raise ValueError("private feasibility reveals the world")
             observations.append(Observation(world, signal, 1))
-            payoffs.extend(Payoff(world, r.crew, r.gain(market) * UNIT) for _, r in choices)
+            payoffs.extend(Payoff(world, crew, gain * UNIT) for crew, gain, _ in gains)
         study = Study(scope, tuple(observations), tuple(sorted(menus.items())), tuple(payoffs))
         result.append((offer, study))
-    return Table(tuple(result), used)
+    return Table(tuple(result), used, composed)
 
 
 @dataclass(frozen=True, order=True)

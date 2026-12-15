@@ -33,10 +33,12 @@ def play(market, day, policy, disclose):
     return message, fair.deploy(message, policy.respond(message))
 
 
-def sample(market, day):
-    table = project(market)
+def sample(market, day, *, reuse=False):
+    table = project(market, reuse=reuse)
     result = {"market": market.name, "treasury": market.treasury, "wages": market.wages,
               "projections": table.nodes}
+    if reuse:
+        result["composed"] = table.composed
     for public in (False, True):
         choice = decide(table, public)
         message, settled = play(market, day, choice.first, public)
@@ -55,9 +57,10 @@ if __name__ == "__main__":
     parser.add_argument("--wages", type=int, nargs=2, default=(3, 4))
     parser.add_argument("--day", type=int, choices=range(1, 7), default=1,
                         help="Realized atom for settlement only. Does not enter planning.")
+    parser.add_argument("--reuse", action="store_true", help="Reuse paid independent crew effects.")
     args = parser.parse_args()
     days = load_days(args.days)
     if args.market not in days:
         parser.error("unknown market")
     selected = Market(args.market, args.cash, tuple(args.wages), days[args.market])
-    print(json.dumps(sample(selected, args.day - 1), indent=2))
+    print(json.dumps(sample(selected, args.day - 1, reuse=args.reuse), indent=2))
