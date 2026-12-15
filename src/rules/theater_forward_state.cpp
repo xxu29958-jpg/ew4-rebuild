@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <set>
+#include <map>
 #include <tuple>
 #include <utility>
 
@@ -416,12 +416,8 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
                 ? s.depth_fallback_tile
                 : (s.depth_fallback_tile >= 0 ? s.depth_fallback_tile : s.summary.key_city);
         st.interrupted_link_tile = s.interrupted_link_tile;
-        st.lead_own_unit_id = s.lead_own_unit_id;
-        st.lead_own_tile = s.lead_own_tile;
-        st.lead_own_movement = s.lead_own_movement;
-        st.land_lead_unit_id = s.land_lead_unit_id;
-        st.land_lead_tile = s.land_lead_tile;
-        st.land_lead_movement = s.land_lead_movement;
+        st.local_roster = s.local_roster;
+        st.bind_leaders(s.leaders);
         st.lead_enemy_unit_id = s.lead_enemy_unit_id;
         st.lead_enemy_tile = s.lead_enemy_tile;
         st.lead_enemy_strength = s.lead_enemy_strength;
@@ -493,7 +489,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             ssf.initial_enemy_strength = ssf.state.enemy_strength;
         }
     }
-    std::set<std::uint64_t> committed;
+    std::map<std::uint64_t, int> committed; // Single assigned sector per validated formation.
 
     const bool track_source = world.use_bayesian_eval && (defs.ai_ablation.operator_trial.reinforcement(country) & 16);
 
@@ -551,7 +547,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             }
         }
         for (const auto rid : dir.assigned_reserves) {
-            committed.insert(rid);
+            committed.emplace(rid, dir.sector);
             const auto found = by_id.find(rid);
             if (found == by_id.end()) continue;
             const auto& res = found->second;
@@ -945,6 +941,24 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             const int support = sector.coalition_reserve_strength;
             world.command_coordination += sector.coalition.value * std::min(100, organic + support) / 100 +
                                           std::min(20, support / 8);
+        }
+    }
+    // A plan's departure cannot rewrite the decision-time distance used to
+    // assess its prior order. Rebind only the subsequent response world.
+    if (active && !committed.empty()) {
+        for (auto& sector : world.sectors) {
+            const auto left = [&](std::uint64_t id) {
+                const auto pos = committed.find(id);
+                return pos != committed.end() && pos->second != sector.sector;
+            };
+            if (!left(sector.lead_own_unit_id) && !left(sector.land_lead_unit_id)) continue;
+            SectorLeaders remaining;
+            for (const auto& unit : sector.local_roster) {
+                if (left(unit.identity)) continue;
+                const auto& own = *board.tiles[unit.tile].unit;
+                remaining.consider(unit, defs.armies.at(own.definition_index).movement);
+            }
+            sector.bind_leaders(remaining);
         }
     }
     const int base_world_score = evaluate_abstract_world(world, defs, country, nation);

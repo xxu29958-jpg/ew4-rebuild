@@ -113,32 +113,12 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         sec_own_units[static_cast<std::size_t>(s)].push_back(OwnUnitEntity{
                             tile, s, cell.unit->identity, cell.unit->strength, cell.unit->maximum_strength, cat,
                             cell.unit->equipment, cell.unit->turns_isolated > 0, cell.unit->transported});
+                        sec.leaders.consider(sec_own_units[static_cast<std::size_t>(s)].back(), army.movement);
                         if (cat == ArmyCategory::navy || cell.unit->transported) sec.has_naval_force = true;
-                        if (cat != ArmyCategory::navy && cat != ArmyCategory::fort) {
-                            sec.has_land_force = true;
+                        if (cat != ArmyCategory::navy && cat != ArmyCategory::fort) sec.has_land_force = true;
+                        if ((cat != ArmyCategory::navy && cat != ArmyCategory::fort) || cell.unit->transported)
                             sec.land_own_strength = sat_add_int(sec.land_own_strength, cell.unit->strength);
-                            if (cell.unit->strength > sec.land_lead_strength) {
-                                sec.land_lead_strength = cell.unit->strength;
-                                sec.land_lead_unit_id = cell.unit->identity;
-                                sec.land_lead_tile = tile;
-                                sec.land_lead_movement = std::max(1, army.movement);
-                            }
-                        } else if (cell.unit->transported) {
-                            sec.land_own_strength = sat_add_int(sec.land_own_strength, cell.unit->strength);
-                            if (cell.unit->strength > sec.land_lead_strength) {
-                                sec.land_lead_strength = cell.unit->strength;
-                                sec.land_lead_unit_id = cell.unit->identity;
-                                sec.land_lead_tile = tile;
-                                sec.land_lead_movement = std::max(1, army.movement);
-                            }
-                        }
                         if (sec.summary.player_owned) player_unit_tiles.push_back(tile);
-                        if (cat != ArmyCategory::fort && cell.unit->strength > sec.lead_own_strength) {
-                            sec.lead_own_strength = cell.unit->strength;
-                            sec.lead_own_unit_id = cell.unit->identity;
-                            sec.lead_own_tile = tile;
-                            sec.lead_own_movement = std::max(1, army.movement);
-                        }
                     }
                 }
                 if (cell.country == id && cell.construction && cell.construction->type != 4 && geo_sector >= 0 && geo_sector < sector_count) {
@@ -973,6 +953,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     static_cast<double>(pred_urg.friendly_attrition_mean) * 18.0));
                 sec.summary.urgency = std::max(0, sec.summary.urgency + scsa_urg_adj);
             }
+            // Keep the already prepared order for local replacements, without
+            // copying rosters into individual sampled worlds.
+            if (CandidateDecision::active(country) && !sec.summary.player_owned)
+                sec.local_roster = std::move(sec_own_units[si]);
             active.push_back(std::move(sec));
         }
     }

@@ -1393,7 +1393,7 @@ std::vector<SubFrontFeatureSample> extract_theater_combat_samples(
                 miss = dir_it->second.mission;
             }
 
-            const int hex_speed = std::max(2, sec.lead_own_movement / 2);
+            const int hex_speed = std::max(2, sec.leaders.field.movement / 2);
             const int march_turns = std::max(1, (sf.best_target_distance + hex_speed - 1) / hex_speed);
             const int other_foe =
                 (n_sf == 2) ? sec.summary.subfronts[static_cast<std::size_t>(1 - k)].enemy_strength : 0;

@@ -4,6 +4,7 @@
 #include "rules/commander_synergy.hpp"
 #include "rules/ai_allegiance.hpp"
 
+#include <algorithm>
 #include <memory>
 
 namespace ew4::rules::theater_search {
@@ -43,6 +44,30 @@ struct CoalitionObjective {
     bool naval = false;
 };
 
+// The same field and land eligibility and first-in-roster tie rule apply at
+// preparation and after transfers. Inputs are already restricted to this
+// country's own formations. No map scan or enemy information is needed.
+struct SectorLeaders {
+    struct Lead {
+        std::uint64_t id = 0;
+        int tile = -1;
+        int movement = 2;
+        int strength = 0;
+
+        void consider(const ScsaOwnUnit& unit, int speed) {
+            if (unit.strength > strength)
+                *this = {unit.identity, unit.tile, std::max(1, speed), unit.strength};
+        }
+    };
+    Lead field, land;
+
+    void consider(const ScsaOwnUnit& unit, int speed) {
+        if (unit.category != ArmyCategory::fort) field.consider(unit, speed);
+        if (unit.transported || (unit.category != ArmyCategory::navy && unit.category != ArmyCategory::fort))
+            land.consider(unit, speed);
+    }
+};
+
 struct SectorData {
     CoalitionObjective coalition{};
     SectorCommanderInfluence commander{};
@@ -73,15 +98,9 @@ struct SectorData {
     int depth_fallback_value = 0;
     int depth_fallback_tile = -1;
     int interrupted_link_tile = -1;
-    std::uint64_t lead_own_unit_id = 0;
-    int lead_own_tile = -1;
-    int lead_own_movement = 2;
-    int lead_own_strength = 0;
+    SectorLeaders leaders{};
+    std::vector<ScsaOwnUnit> local_roster{};
     int land_own_strength = 0;
-    std::uint64_t land_lead_unit_id = 0;
-    int land_lead_tile = -1;
-    int land_lead_movement = 2;
-    int land_lead_strength = 0;
     std::uint64_t lead_enemy_unit_id = 0;
     int lead_enemy_tile = -1;
     int lead_enemy_movement = 2;

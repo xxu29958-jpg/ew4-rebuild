@@ -1,6 +1,7 @@
 #pragma once
 #include "rules/theater_ismcts.hpp"
 #include "search/adversary.hpp"
+#include <span>
 
 namespace ew4::rules::theater_search {
 constexpr std::uint64_t kSyntheticGhostBit = (std::uint64_t{1} << 62);
@@ -31,6 +32,16 @@ struct AbstractSectorState {
     int coalition_reserve_strength = 0;
     const SectorCommanderInfluence *commander =
         nullptr; // Borrowed from the immutable sector input throughout this search.
+    std::span<const ScsaOwnUnit> local_roster{}; // Same lifetime as commander.
+    void bind_leaders(const SectorLeaders& leads) noexcept {
+        lead_own_unit_id = leads.field.id;
+        lead_own_tile = leads.field.tile;
+        lead_own_movement = leads.field.movement;
+        land_lead_unit_id = leads.land.id;
+        land_lead_tile = leads.land.tile;
+        land_lead_movement = leads.land.movement;
+    }
+
     // Same lifetime as commander. SCSA assigns units before choosing its final anchors.
     const decltype(SectorData::subfront_own_unit_ids)* own_fronts = nullptr;
     int lead_enemy_strength = 0;

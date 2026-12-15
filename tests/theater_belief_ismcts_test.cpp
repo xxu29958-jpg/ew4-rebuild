@@ -22,6 +22,7 @@
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_joint_internal.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
@@ -1396,6 +1397,111 @@ void test_retarget_site_prior(const CombatDefinitions& defs) {
     expect(!sector[0] && !sector[1] && !line[0] && !line[1], "Invalidate each level independently");
 }
 
+void test_leaders_after_departures(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    using namespace theater_joint_detail;
+    auto game = make_grid_state(12, 5, {24, 34});
+    auto& board = game.position;
+    place_city(game, 0, 24, 0, 3, 0, 0);
+    place_city(game, 0, 34, 0, 3, 0, 0);
+    const auto lead = place_unit(game, 0, 25, 0, 138, 0);
+    const auto next = place_unit(game, 0, 26, 1, 105, 0);
+    const auto last = place_unit(game, 0, 27, 0, 105, 0);
+    const auto fort = place_unit(game, 0, 12, 4, 195, 0);
+    const std::vector<ReserveUnit> pool{{25, lead, 0, ArmyCategory::infantry, 138, 8},
+                                        {26, next, 0, defs.armies.at(1).category, 105, 10},
+                                        {27, last, 0, ArmyCategory::infantry, 105, 8}};
+    const auto ids = index_reserves(pool);
+    const auto before = game;
+    auto check = [&](int seat, int destination, std::vector<std::uint64_t> departed,
+                     std::uint64_t remaining, int tile) {
+        CandidateDecision active(seat, true);
+        const auto visible = compute_theater_visibility(board, defs, 0);
+        const auto belief = build_theater_belief_state(board, defs, game.battle, 0, visible);
+        ReachabilityCache routes(board, defs, visible, 4);
+        const auto topology = theater_connectivity(board);
+        const auto sectors = build_sector_summaries(board, defs, game.battle, 0, pool, visible, belief, routes, *topology);
+        const auto initial = build_initial_world(board, defs, 0, sectors, {topology, &topology->land});
+        const auto* source = initial.find(0);
+        expect(source && source->lead_own_unit_id == lead && source->land_lead_unit_id == lead,
+               "The strongest field unit must lead before the transfer");
+        TheaterDirective order;
+        order.sector = destination;
+        order.target = destination ? 34 : 24;
+        order.mission = FrontMission::defend;
+        order.assigned_reserves = std::move(departed);
+        std::vector<std::string> notes;
+        int penalty = 0;
+        SimulatedReaction rx;
+        rx.world = simulate_friendly_action_on_world(board, defs, 2, 0, visible, initial, pool, ids, routes, {},
+                                                     {order}, penalty, notes).first;
+        rx.response.target_sector = 0;
+        rx.response.kind = "cut_supply";
+        auto& home = *rx.world.find(0);
+        const bool enabled = CandidateDecision::built && seat == 0;
+        const auto actor = enabled ? remaining : lead;
+        const int at = enabled ? tile : 25;
+        expect(home.lead_own_unit_id == actor && home.land_lead_unit_id == actor &&
+                   home.lead_own_tile == at && home.land_lead_tile == at && actor != fort,
+               "A departing unit cannot represent a home response, even with nonzero garrison strength");
+        expect(source->lead_own_unit_id == lead && source->lead_own_tile == 25,
+               "A sibling must see the unchanged decision-time leader");
+        home.interrupted_link_tile = 24;
+        auto& line = home.sim_subfronts[static_cast<std::size_t>(home.primary_subfront)];
+        home.supply_cut = line.supply_cut = true;
+        home.supply_health = line.state.supply_health = 35;
+        int spent = 0;
+        std::vector<CounteractionOutcome> responses;
+        simulate_best_friendly_counteraction(board, defs, 0, routes, rx, board.countries.at(0), {}, spent, &responses);
+        expect(responses.front().bound_unit_id == actor && responses.front().from_tile == at,
+               "Holding with no local mobile unit cannot name a departed one");
+        bool repaired = false;
+        for (const auto& option : responses) {
+            if (option.kind != "restore_link") continue;
+            expect(actor && option.bound_unit_id == actor && option.from_tile == at && option.to_tile == 24,
+                   "Only the remaining local leader may supply the projected route");
+            repaired = true;
+        }
+        expect(repaired == bool(actor), "A legal replacement must retain its response");
+    };
+    check(1, 1, {lead, next, last}, 0, -1);
+    check(0, 0, {lead}, lead, 25);
+    check(0, 1, {next}, lead, 25);
+    check(0, 1, {lead}, next, 26);
+    check(0, 1, {lead, next}, last, 27);
+    check(0, 1, {next, lead}, last, 27);
+    check(0, 1, {lead, next, last}, 0, -1);
+    expect(game == before, "A reply forecast cannot commit the transfer");
+    // A ship may lead a mixed sector while the strongest land unit
+    // independently supplies the fallback. Retire just the assigned role.
+    if (CandidateDecision::built) {
+        CandidateDecision active(0, true);
+        board.tiles[13].terrain_id = 1;
+        const auto ship = place_unit(game, 0, 13, 3, 165, 0);
+        auto mixed = pool;
+        mixed.push_back({13, ship, 0, ArmyCategory::navy, 165, 10});
+        const auto visible = compute_theater_visibility(board, defs, 0);
+        const auto belief = build_theater_belief_state(board, defs, game.battle, 0, visible);
+        ReachabilityCache routes(board, defs, visible, 4);
+        const auto topology = theater_connectivity(board);
+        const auto sectors = build_sector_summaries(board, defs, game.battle, 0, mixed, visible, belief, routes, *topology);
+        const auto initial = build_initial_world(board, defs, 0, sectors, {topology, &topology->land});
+        expect(initial.find(0)->lead_own_unit_id == ship && initial.find(0)->land_lead_unit_id == lead,
+               "A mixed roster has different field and land anchors");
+        TheaterDirective order;
+        order.sector = 1;
+        order.target = 34;
+        order.assigned_reserves = {lead};
+        std::vector<std::string> notes;
+        int penalty = 0;
+        const auto after = simulate_friendly_action_on_world(board, defs, 2, 0, visible, initial, mixed,
+            index_reserves(mixed), routes, {}, {order}, penalty, notes).first;
+        expect(after.find(0)->lead_own_unit_id == ship && after.find(0)->land_lead_unit_id == next &&
+                   after.find(0)->land_lead_movement == defs.armies.at(1).movement,
+               "Change only the land lead and use the replacement's own mobility");
+    }
+}
+
 void test_restore_supply_local_strength(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(10, 6, {20, 26});
@@ -1411,8 +1517,7 @@ void test_restore_supply_local_strength(const CombatDefinitions& defs) {
     src.summary.subfront_count = 1;
     src.summary.subfronts[0].own_strength = 100;
     src.subfront_own_unit_ids[0].emplace_back(unit, 100);
-    src.lead_own_unit_id = unit;
-    src.lead_own_tile = 21;
+    src.leaders.field = {unit, 21, 2, 100};
     auto check = [&](int seat, int own, int foe, int mobile, int cursor, bool expect_option, bool repaired) {
         CandidateDecision active(seat, true);
         SimulatedReaction rx;
@@ -3472,6 +3577,7 @@ int main(int argc, char** argv) {
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
         run("test_restore_supply_probe_budget", test_restore_supply_probe_budget);
+        run("test_leaders_after_departures", test_leaders_after_departures);
         run("test_restore_supply_local_strength", test_restore_supply_local_strength);
         run("test_order_time_threat", test_order_time_threat);
         run("test_funded_support", test_funded_support);
