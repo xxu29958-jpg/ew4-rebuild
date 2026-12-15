@@ -492,8 +492,13 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     const int sec_id = reaction.response.target_sector;
     const auto* sec = reaction.world.find(sec_id);
     const int default_to = sec ? (sec->key_city_tile >= 0 ? sec->key_city_tile : sec->target_tile) : -1;
+    // Preserve the no-op value even when the projected loss leaves no actor
+    // to name. Other sectors and the pre-reaction withdrawal remain available.
+    const bool active = CandidateDecision::active(country);
+    const bool holds = sec && (!active || sec->own_strength > 0);
     CounteractionOutcome best{"hold_line", reaction.world, reaction.post_reaction_eval,
-                              sec ? sec->lead_own_unit_id : 0, sec ? sec->lead_own_tile : -1, sec ? sec->lead_own_tile : -1, 1};
+                              holds ? sec->lead_own_unit_id : 0, holds ? sec->lead_own_tile : -1,
+                              holds ? sec->lead_own_tile : -1, 1};
     if (alternatives) alternatives->push_back(best);
     auto consider = [&](CounteractionOutcome option) {
         if (alternatives) alternatives->push_back(option);
@@ -659,6 +664,8 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         //  - Honestly trades forward city hold probability (p_front_hold reduced, key_city_held = false)
         if (bayes) {
             const auto& pri_ro = sec->sim_subfronts[static_cast<std::size_t>(sec_pri_idx)];
+            // This alternative withdraws the line before the forecast loss.
+            if (active && pri_ro.pre_reaction_own_strength <= 0) return;
             const auto& geom = pri_ro.state.geometry;
             const bool real_rear_depth =
                 geom.strategic_depth_hexes >= 2 && geom.fallback_corridor_width >= 2 && geom.depth_fallback_tile >= 0;
@@ -732,13 +739,14 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         if (sec->supply_cut) {
             // Unassigned units are already part of this sector. Their starting
             // roster cannot pay twice or replenish losses in the response.
-            const bool active = CandidateDecision::active(country);
             const std::int64_t available = static_cast<std::int64_t>(sec->own_strength) +
                                            (active ? 0 : sec->uncommitted_reserve_strength);
             const bool funded = available >= sec->enemy_strength / 2;
             const int link_to = sec->interrupted_link_tile >= 0 ? sec->interrupted_link_tile : default_to;
             if (active) {
-                if (!funded) return;
+                // With pressure zero or one the integer threshold is zero.
+                // A route still requires a surviving local detachment.
+                if (available <= 0 || !funded) return;
                 // Both the preferred and allowed fallback source must be
                 // excluded without pathfinding. A real route miss stays paid.
                 const auto excluded = [&](int from) {

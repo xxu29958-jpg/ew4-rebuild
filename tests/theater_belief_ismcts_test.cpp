@@ -1502,6 +1502,74 @@ void test_leaders_after_departures(const CombatDefinitions& defs) {
     }
 }
 
+void test_empty_response_and_prior_withdrawal(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(10, 6, {20, 26});
+    auto& board = game.position;
+    place_city(game, 0, 20, 0, 3, 0, 0);
+    const auto local = place_unit(game, 0, 21, 0, 100, 0);
+    const auto donor = place_unit(game, 0, 25, 0, 80, 1);
+    const auto visible = compute_theater_visibility(board, defs, 0);
+    ReachabilityCache routes(board, defs, visible, 4);
+
+    auto options = [&](int seat, int prior, int remaining, bool help, bool cut) {
+        CandidateDecision active(seat, true);
+        SimulatedReaction rx;
+        rx.response.target_sector = 0;
+        rx.response.kind = cut ? "cut_supply" : "counterattack";
+        rx.post_reaction_eval = 51;
+        rx.world.sectors.resize(2);
+        auto& home = rx.world.sectors.front();
+        home.sector = 0;
+        home.lead_own_tile = 21;
+        home.lead_own_unit_id = local;
+        home.key_city_tile = home.interrupted_link_tile = 20;
+        auto& line = home.sim_subfronts[0];
+        line.pre_reaction_own_strength = home.pre_reaction_own_strength = prior;
+        line.state.own_strength = home.own_strength = remaining;
+        line.state.enemy_strength = home.enemy_strength = 1;
+        line.state.supply_health = home.supply_health = 32;
+        line.supply_cut = home.supply_cut = cut;
+        line.state.geometry.depth_fallback_tile = 20;
+        line.state.geometry.fallback_corridor_width = 2;
+        line.state.geometry.strategic_depth_hexes = 3;
+        line.key_city_held = false;
+        auto& source = rx.world.sectors.back();
+        source.sector = 1;
+        if (help) {
+            source.best_uncommitted_unit_id = donor;
+            source.best_uncommitted_tile = 25;
+            source.uncommitted_reserve_strength = source.own_strength = 80;
+            source.sim_subfronts[0].initial_own_strength = source.sim_subfronts[0].state.own_strength = 80;
+        }
+        int paid = 0;
+        std::vector<CounteractionOutcome> choices;
+        simulate_best_friendly_counteraction(board, defs, 0, routes, rx, board.countries.at(0), {}, paid, &choices);
+        expect(choices.front().kind == "hold_line" && choices.front().post_counter_eval == 51 &&
+                   choices.front().world.sectors[0].own_strength == remaining,
+               "No additional order preserves the original projected state and score");
+        return std::pair{paid, std::move(choices)};
+    };
+    const auto [spent, withdrawn] = options(0, 100, 0, true, false);
+    const auto& hold = withdrawn.front();
+    if (CandidateDecision::built) {
+        expect(hold.bound_unit_id == 0 && hold.from_tile == -1 && hold.to_tile == -1,
+               "A zero-strength projected hold cannot certify a next unit or route");
+        expect(spent == 2 && withdrawn.size() == 3 && withdrawn[1].kind == "counter_reinforce" &&
+                   withdrawn[1].bound_unit_id == donor && withdrawn[2].kind == "depth_fallback" &&
+                   withdrawn[2].bound_unit_id == local && withdrawn[2].world.find(0)->own_strength > 0,
+               "Retain the external donor and the earlier withdrawal despite projected losses");
+        const auto [empty_cost, empty] = options(0, 0, 0, false, true);
+        expect(empty_cost == 0 && empty.size() == 1 && !empty.front().bound_unit_id,
+               "An absent force can neither withdraw nor reopen a link against a single point of pressure");
+    } else {
+        expect(hold.bound_unit_id == local, "The closed build preserves the original prediction");
+    }
+    expect(options(1, 100, 0, false, false).second.front().bound_unit_id == local &&
+               options(0, 100, 1, false, true).second.front().bound_unit_id == local,
+           "Other seats and positive local strength preserve the original representative");
+}
+
 void test_restore_supply_local_strength(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(10, 6, {20, 26});
@@ -3578,6 +3646,7 @@ int main(int argc, char** argv) {
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
         run("test_restore_supply_probe_budget", test_restore_supply_probe_budget);
         run("test_leaders_after_departures", test_leaders_after_departures);
+        run("test_empty_response_and_prior_withdrawal", test_empty_response_and_prior_withdrawal);
         run("test_restore_supply_local_strength", test_restore_supply_local_strength);
         run("test_order_time_threat", test_order_time_threat);
         run("test_funded_support", test_funded_support);
