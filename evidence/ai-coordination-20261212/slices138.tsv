@@ -1,0 +1,9 @@
+split	cases	policy	used	u_won	diff	no	zero	fewer	obs	drop	dropgroup	reduced	increased	hits	hitsU	invalid	newwinner	seenU	lostinc	lostincU	new_drops	saved	alost	avalid_lost	avalid_gained	avalid_full	ashallower	anew_cut	adiff	xlost	xvalid_lost	xvalid_gained	xvalid_full	xshallower	xnew_cut	xdiff
+dev	132	current	12665	24	12	190	0	126	1165	31	23	0	0	599	104	4	0	132	0	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+dev	132	equal	12662	23	10	190	0	117	1175	8	5	8	44	635	108	5	3	132	0	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+dev	132	paid	12664	20	8	190	0	105	1207	80	54	61	23	561	88	5	12	132	0	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+dev	132	certified	12664	20	8	190	0	105	1207	80	54	61	23	561	88	5	12	132	0	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+hidden	264	current	25319	45	21	347	0	267	2306	56	44	0	0	1237	208	27	0	264	0	0	0	0	553	16	3	2081	121	94	155	0	0	0	2306	0	0	0
+hidden	264	equal	25316	44	18	347	0	252	2325	18	11	18	75	1294	216	29	6	264	0	0	18	56	534	17	3	2099	84	53	189	0	0	0	2306	18	5	176
+hidden	264	paid	25317	46	15	347	0	218	2390	146	99	117	44	1164	174	27	19	264	0	0	117	27	496	16	3	2138	200	171	273	2	0	0	2304	125	113	229
+hidden	264	certified	25317	46	15	347	0	218	2390	146	99	117	44	1164	174	27	19	264	0	0	117	27	496	16	3	2138	200	171	273	2	0	0	2304	125	113	229

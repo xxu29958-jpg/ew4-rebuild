@@ -154,7 +154,34 @@ def paths():
     reject(lambda: replace(missing, spent=(0, 0, 1)))
 
 
+def slices():
+    from strategy_lab.slices import minimax_gap, simulate
+    require([minimax_gap(n, 96) for n in range(1, 9)] == [0, 24, 28, 29, 30, 30, 31, 31])
+    for n in range(1, 9):
+        require(minimax_gap(n, 3 * n) == 2 * n - 2)
+        for b in range(3 * n, 97):
+            for policy in ("paid", "certified"):
+                sample = simulate((b + 1,) + (1,) * (n - 1), b, policy=policy)
+                require(sample.water_level == b + 1 - n and sample.finished == n - 1)
+                require(sample.gap == minimax_gap(n, b) and sum(sample.paid) <= b)
+    require(simulate([20, 1], 20, policy="equal").gap == 9)
+    require(simulate([20, 1], 20).gap == 5)
+    require(simulate([1, 3], 12).water_level == 12)
+    require(simulate([4, 4], 9).finished == 2 and simulate([4, 4, 1], 9).finished == 1)
+    demand = (32, 7, 4, 12, 42, 50, 44, 11)
+    left = simulate(demand, 55)
+    right = simulate(demand, 55, policy="certified")
+    require(left.caps == (30, 6, 4, 3, 3, 3, 3, 3))
+    require(right.caps == (30, 6, 3, 3, 3, 3, 3, 4) and left.finished == right.finished + 1)
+    for n, b in [(1, True), (True, 3), (1, 3.0), (0, 3), (9, 96), (8, 23), (1, 97)]:
+        reject(lambda: minimax_gap(n, b))
+    for work in [(), (0,), (True,), (14,), (4.0,)]:
+        reject(lambda: simulate(work, 12))
+    reject(lambda: simulate((1,), 3, policy="unknown"))
+
+
 def main():
+    slices()
     comparisons()
     paths()
     with tempfile.TemporaryDirectory() as d:
