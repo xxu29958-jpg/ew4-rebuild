@@ -1,0 +1,488 @@
+{
+  "aligned": {
+    "4": 1160,
+    "5": 1223,
+    "8": 1205
+  },
+  "all": {
+    "counts": {
+      "assignments": 1129,
+      "defense": 285,
+      "many": 298,
+      "moves": 4346,
+      "orders": 1248,
+      "retained": 122,
+      "saves": 448
+    },
+    "rows": [
+      [
+        "arrived",
+        "arrived",
+        "same_tile",
+        73
+      ],
+      [
+        "arrived",
+        "committed",
+        "farther",
+        1
+      ],
+      [
+        "arrived",
+        "in_transit",
+        "farther",
+        3
+      ],
+      [
+        "committed",
+        "arrived",
+        "closer",
+        26
+      ],
+      [
+        "committed",
+        "committed",
+        "same_tile",
+        249
+      ],
+      [
+        "committed",
+        "in_transit",
+        "closer",
+        369
+      ],
+      [
+        "committed",
+        "in_transit",
+        "farther",
+        68
+      ],
+      [
+        "committed",
+        "in_transit",
+        "same_range",
+        68
+      ],
+      [
+        "in_transit",
+        "arrived",
+        "closer",
+        7
+      ],
+      [
+        "in_transit",
+        "committed",
+        "closer",
+        1
+      ],
+      [
+        "in_transit",
+        "committed",
+        "same_range",
+        1
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "closer",
+        60
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "farther",
+        4
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "same_range",
+        50
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "same_tile",
+        148
+      ],
+      [
+        "in_transit",
+        "unavailable",
+        "unknown",
+        1
+      ]
+    ]
+  },
+  "arms": [
+    {
+      "costs": [
+        12,
+        32,
+        46
+      ],
+      "draws": 3,
+      "scores": {
+        "4": 1160,
+        "5": 1223
+      },
+      "trials": [
+        [
+          0,
+          4,
+          5,
+          1180
+        ],
+        [
+          0,
+          5,
+          3,
+          1216
+        ],
+        [
+          1,
+          4,
+          11,
+          1173
+        ],
+        [
+          1,
+          5,
+          8,
+          1213
+        ],
+        [
+          2,
+          4,
+          11,
+          1171
+        ],
+        [
+          2,
+          5,
+          8,
+          1212
+        ]
+      ]
+    },
+    {
+      "costs": [
+        13,
+        36,
+        38
+      ],
+      "draws": 2,
+      "scores": {
+        "4": 1162,
+        "5": 1224,
+        "8": 1206
+      },
+      "trials": [
+        [
+          0,
+          4,
+          5,
+          1180
+        ],
+        [
+          0,
+          5,
+          3,
+          1216
+        ],
+        [
+          0,
+          8,
+          3,
+          1222
+        ],
+        [
+          1,
+          4,
+          11,
+          1173
+        ],
+        [
+          1,
+          5,
+          8,
+          1213
+        ],
+        [
+          1,
+          8,
+          8,
+          1219
+        ]
+      ]
+    },
+    {
+      "costs": [
+        13,
+        36,
+        38
+      ],
+      "draws": 3,
+      "scores": {
+        "5": 1223,
+        "8": 1205
+      },
+      "trials": [
+        [
+          0,
+          5,
+          3,
+          1216
+        ],
+        [
+          0,
+          8,
+          3,
+          1222
+        ],
+        [
+          1,
+          5,
+          8,
+          1213
+        ],
+        [
+          1,
+          8,
+          8,
+          1219
+        ],
+        [
+          2,
+          5,
+          8,
+          1212
+        ],
+        [
+          2,
+          8,
+          8,
+          1218
+        ]
+      ]
+    }
+  ],
+  "rus": {
+    "applied": 38,
+    "command": [
+      13,
+      4,
+      2073,
+      2073,
+      3,
+      0,
+      0
+    ],
+    "direct": 0,
+    "end": [
+      32,
+      0,
+      26,
+      465,
+      2160,
+      5079,
+      0
+    ],
+    "fights": [
+      [
+        601,
+        5292,
+        5075,
+        319,
+        13,
+        3,
+        28
+      ],
+      [
+        782,
+        5079,
+        5295,
+        1,
+        0,
+        34,
+        20
+      ]
+    ],
+    "reserves": [
+      [
+        877,
+        5080,
+        5298,
+        2,
+        "in_transit",
+        5296,
+        5298,
+        1,
+        "in_transit",
+        "closer"
+      ],
+      [
+        820,
+        5079,
+        -1,
+        1,
+        "committed",
+        5512,
+        5079,
+        2,
+        "in_transit",
+        "farther"
+      ],
+      [
+        391,
+        4863,
+        -1,
+        2,
+        "committed",
+        4861,
+        4863,
+        3,
+        "in_transit",
+        "farther"
+      ],
+      [
+        562,
+        5728,
+        -1,
+        2,
+        "committed",
+        5297,
+        5728,
+        2,
+        "in_transit",
+        "same_range"
+      ],
+      [
+        710,
+        5511,
+        5727,
+        1,
+        "in_transit",
+        5511,
+        5727,
+        1,
+        "in_transit",
+        "same_tile"
+      ],
+      [
+        782,
+        5297,
+        -1,
+        2,
+        "committed",
+        5079,
+        5297,
+        1,
+        "in_transit",
+        "closer"
+      ]
+    ]
+  },
+  "without": {
+    "counts": {
+      "assignments": 927,
+      "defense": 247,
+      "many": 257,
+      "moves": 3398,
+      "orders": 1036,
+      "retained": 95,
+      "saves": 369
+    },
+    "rows": [
+      [
+        "arrived",
+        "arrived",
+        "same_tile",
+        72
+      ],
+      [
+        "arrived",
+        "in_transit",
+        "farther",
+        3
+      ],
+      [
+        "committed",
+        "arrived",
+        "closer",
+        21
+      ],
+      [
+        "committed",
+        "committed",
+        "same_tile",
+        227
+      ],
+      [
+        "committed",
+        "in_transit",
+        "closer",
+        257
+      ],
+      [
+        "committed",
+        "in_transit",
+        "farther",
+        56
+      ],
+      [
+        "committed",
+        "in_transit",
+        "same_range",
+        54
+      ],
+      [
+        "in_transit",
+        "arrived",
+        "closer",
+        3
+      ],
+      [
+        "in_transit",
+        "committed",
+        "closer",
+        1
+      ],
+      [
+        "in_transit",
+        "committed",
+        "same_range",
+        1
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "closer",
+        45
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "farther",
+        2
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "same_range",
+        47
+      ],
+      [
+        "in_transit",
+        "in_transit",
+        "same_tile",
+        137
+      ],
+      [
+        "in_transit",
+        "unavailable",
+        "unknown",
+        1
+      ]
+    ]
+  }
+}
