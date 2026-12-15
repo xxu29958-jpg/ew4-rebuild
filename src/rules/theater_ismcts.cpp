@@ -321,7 +321,11 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
 
 // Every iteration samples a single common national intent for all of that power's fronts.
 AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &board, const TheaterBeliefState &belief,
-                                                        const AbstractTheaterWorld &observed, int iteration) {
+                                                        const AbstractTheaterWorld &observed, int iteration,
+                                                        bool* constant = nullptr) {
+    // Record whether any input can vary, including sources that do not
+    // happen to produce an actor in the nominal draw.
+    bool could_change = false;
     auto world = observed;
     world.sampled = true;
     const bool numbered = CandidateDecision::active(belief.country);
@@ -338,6 +342,7 @@ AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &bo
     }
     for (const auto &vc : belief.vanished_contacts) {
         if (vc.distribution.empty()) continue;
+        could_change = true;
         if (iteration && uniform() >= vc.present_prob_permille / 1000.0) continue;
         int tile = -1;
         algorithms::WeightedReservoir reservoir;
@@ -364,6 +369,7 @@ AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &bo
         for (const auto &[sector, f] : belief.hostile_strategies.at(owner).fronts) {
             auto *st = world.find(sector);
             if (!st || st->player_owned) continue;
+            could_change |= !f.unseen_sites.empty() || f.unseen_anchor >= 0;
             const double allocation = f.allocation[h] / f.marginal_allocation;
             const auto place_reserve = [&](int tile, double strength) {
                 if (tile < 0 || strength < 1 || occupied.contains(tile)) return;
@@ -386,6 +392,7 @@ AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &bo
             if (!deployed_mobile) place_reserve(f.unseen_anchor, f.hidden_strength[h]);
         }
     }
+    if (constant) *constant = !could_change;
     return world;
 }
 
@@ -497,6 +504,7 @@ class TheaterModel {
     ReachabilityCache& routes;
     const JointSearchConfig& config;
     const AbstractTheaterWorld& initial;
+    bool fixed_draws = false;
     JointSearchConfig capped(int limit) const {
         auto branch = config;
         branch.max_node_budget = limit;
@@ -537,8 +545,14 @@ class TheaterModel {
         return close_screen_seat(pool, order, scores, prefix);
     }
     State observed() const { return build_observed_world(initial, sectors); }
-    State draw(const State& state, int index) const {
-        return sample_belief_determinization(board, belief, state, index);
+    State draw(const State& state, int index) {
+        return sample_belief_determinization_impl(board, belief, state, index, index == 0 ? &fixed_draws : nullptr);
+    }
+    bool constant_panel() const {
+        // One model per decision. All transitions are deterministic given
+        // the sampled world. Repetition changes neither the integer mean
+        // nor the lower tail. A tied binding retains its first witness.
+        return fixed_draws && CandidateDecision::active(country);
     }
     Screen screen(JointCandidate& c) {
         return screen_candidate_ply1(board, defs, round, country, visible, initial, reserves, by_id, routes, config, c);

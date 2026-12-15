@@ -1,0 +1,29 @@
+{
+  "timings_ns": {
+    "saved": {
+      "tick0": 14194200,
+      "search0": 463300.0,
+      "sum0": 9711900.0,
+      "tick1": 15166900,
+      "search1": 115100.0,
+      "sum1": 2718350.0,
+      "quicker": 21,
+      "median_ratio": 0.23023426061493413,
+      "n": 21
+    },
+    "control": {
+      "tick0": 7310500,
+      "search0": 564650.0,
+      "sum0": 5683750.0,
+      "tick1": 7081200,
+      "search1": 562200.0,
+      "sum1": 5564950.0,
+      "quicker": 6,
+      "median_ratio": 0.9779702024703935,
+      "n": 9
+    }
+  },
+  "pairs": 8,
+  "input_records": 30,
+  "binary": "e11c8da8e282c0ddc0ae9a96419045d72b2ef27c808efc214cb9544e96d3458f"
+}

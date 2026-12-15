@@ -385,6 +385,83 @@ struct Annotated : Network {
     void bind(Job& j, int, Response, Counter, int, Binding&) { ++bindings[j.id]; }
 };
 
+// The carrier knows which days have fixed schedules. With variable days
+// the first two observations can agree and the third can reverse the order.
+struct Timetable : Network {
+    bool fixed = false, proof = false;
+    int calls = 0;
+    State draw(State seen, int i) {
+        ++calls;
+        return Network::draw(seen, fixed ? 0 : i);
+    }
+    bool constant_panel() const { return proof && fixed; }
+};
+
+void constant_schedules() {
+    int shorter = 0, delayed = 0;
+    for (int cap : {36, 48, 64, 80, 95, 96, 128, 320}) {
+        for (auto load : {Load::costless, Load::aligned, Load::shuffled, Load::boundary}) {
+            for (int n = 2; n <= 9; ++n) for (bool fixed : {false, true}) {
+                auto schedule = [&](bool proof) {
+                    Timetable model{{load}, fixed, proof};
+                    Limits limits{cap, 4, 8, 0, 25, 1, false, true, true, false};
+                    Report r;
+                    for (int j = 1; j <= n; ++j)
+                        r.candidates.emplace_back(j, j <= 2 ? 122 - 2*j : 40 - j);
+                    run(model, limits, n, r);
+                    reconcile(r, cap);
+                    require(model.calls == r.determinizations_used, "invented timetable observations");
+                    return r;
+                };
+                const auto a = schedule(false), b = schedule(true);
+                if (!fixed) {
+                    same(a,b);
+                    delayed += b.winner() == 2 && b.adjudication_panel_draws >= 3;
+                    continue;
+                }
+                require(a.winner() == b.winner() && a.adjudication_mode == b.adjudication_mode &&
+                        a.adjudication_finalists == b.adjudication_finalists &&
+                        a.screen_nodes_spent == b.screen_nodes_spent &&
+                        a.contender_nodes_spent == b.contender_nodes_spent &&
+                        a.final_nodes_spent >= b.final_nodes_spent, "constant adjudication changed");
+                for (const auto& old : a.candidates) {
+                    const auto& job = b.find(old.id);
+                    require(old.base_score == job.base_score && old.total_score == job.total_score &&
+                            old.expected_belief_score == job.expected_belief_score &&
+                            old.worst_belief_score == job.worst_belief_score &&
+                            old.allocator_stage_reached == job.allocator_stage_reached, "changed rank");
+                }
+                if (a.trials.size() != b.trials.size()) {
+                    ++shorter;
+                    require(b.adjudication_panel_draws == 2 &&
+                            b.adjudication_panel_horizon == 4 && a.nodes_evaluated > b.nodes_evaluated,
+                            "skipped a required draw");
+                }
+            }
+        }
+    }
+    // Even a declared proof cannot override a discrepancy already observed.
+    struct Conflict : Timetable {
+        State draw(State seen, int j) {
+            ++calls;
+            return Network::draw(seen, j == 1 ? 2 : 0);
+        }
+    };
+    auto mismatch = [&](bool proof) {
+        Conflict model{{{Load::boundary}, true, proof}};
+        Report r;
+        r.candidates = {Job(1,120), Job(2,118)};
+        Limits limits{128, 4, 8, 0, 25, 0, false, true, true, false};
+        run(model, limits, 2, r);
+        reconcile(r, 128);
+        require(r.adjudication_panel_draws >= 3, "ignored contradiction");
+        return r;
+    };
+    same(mismatch(false),mismatch(true));
+    require(shorter > 0 && delayed > 0, "missing proof and negative controls");
+    std::cout << "fixed timetable savings " << shorter << " delayed reversals " << delayed << '\n';
+}
+
 void incomplete_panel() {
     for (bool fail_upgrade : {false, true}) {
         Report r;
@@ -525,6 +602,7 @@ int main(int argc, char**) {
         ordering(argc > 1);
         incomplete_reply();
         incomplete_panel();
+        constant_schedules();
         shared_bookings();
         first_sweep();
         small_ledgers();

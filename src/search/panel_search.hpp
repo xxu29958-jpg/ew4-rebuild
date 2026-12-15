@@ -578,6 +578,17 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             int next_draw = stage2_draws;
             while (upgraded_all_s2 && next_draw < 64 &&
                    (budget - trace.nodes_evaluated) >= final_width * 9) {
+                // Preserve the first two complete comparisons when affordable.
+                // The adapter must prove that all remaining trials are constant,
+                // including bindings, tie order and score under repetition.
+                // A mismatch vetoes its proof. Matching values alone prove nothing.
+                if constexpr (requires { model.constant_panel(); }) {
+                    if (next_draw == 2 && model.constant_panel() &&
+                        std::all_of(finalists.begin(), finalists.end(), [&](int i) {
+                            const auto& values = track[i].s3_vals;
+                            return values[0] == values[1];
+                        })) break;
+                }
                 if (!run_ply4_draw_for_finalists(next_draw)) break;
                 ++stage3_draws;
                 ++next_draw;
