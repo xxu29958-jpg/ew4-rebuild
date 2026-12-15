@@ -1373,7 +1373,9 @@ void test_restore_supply_local_strength(const CombatDefinitions& defs) {
         std::vector<CounteractionOutcome> options;
         simulate_best_friendly_counteraction(board, defs, 0, routes, rx, board.countries.at(0), config, paid,
                                             &options, &truncated);
-        expect(paid == 96 && truncated == (cursor == 96), "Keep the attempted response charge and cutoff");
+        const bool insufficient = seat == 0 && CandidateDecision::built && own < foe / 2;
+        expect(paid == (insufficient ? cursor : 96) && truncated == (!insufficient && cursor == 96),
+               "Only an affordable local response requires an attempted query");
         expect(sec.supply_cut && sec.supply_health == 25, "Counteraction changed its source");
         expect(options.front().kind == "hold_line" && options.front().world.sectors[0].supply_cut,
                "The unchanged position must remain a choice");
@@ -1391,11 +1393,66 @@ void test_restore_supply_local_strength(const CombatDefinitions& defs) {
     const bool old = !CandidateDecision::built;
     check(0, 40, 101, 100, 95, old, old);
     check(0, 40, 101, 0, 95, old, false);
+    check(0, 40, 101, 100, 96, false, false);
     check(0, 50, 101, 100, 95, true, true);
     check(0, 50, 101, 0, 95, true, true);
     check(0, 50, 101, 0, 96, false, false);
     check(1, 40, 101, 100, 95, true, true);
     check(1, 40, 101, 0, 95, true, false);
+}
+
+void test_restore_supply_probe_budget(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(40, 3, {0, 38});
+    auto& b = game.position;
+    for (int row = 0; row < 3; ++row) b.tiles[row * 40 + 2].active = false;
+    place_city(game, 0, 0, 0, 3, 0, 0);
+    const auto near_id = place_unit(game, 0, 1, 0, 100, 0);
+    place_unit(game, 0, 5, 0, 100, 0);
+    place_unit(game, 0, 30, 0, 100, 0);
+    const auto sight = compute_theater_visibility(b, defs, 0);
+    ReachabilityCache paths(b, defs, sight, 4);
+    expect(paths.beyond_march_radius(30, 0) && !paths.beyond_march_radius(5, 0) &&
+               paths.route(5, 0).turns == 99, "Need both a static distance proof and a blocked in-range source");
+    auto probe = [&](int seat, int leader, int fallback, int start, bool excluded, bool offered) {
+        CandidateDecision active(seat, true);
+        SimulatedReaction rx;
+        rx.response.target_sector = 0;
+        rx.response.kind = "cut_supply";
+        auto& sec = rx.world.sectors.emplace_back();
+        sec.sector = sec.interrupted_link_tile = 0;
+        sec.lead_own_tile = leader;
+        sec.land_lead_tile = fallback;
+        if (leader >= 0) sec.lead_own_unit_id = b.tiles[leader].unit->identity;
+        if (fallback >= 0) sec.land_lead_unit_id = b.tiles[fallback].unit->identity;
+        auto& line = sec.sim_subfronts.front();
+        sec.supply_cut = line.supply_cut = true;
+        sec.supply_health = line.state.supply_health = 40;
+        sec.own_strength = line.state.own_strength = 100;
+        sec.enemy_strength = line.state.enemy_strength = 100;
+        JointSearchConfig limits;
+        limits.max_node_budget = 96;
+        std::vector<CounteractionOutcome> options;
+        bool cut = false;
+        int cursor = start;
+        simulate_best_friendly_counteraction(b, defs, 0, paths, rx, b.countries.at(0), limits, cursor, &options, &cut);
+        expect(cursor == (excluded ? start : 96) && cut == (!excluded && start == 96),
+               "Only a proven absence of local action can skip the query");
+        expect(options.size() == (offered ? 2U : 1U), "Local route eligibility changed");
+        if (offered)
+            expect(options.back().kind == "restore_link" && options.back().bound_unit_id == near_id,
+                   "A remote leader cannot hide another allowed local source");
+    };
+    const bool on = CandidateDecision::built;
+    probe(0, 30, 30, 95, on, false);
+    probe(0, 30, -1, 96, on, false);
+    probe(0, -1, -1, 95, on, false);
+    probe(0, 30, 1, 95, false, true);
+    probe(0, -1, 1, 95, false, true);
+    probe(0, 1, 30, 95, false, true);
+    probe(0, 30, 5, 95, false, false);
+    probe(0, 5, -1, 96, false, false);
+    probe(1, 30, -1, 95, false, false);
 }
 
 void test_friendly_reserve_accounting(const CombatDefinitions& defs) {
@@ -3352,6 +3409,7 @@ int main(int argc, char** argv) {
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
+        run("test_restore_supply_probe_budget", test_restore_supply_probe_budget);
         run("test_restore_supply_local_strength", test_restore_supply_local_strength);
         run("test_order_time_threat", test_order_time_threat);
         run("test_funded_support", test_funded_support);

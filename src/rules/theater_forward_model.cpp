@@ -708,15 +708,23 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     auto eval_restore_link = [&]() {
         // Counter 3: Reopen cut supply corridor using local detachments / mobile screen.
         if (sec->supply_cut) {
-            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return;
             // Unassigned units are already part of this sector. Their starting
             // roster cannot pay twice or replenish losses in the response.
             const bool active = CandidateDecision::active(country);
             const std::int64_t available = static_cast<std::int64_t>(sec->own_strength) +
                                            (active ? 0 : sec->uncommitted_reserve_strength);
             const bool funded = available >= sec->enemy_strength / 2;
-            // Keep the paid attempt, but never publish an unchanged second hold.
-            if (active && !funded) return;
+            const int link_to = sec->interrupted_link_tile >= 0 ? sec->interrupted_link_tile : default_to;
+            if (active) {
+                if (!funded) return;
+                // Both the preferred and allowed fallback source must be
+                // excluded without pathfinding. A real route miss stays paid.
+                const auto excluded = [&](int from) {
+                    return from < 0 || link_to < 0 || reach_cache.beyond_march_radius(from, link_to);
+                };
+                if (excluded(sec->lead_own_tile) && (!calibrated || excluded(sec->land_lead_tile))) return;
+            }
+            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
                 if (funded) {
@@ -733,7 +741,6 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             }
             const int eval = evaluate_abstract_world(w, defs, country, nation);
             if (alternatives || eval > best.post_counter_eval) {
-                const int link_to = sec->interrupted_link_tile >= 0 ? sec->interrupted_link_tile : default_to;
                 const auto actor = resolve_own_actor(*sec, link_to);
                 if (actor.eta < 99) consider(CounteractionOutcome{"restore_link", std::move(w), eval, actor.id, actor.tile,
                                             link_to, actor.eta});
