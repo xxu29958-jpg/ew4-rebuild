@@ -79,6 +79,8 @@ public:
 
     explicit EmptySelections(bool enabled = true) noexcept : enabled_(enabled) {}
 
+    bool empty() const noexcept { return used_ == 0 && local_used_ == 0; }
+
     void begin_source(std::size_t source) noexcept {
         current_ = source;
         local_used_ = 0;

@@ -4,7 +4,7 @@ import subprocess,sys,hashlib
 if not __debug__:
     raise RuntimeError("enable checks")
 loc,q,assets=map(Path,sys.argv[1:4])
-arms={"base":("prior","current"),"study":("stock","range","joint")}[sys.argv[4]]
+arms={"base":("prior","current"),"study":("stock","range","joint"),"continuation":("panel",)}[sys.argv[4]]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 k="gbr-1135410633-01_r15_s14957"
 x,= [l.split("\t") for l in (q/"inputs.txt").read_text(encoding="utf8").splitlines() if l.startswith(k+"\t")]

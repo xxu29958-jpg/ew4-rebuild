@@ -980,6 +980,68 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
     expect(run(0, 0) == std::tuple{on ? 1 : 4, false, UINT64_C(0)}, "Only the first proven miss needs a probe");
     expect(run(95, 0) == std::tuple{96, !on, UINT64_C(0)}, "Reject known misses before checking remaining budget");
     expect(run(96, 0) == std::tuple{96, true, UINT64_C(0)}, "Never select an actor before paying");
+    // A paid empty selection can survive a change of strength or supply.
+    // A change of roster must invalidate it, including a newly visible actor.
+    {
+        CandidateDecision current(0, true);
+        ReachabilityCache routes(game.position, defs, visible, 4);
+        auto first = world;
+        auto& sector = first.sectors.front();
+        sector.mission = FrontMission::defend;
+        sector.supply_health = 100;
+        JointSearchConfig config;
+        config.max_adversary_responses = 1;
+        EnemySelections learned(false);
+        bool cut = false;
+        int spent = 0;
+        const auto probe = [&](const AbstractTheaterWorld& w, int start, bool save) {
+            cut = false;
+            spent = start;
+            auto sims = enumerate_and_simulate_opponent_reactions(
+                game.position, defs, 0, routes, w, 0, game.position.countries.at(0), config, spent,
+                &cut, save ? &learned : nullptr, !save && same_response_roster(first, w) ? &learned : nullptr);
+            return sims.empty() ? std::uint64_t{} : sims.front().actor.id;
+        };
+        expect(!probe(first, 95, true) && spent == 96 && !cut && learned.empty() == !on,
+               "A paid, completed miss must be distinguished from a cutoff");
+        auto after = first;
+        auto& next = after.sectors.front();
+        next.own_strength -= 10;
+        next.supply_health = 70;
+        expect(same_response_roster(first, after) && !probe(after, 96, false) && cut == !on && spent == 96,
+               "The same selection must not need a new node after a counter");
+        next.interrupted_link_tile = 29;
+        expect(!probe(after, 96, false) && cut, "An unknown destination still needs a node");
+        next.interrupted_link_tile = -1;
+        next.mission = FrontMission::advance;
+        next.target_unobserved_prior = 50;
+        expect(!probe(after, 96, false) && cut, "A local miss does not cover an inferred contact");
+        expect(probe(after, 95, false) == (on ? kSyntheticGhostBit | 28 : 0) && spent == 96,
+               "The inferred option needs its own budget after reusing a miss");
+        next = sector;
+        next.own_strength = 90;
+        next.visible_enemies = {{neighbor, 29, 40, 8, false, false, 1, ArmyCategory::infantry, false}};
+        expect(!same_response_roster(first, after) && probe(after, 95, false) == neighbor && spent == 96,
+               "A new actor on this path cannot be suppressed by an earlier miss");
+        auto edited = after;
+        ++edited.sectors.front().visible_enemies.front().max_range;
+        expect(!same_response_roster(after, edited), "A changed ability invalidates selection evidence");
+        next = sector;
+        next.lead_enemy_unit_id = resident;
+        next.lead_enemy_tile = 28;
+        expect(!same_response_roster(first, after), "A changed leader must be considered");
+        next = sector;
+        ++next.lead_enemy_front;
+        expect(!same_response_roster(first, after), "A changed funding partition invalidates selection evidence");
+        next = sector;
+        ++next.sector;
+        expect(!same_response_roster(first, after), "Do not reindex an earlier miss into another sector");
+        after.sampled = true;
+        next = sector;
+        expect(!same_response_roster(first, after), "A new sample is a separate inquiry");
+        expect(!probe(first, 96, true) && cut && learned.empty(), "Unpaid work cannot start a proof");
+        expect(!probe(first, 96, false) && cut, "Old evidence leaked into a fresh path");
+    }
     auto& s = world.sectors.front();
     s.target_unobserved_prior = 50;
     expect(run(0, 0) == std::tuple{on ? 2 : 4, false, kSyntheticGhostBit | 28},

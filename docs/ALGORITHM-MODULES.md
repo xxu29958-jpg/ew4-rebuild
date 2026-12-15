@@ -7,7 +7,7 @@
 | 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
 |---|---|---|---|---|
 | [search/bounded_search.hpp](../src/search/bounded_search.hpp) | 有限树、初筛与组合调度 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
-| [search/panel_search.hpp](../src/search/panel_search.hpp) | 共同抽样、逐轮淘汰、费用回传 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/headroom94.md) |
+| [search/panel_search.hpp](../src/search/panel_search.hpp) | 共同抽样、逐轮淘汰、[同一推演的回应证据](../evidence/ai-coordination-20261212/history178.md)、费用回传 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/headroom94.md) |
 | [search/continuation.hpp](../src/search/continuation.hpp) | 最优联合延续、前缀代价与同分计数 | [联合指令](../src/rules/theater_commitment.hpp) | [出车与分配](../examples/dispatch/planner.cpp) | [两种规则](../evidence/ai-coordination-20261212/screen153.md) |
 | [search/conditional_changes.hpp](../src/search/conditional_changes.hpp) | 完整方案的双向变化、条件交集、配对差界 | 共同决选的整数回报 | 同账单的配送方案 | [独立夹具](../tests/conditional_changes_test.cpp) |
 | [search/conditional_table.hpp](../src/search/conditional_table.hpp) | 只读分层表 | [joint-values](../tools/playthrough.cpp) | [values](../examples/dispatch/play.cpp) | [核对](../evidence/ai-coordination-20261212/against153.py) |

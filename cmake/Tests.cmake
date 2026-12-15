@@ -20,6 +20,8 @@ if(BUILD_TESTING)
              "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-portfolio84.py")
     add_test(NAME candidate-opportunity-archive COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-competition70.py")
+    add_test(NAME candidate-response-continuation COMMAND "${Python3_EXECUTABLE}" -B -I -S
+             "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-history178.py")
     include("${CMAKE_CURRENT_LIST_DIR}/StrategyLab.cmake")
     strategy_lab_add_tests()
     add_test(NAME portable-dispatch-research COMMAND "${Python3_EXECUTABLE}" -B -I -S

@@ -574,13 +574,23 @@ class TheaterModel {
         return simulate_friendly_action_on_world(board, defs, round, country, visible, state, reserves,
                                                  by_id, routes, config, c.directives, c.switch_penalty, log);
     }
-    auto responses(const State& state, int base, int limit, int& cursor, bool* truncated) {
-        return enumerate_and_simulate_opponent_reactions(board, defs, country, routes, state, base,
-                                                          board.countries.at(country), capped(limit), cursor, truncated);
-    }
-    auto follow(const Counter& c, int limit, int& cursor, bool* truncated) {
-        return responses(c.world, value(c), limit, cursor, truncated);
-    }
+    // Search owns one path per projection and sample. An enumerated
+    // response and its counter can change supply, strength and intent.
+    // Only cheap actor eligibility and failed route selections survive.
+    struct ReplyPath {
+        EnemySelections misses{false};
+        auto responses(TheaterModel& m, const State& s, int base, int limit, int& cursor, bool* cut) {
+            return enumerate_and_simulate_opponent_reactions(
+                m.board, m.defs, m.country, m.routes, s, base, m.board.countries.at(m.country),
+                m.capped(limit), cursor, cut, &misses);
+        }
+        auto follow(TheaterModel& m, const State& s, const Counter& c, int limit, int& cursor, bool* cut) {
+            const bool reuse = !misses.empty() && same_response_roster(s, c.world);
+            return enumerate_and_simulate_opponent_reactions(
+                m.board, m.defs, m.country, m.routes, c.world, m.value(c), m.board.countries.at(m.country),
+                m.capped(limit), cursor, cut, nullptr, reuse ? &misses : nullptr);
+        }
+    };
     auto best(const Response& r, int limit, int& cursor, bool* truncated) {
         return simulate_best_friendly_counteraction(board, defs, country, routes, r, board.countries.at(country),
                                                     capped(limit), cursor, nullptr, truncated);

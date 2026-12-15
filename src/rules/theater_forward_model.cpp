@@ -14,7 +14,6 @@
 
 namespace ew4::rules::theater_search {
 
-using EnemySelections = search::EmptySelections<8, 3>;
 constexpr unsigned require_arrival = 1u, require_credit = 2u;
 
 ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCache& reach_cache,
@@ -70,18 +69,40 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
     return best;
 }
 
+// Sector strength, supply and intent affect which reaction is requested.
+// Actor selection itself depends on the roster below, the requested target
+// and predicates, and the immutable board and routes bound by TheaterModel.
+bool same_response_roster(const AbstractTheaterWorld& a, const AbstractTheaterWorld& b) {
+    if (a.legacy_eval != b.legacy_eval || a.sampled != b.sampled || a.sectors.size() != b.sectors.size())
+        return false;
+    for (std::size_t i = 0; i < a.sectors.size(); ++i) {
+        const auto& x = a.sectors[i];
+        const auto& y = b.sectors[i];
+        if (x.sector != y.sector || x.lead_enemy_unit_id != y.lead_enemy_unit_id ||
+            x.lead_enemy_tile != y.lead_enemy_tile || x.lead_enemy_front != y.lead_enemy_front ||
+            x.lead_enemy_strength != y.lead_enemy_strength || x.lead_enemy_movement != y.lead_enemy_movement ||
+            x.visible_enemies != y.visible_enemies) return false;
+    }
+    return true;
+}
+
 std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     const CombatSnapshot& board, const CombatDefinitions& defs, int country, ReachabilityCache& reach_cache,
     const AbstractTheaterWorld& post_action, int post_action_eval, const CombatCountrySnapshot& nation,
-    const JointSearchConfig& config, int& nodes_evaluated, bool* budget_truncated) {
+    const JointSearchConfig& config, int& nodes_evaluated, bool* budget_truncated,
+    EnemySelections* record, const EnemySelections* inherited) {
     const bool calibrated = !post_action.legacy_eval;
     const bool bayes = post_action.use_bayesian_eval && !post_action.legacy_eval;
     const int reinforcement = defs.ai_ablation.operator_trial.reinforcement(country);
     const bool arriving_only = (reinforcement & 1) != 0;
-    // The input view, horizon and calibrated selector stay fixed for exactly
-    // this call. Preserve all three possible local misses even if many other
-    // sectors supplied negative evidence. No query is free on a new draw.
-    EnemySelections absent(CandidateDecision::active(country));
+    // A second enumeration has its own table. Inherited misses cannot
+    // displace evidence collected on this pass. Each lookup includes the
+    // source, target and the requirements of this particular reaction.
+    const bool active = CandidateDecision::active(country);
+    EnemySelections absent(active);
+    auto excludes = [&](std::size_t source, int target, unsigned need = 0u) {
+        return absent.excludes(source, target, need) || (active && inherited && inherited->excludes(source, target, need));
+    };
     std::vector<SimulatedReaction> sims;
 
     auto snapshot_pre_reaction = [](AbstractSectorState& sec_st) {
@@ -140,7 +161,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         if (s.enemy_strength > 0 &&
             (static_cast<std::int64_t>(s.enemy_strength) * 5 > static_cast<std::int64_t>(s.own_strength) * 2 ||
              s.home_thinned_amount > 0 || subfront_outnumbered) &&
-            !absent.excludes(si, home)) {
+            !excludes(si, home)) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             const std::string kind = s.home_thinned_amount > 0 ? "exploit_thinned_flank" : "counterattack";
             const int dst_tile = home;
@@ -227,7 +248,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         // Reaction B: Interdict extended supply line behind advancing or stressed column.
         const int link_tile = s.interrupted_link_tile >= 0 ? s.interrupted_link_tile : home;
         if ((s.mission == FrontMission::advance || s.supply_health < 85) && s.enemy_strength >= 80 &&
-            !absent.excludes(si, link_tile)) {
+            !excludes(si, link_tile)) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             const auto actor = pick_reachable_enemy(board, reach_cache, s, link_tile, calibrated,
                                                     config.reserve_reach_turns, nullptr);
@@ -292,9 +313,9 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             return !other.player_owned && other.sector != s.sector && other.enemy_strength > 80;
         };
         const auto sources_exhausted = [&] {
-            if (!absent.excludes(si, s.target_tile, local_filters)) return false;
+            if (!excludes(si, s.target_tile, local_filters)) return false;
             for (std::size_t j = 0; j < post_action.sectors.size(); ++j)
-                if (can_supply(post_action.sectors[j]) && !absent.excludes(j, s.target_tile, donor_filters)) return false;
+                if (can_supply(post_action.sectors[j]) && !excludes(j, s.target_tile, donor_filters)) return false;
             return true;
         };
         if (s.enemy_strength > 0 && s.mission == FrontMission::advance && threatened_objective && !sources_exhausted()) {
@@ -313,7 +334,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             // Opponent reinforcement draws down enemy reserves in another sector if one exists.
             for (std::size_t j = 0; j < post_action.sectors.size(); ++j) {
                 const auto& other = post_action.sectors[j];
-                if (can_supply(other) && !absent.excludes(j, s.target_tile, donor_filters)) {
+                if (can_supply(other) && !excludes(j, s.target_tile, donor_filters)) {
                     EnemySelections::Scan scan(donor_filters);
                     const auto candidate = pick_reachable_enemy(board, reach_cache, other, s.target_tile, calibrated,
                                                                 config.reserve_reach_turns, nullptr, &scan);
@@ -344,7 +365,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     }
                 }
             }
-            if (donor.id == 0 && !absent.excludes(si, s.target_tile, local_filters)) {
+            if (donor.id == 0 && !excludes(si, s.target_tile, local_filters)) {
                 EnemySelections::Scan scan(local_filters);
                 donor = pick_reachable_enemy(board, reach_cache, s, s.target_tile, calibrated,
                                              config.reserve_reach_turns, nullptr, &scan);
@@ -411,7 +432,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 return !post_action.sampled && calibrated && dst_tile >= 0 && dst_tile < board.grid.tile_count() &&
                        board.tiles[dst_tile].construction && s.target_unobserved_prior >= 50;
             };
-            const bool known_empty = absent.excludes(si, dst_tile);
+            const bool known_empty = excludes(si, dst_tile);
             if (known_empty && !can_infer()) continue;
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             auto actor = known_empty ? ReachableActor{} :
@@ -460,6 +481,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     if (static_cast<int>(sims.size()) > config.max_adversary_responses) {
         sims.resize(static_cast<std::size_t>(config.max_adversary_responses));
     }
+    if (record) *record = absent;
     return sims;
 }
 

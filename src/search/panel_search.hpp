@@ -51,6 +51,28 @@ inline int panel_cut(const std::vector<int>& ranked, const std::vector<int>& sco
     return std::min(capacity, std::max(mixed, ordinary + 1));
 }
 
+// One path belongs to a single tree visit, or to a single projection
+// and draw in the panel. It may outlive many intervening panel entries.
+// The adapter alone decides which evidence survives the state change.
+// Adapters without a path keep their independent calls.
+struct IndependentReplies {
+    template<class Model>
+    static auto responses(Model& m, const typename Model::State& s, int base, int cap, int& cursor, bool* cut) {
+        return m.responses(s, base, cap, cursor, cut);
+    }
+    template<class Model>
+    static auto follow(Model& m, const typename Model::State&, const typename Model::Counter& c,
+                       int cap, int& cursor, bool* cut) {
+        return m.follow(c, cap, cursor, cut);
+    }
+};
+
+template<class Model>
+auto reply_path() {
+    if constexpr (requires { typename Model::ReplyPath; }) return typename Model::ReplyPath{};
+    else return IndependentReplies{};
+}
+
 // A draw is shared across the pool. Pay for incomplete draws, but compare
 // only panels finished under the same conditions. All domain state is opaque.
 template<class Model, class Report>
@@ -93,6 +115,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
     };
 
     struct DrawCacheEntry {
+        decltype(reply_path<Model>()) path;
         bool has_ply1 = false;
         bool has_ply3 = false;
         State after{};
@@ -320,7 +343,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             int val = ce.base;
             int rep_cnt = 0;
             if (!trunc) {
-                auto rxs = cursor < budget ? model.responses(ce.after, ce.base, budget, cursor, &trunc)
+                auto rxs = cursor < budget ? ce.path.responses(model, ce.after, ce.base, budget, cursor, &trunc)
                                            : (trunc = true, std::vector<Response>{});
                 rep_cnt = static_cast<int>(rxs.size());
                 if (!trunc) {
@@ -484,7 +507,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                         }
                     }
                     if (!trunc) {
-                        auto rxs = cursor < budget ? model.responses(ce.after, ce.base, budget, cursor, &trunc)
+                        auto rxs = cursor < budget ? ce.path.responses(model, ce.after, ce.base, budget, cursor, &trunc)
                                                    : (trunc = true, std::vector<Response>{});
                         const int rc2 = static_cast<int>(rxs.size());
                         if (!trunc) {
@@ -511,7 +534,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 int val = ce.ply3_val;
                 int rep_tot = ce.ply3_replies;
                 if (!trunc && ce.has_rx) {
-                    auto next = cursor < budget ? model.follow(ce.best_counter, budget, cursor, &trunc)
+                    auto next = cursor < budget ? ce.path.follow(model, ce.after, ce.best_counter, budget, cursor, &trunc)
                                                 : (trunc = true, std::vector<Response>{});
                     rep_tot += static_cast<int>(next.size());
                     if (!trunc) {

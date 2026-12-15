@@ -594,6 +594,47 @@ void ordering(bool verbose) {
     std::cout << "permutation comparisons " << checks << '\n';
 }
 
+// The dispatch rule has its own view of what follows a booked route.
+// Its first and last reads must remain paired even when the panel pauses
+// for a different job or revisits the same job on another draw.
+struct DispatchLedger : Network {
+    int opened = 0, resumed = 0;
+    struct ReplyPath {
+        State previous{-1, -1};
+        auto responses(DispatchLedger& m, State s, int base, int cap, int& cursor, bool* cut) {
+            require(previous.job < 0 || (previous.job == s.job && previous.draw == s.draw), "scope escaped");
+            previous = s;
+            ++m.opened;
+            return m.responses(s, base, cap, cursor, cut);
+        }
+        auto follow(DispatchLedger& m, State s, Counter c, int cap, int& cursor, bool* cut) {
+            require(previous.job == s.job && previous.draw == s.draw &&
+                    c.state.job == s.job && c.state.draw == s.draw, "crossed booking paths");
+            ++m.resumed;
+            return m.follow(c, cap, cursor, cut);
+        }
+    };
+};
+
+void path_ownership() {
+    for (bool staged : {false, true}) {
+        for (int width : {2, 4, 7}) {
+            DispatchLedger model{{Load::shuffled}};
+            Limits limits{96, 4, 8, 0, 25, 1, false, true, staged, false};
+            Report r;
+            for (int i = 1; i <= width; ++i) r.candidates.emplace_back(i, 120 - i);
+            run(model, limits, width, r);
+            reconcile(r, 96);
+            require(model.opened >= model.resumed && model.resumed > 1, "missing continuation scope");
+            Network direct{model.load};
+            Report plain;
+            for (int i = 1; i <= width; ++i) plain.candidates.emplace_back(i, 120 - i);
+            run(direct, limits, width, plain);
+            same(plain, r);
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char**) {
@@ -603,6 +644,7 @@ int main(int argc, char**) {
         incomplete_reply();
         incomplete_panel();
         constant_schedules();
+        path_ownership();
         shared_bookings();
         first_sweep();
         small_ledgers();

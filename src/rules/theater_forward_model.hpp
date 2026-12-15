@@ -1,5 +1,6 @@
 #pragma once
 #include "rules/theater_ismcts.hpp"
+#include "search/adversary.hpp"
 
 namespace ew4::rules::theater_search {
 constexpr std::uint64_t kSyntheticGhostBit = (std::uint64_t{1} << 62);
@@ -180,12 +181,18 @@ simulate_friendly_action_on_world(const CombatSnapshot &board, const CombatDefin
                                   int &switch_penalty,
                                   std::vector<std::string> &commander_notes);
 
+// Only the adapter may carry a paid miss forward on the same path,
+// with identical decision view, routing rules and ordered actor roster.
+using EnemySelections = search::EmptySelections<8, 3>;
+bool same_response_roster(const AbstractTheaterWorld& a, const AbstractTheaterWorld& b);
+
 std::vector<SimulatedReaction>
 enumerate_and_simulate_opponent_reactions(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
                                           ReachabilityCache &reach_cache, const AbstractTheaterWorld &post_action,
                                           int post_action_eval, const CombatCountrySnapshot &nation,
                                           const JointSearchConfig &config, int &nodes_evaluated,
-                                          bool *budget_truncated = nullptr);
+                                          bool *budget_truncated = nullptr, EnemySelections *record = nullptr,
+                                          const EnemySelections *inherited = nullptr);
 
 CounteractionOutcome simulate_best_friendly_counteraction(const CombatSnapshot &board, const CombatDefinitions &defs,
                                                           int country, ReachabilityCache &reach_cache,

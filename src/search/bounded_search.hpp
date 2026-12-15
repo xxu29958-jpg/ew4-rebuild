@@ -304,8 +304,9 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             auto [after, base] = model.play(det, c, notes);
             int value = base;
             bool cut = eval_cursor >= transitions.max_node_budget;
+            auto path_queries = reply_path<Model>();
             auto reactions = !cut
-                                 ? model.responses(after, base, transitions.max_node_budget, eval_cursor,
+                                 ? path_queries.responses(model, after, base, transitions.max_node_budget, eval_cursor,
                                                    config.reject_unresolved ? &cut : nullptr)
                                  : std::vector<typename Model::Response>{};
             const bool unknown = config.reject_unresolved && config.max_adversary_responses > 0 &&
@@ -335,7 +336,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                     const auto &counter = options[reply];
                     value = std::min(base, model.value(counter));
                     if (allow_ply4 && config.max_node_budget >= 64 && eval_cursor < transitions.max_node_budget) {
-                        auto next = model.follow(counter, transitions.max_node_budget, eval_cursor, nullptr);
+                        auto next = path_queries.follow(model, after, counter, transitions.max_node_budget,
+                                                        eval_cursor, nullptr);
                         follows = static_cast<int>(next.size());
                         cand_replies[i] += follows;
                         if (!next.empty()) {
