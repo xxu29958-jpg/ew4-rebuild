@@ -1,0 +1,30 @@
+{
+  "src/algorithms/bayesian.hpp": {
+    "control": "20ac91be5b01bae25d2139ebf40f4d4dd1d6b8238ac3a52724ce0f3fff7f30bd",
+    "measured": "9df910724024c9193c435302babf7e82a2a54fc90ff9c32e02eab9b30039132b"
+  },
+  "src/rules/calibrated_combat_model.cpp": {
+    "control": "c50ab950979507044d44dd90b4de38badc8ddfd23ddc86c8a336d0d892f0dd12",
+    "measured": "c69f4203b9fbcebedec25da63e0ccbd4f34eaaf92c28d41354052292e5714677"
+  },
+  "src/rules/calibrated_combat_model.hpp": {
+    "control": "3447d47b59ec0029c4ad1061114a0064c65154b536b7650bca449b33274074e6",
+    "measured": "e229e532ae15d2de5c897019a615518e651e60c89b7ac4d9abc1341eedeaedd2"
+  },
+  "src/rules/theater_forward_model.cpp": {
+    "control": "3881fb594286781d205a2df52b0cc7e9315d3416bff1fa99b57fb523f2054e74",
+    "measured": "b6c40cd5b5608a9e996b5cc7bf6e2725a37c2c3737c29542cd079d5d1b3522f0"
+  },
+  "src/rules/theater_forward_state.cpp": {
+    "control": "b45aafa6ff4e4b4e82bcb57e32bf16921999ca2fa21051e1142d3a3fb5919cc5",
+    "measured": "b5eba0168695cf9178007c7ba5114268d00726bb951b67a91754fe62aa75210c"
+  },
+  "src/rules/theater_joint_intel.cpp": {
+    "control": "f5163a942473c1a4abc1813b59c22dda715c596cf91e1834b979939a03da1d87",
+    "measured": "d1969169598c4926a6568ce5d91d81f361a404b18672d88e5176b2d79d36e0d2"
+  },
+  "tests/calibrated_combat_model_test.cpp": {
+    "control": "6e7c2e5e1da5509d1b8d7903b40c83deed7df0103d6a699e0625e64a59ff29f2",
+    "measured": "dc0f7a8e47b7478443e7db69981bbe2a6602a5523955fe2985ccf8bdda0e76c1"
+  }
+}

@@ -1,0 +1,167 @@
+diff --git a/src/algorithms/bayesian.hpp b/src/algorithms/bayesian.hpp
+index 3d40e5d..a06b007 100644
+--- a/src/algorithms/bayesian.hpp
++++ b/src/algorithms/bayesian.hpp
+@@ -133,0 +134,10 @@ struct BayesianRidgeHead {
++
++    // A ridge location is independent of posterior variance. Logistic probabilities are not.
++    float predict_mean(const std::array<float, Dim>& z, bool clip_unit = true) const noexcept {
++        return fitted ? location(detail::dot_design(weights, z), clip_unit) : RidgePrediction{}.mean;
++    }
++
++private:
++    static float location(double value, bool clip) noexcept {
++        return static_cast<float>(clip ? std::clamp(value, 0.0, 1.0) : value);
++    }
+@@ -142 +151,0 @@ RidgePrediction BayesianRidgeHead<Dim>::predict(const std::array<float, Dim>& z,
+-    const double clipped = clip_unit ? std::clamp(raw_mu, 0.0, 1.0) : raw_mu;
+@@ -147 +156 @@ RidgePrediction BayesianRidgeHead<Dim>::predict(const std::array<float, Dim>& z,
+-    out.mean = static_cast<float>(clipped);
++    out.mean = location(raw_mu, clip_unit);
+diff --git a/src/rules/calibrated_combat_model.cpp b/src/rules/calibrated_combat_model.cpp
+index afa6f88..6e90564 100644
+--- a/src/rules/calibrated_combat_model.cpp
++++ b/src/rules/calibrated_combat_model.cpp
+@@ -26,5 +26,4 @@ float CalibratedCombatPrediction::combined_epistemic_sigma() const noexcept {
+-CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatureVector& fv) const noexcept {
+-    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
+-    CalibratedCombatPrediction pred{};
+-
+-    const auto sc = siege_capture.predict(z);
++namespace {
++void predict_front_heads(const CalibratedCombatModel& model, const std::array<float, kCombatDesignDim>& z,
++                         CalibratedCombatPrediction& pred) noexcept {
++    const auto sc = model.siege_capture.predict(z);
+@@ -35 +34 @@ CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatur
+-    const auto fh = front_hold.predict(z);
++    const auto fh = model.front_hold.predict(z);
+@@ -40 +39 @@ CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatur
+-    const auto fa = friendly_attrition.predict(z, true);
++    const auto fa = model.friendly_attrition.predict(z, true);
+@@ -45 +44 @@ CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatur
+-    const auto ea = enemy_attrition.predict(z, true);
++    const auto ea = model.enemy_attrition.predict(z, true);
+@@ -48,0 +48,25 @@ CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatur
++}
++} // namespace
++
++UrgencyPrediction CalibratedCombatModel::predict_urgency(const CombatFeatureVector& fv) const noexcept {
++    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
++    return {siege_capture.predict(z).prob, friendly_attrition.predict_mean(z)};
++}
++
++SubfrontPrediction CalibratedCombatModel::predict_subfront(const CombatFeatureVector& fv) const noexcept {
++    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
++    CalibratedCombatPrediction pred{};
++    predict_front_heads(*this, z, pred);
++    return {pred.p_siege_capture, pred.p_front_hold, pred.friendly_attrition_mean, pred.enemy_attrition_mean,
++            pred.combined_epistemic_sigma()};
++}
++
++RidgePrediction CalibratedCombatModel::predict_withdrawal_survival(const CombatFeatureVector& fv) const noexcept {
++    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
++    return withdrawal_survival.predict(z);
++}
++
++CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatureVector& fv) const noexcept {
++    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
++    CalibratedCombatPrediction pred{};
++    predict_front_heads(*this, z, pred);
+diff --git a/src/rules/calibrated_combat_model.hpp b/src/rules/calibrated_combat_model.hpp
+index 2f37b57..8e2998b 100644
+--- a/src/rules/calibrated_combat_model.hpp
++++ b/src/rules/calibrated_combat_model.hpp
+@@ -92,0 +93,14 @@ struct CalibratedCombatPrediction {
++// Return only values that were actually computed. Keep the full diagnostic result separate.
++struct UrgencyPrediction {
++    float p_siege_capture;
++    float friendly_attrition_mean;
++};
++
++struct SubfrontPrediction {
++    float p_siege_capture;
++    float p_front_hold;
++    float friendly_attrition_mean;
++    float enemy_attrition_mean;
++    float predictive_sigma;
++};
++
+@@ -102,0 +117,3 @@ struct CalibratedCombatModel {
++    UrgencyPrediction predict_urgency(const CombatFeatureVector& fv) const noexcept;
++    SubfrontPrediction predict_subfront(const CombatFeatureVector& fv) const noexcept;
++    RidgePrediction predict_withdrawal_survival(const CombatFeatureVector& fv) const noexcept;
+diff --git a/src/rules/theater_forward_model.cpp b/src/rules/theater_forward_model.cpp
+index da52438..54cae4d 100644
+--- a/src/rules/theater_forward_model.cpp
++++ b/src/rules/theater_forward_model.cpp
+@@ -661,2 +661,2 @@ CounteractionOutcome simulate_best_friendly_counteraction(
+-                    const auto pred_wdr = default_calibrated_combat_model().predict_all(fv_wdr);
+-                    const double retention = std::clamp(static_cast<double>(pred_wdr.withdrawal_survival_mean), 0.20, 0.95);
++                    const auto survival = default_calibrated_combat_model().predict_withdrawal_survival(fv_wdr);
++                    const double retention = std::clamp(static_cast<double>(survival.mean), 0.20, 0.95);
+@@ -673 +673 @@ CounteractionOutcome simulate_best_friendly_counteraction(
+-                    pri.predictive_sigma = pred_wdr.withdrawal_survival_epistemic_std;
++                    pri.predictive_sigma = survival.epistemic_std;
+diff --git a/src/rules/theater_forward_state.cpp b/src/rules/theater_forward_state.cpp
+index 32e3179..4100482 100644
+--- a/src/rules/theater_forward_state.cpp
++++ b/src/rules/theater_forward_state.cpp
+@@ -48,2 +48,2 @@ void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondar
+-    const auto pred = default_calibrated_combat_model().predict_all(fv);
+-    ssf.predictive_sigma = pred.combined_epistemic_sigma();
++    const auto pred = default_calibrated_combat_model().predict_subfront(fv);
++    ssf.predictive_sigma = pred.predictive_sigma;
+diff --git a/src/rules/theater_joint_intel.cpp b/src/rules/theater_joint_intel.cpp
+index 7ab2bbd..972e6f4 100644
+--- a/src/rules/theater_joint_intel.cpp
++++ b/src/rules/theater_joint_intel.cpp
+@@ -969 +969 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
+-                const auto pred_urg = default_calibrated_combat_model().predict_all(fv_urg);
++                const auto pred_urg = default_calibrated_combat_model().predict_urgency(fv_urg);
+diff --git a/tests/calibrated_combat_model_test.cpp b/tests/calibrated_combat_model_test.cpp
+index 36ce0eb..700aad0 100644
+--- a/tests/calibrated_combat_model_test.cpp
++++ b/tests/calibrated_combat_model_test.cpp
+@@ -17,0 +18,40 @@ void expect(bool cond, const char* msg) {
++void test_requested_outputs() {
++    const auto check = [](const CalibratedCombatModel& model, const CombatFeatureVector& fv) {
++        const auto all = model.predict_all(fv);
++        const auto front = model.predict_subfront(fv);
++        const auto urgency = model.predict_urgency(fv);
++        expect(all.p_siege_capture == urgency.p_siege_capture &&
++                   all.friendly_attrition_mean == urgency.friendly_attrition_mean, "Urgency predictions differ");
++        expect(all.p_siege_capture == front.p_siege_capture && all.p_front_hold == front.p_front_hold &&
++                   all.friendly_attrition_mean == front.friendly_attrition_mean &&
++                   all.enemy_attrition_mean == front.enemy_attrition_mean &&
++                   all.combined_epistemic_sigma() == front.predictive_sigma, "Subfront predictions differ");
++        const auto survival = model.predict_withdrawal_survival(fv);
++        expect(all.withdrawal_survival_mean == survival.mean &&
++                   all.withdrawal_survival_epistemic_std == survival.epistemic_std &&
++                   all.withdrawal_survival_total_std == survival.total_std, "Survival predictions differ");
++    };
++    CombatFeatureVector fv{};
++    const auto& model = default_calibrated_combat_model();
++    check(model, fv);
++    check(CalibratedCombatModel{}, fv);
++    for (std::size_t i = 0; i < fv.x.size(); ++i) {
++        fv.x[i] = std::numeric_limits<float>::quiet_NaN();
++        check(model, fv);
++        fv.x[i] = i % 2 ? 1e9f : -1e9f;
++        check(model, fv);
++    }
++    ew4::algorithms::BayesianRidgeHead<2> independent;
++    const std::array<float, 2> design{1.0f, 1.0f};
++    for (bool fitted : {false, true}) {
++        independent.fitted = fitted;
++        for (float value : {-1.0f, 0.25f, 2.0f}) {
++            independent.weights = {value, 0.1f};
++            for (bool clip : {false, true}) {
++                const auto mean = independent.predict_mean(design, clip);
++                expect(mean == independent.predict(design, clip).mean, "Clipping differs for scalar output");
++            }
++        }
++    }
++}
++
+@@ -288,0 +329 @@ int main() {
++        test_requested_outputs();

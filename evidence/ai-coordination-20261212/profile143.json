@@ -1,0 +1,31 @@
+{
+  "rows": 66,
+  "paid": 5901,
+  "applied": 65,
+  "instrumented_ns": 489140100,
+  "entered": {
+    "urgency": {
+      "calls": 120,
+      "full_ns": 236000,
+      "narrow_ns": 35400,
+      "active_decisions": 65
+    },
+    "subfront": {
+      "calls": 6664,
+      "full_ns": 5425600,
+      "narrow_ns": 5262100,
+      "active_decisions": 66
+    },
+    "withdrawal": {
+      "calls": 43,
+      "full_ns": 34000,
+      "narrow_ns": 8800,
+      "active_decisions": 5
+    }
+  },
+  "program": "791ede2a3bfda76d3406153dbcde3fb666f633f18fc9b7c400addb07e9710528",
+  "full_time": 5695600,
+  "part_time": 5306300,
+  "modeled_full_share": 0.011771810898701166,
+  "modeled_saving": 0.0008046151385041723
+}
