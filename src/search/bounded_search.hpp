@@ -240,6 +240,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                             static_cast<std::size_t>(config.probe_index) < canonical_count &&
                             std::find(legal.begin(), legal.end(), config.probe_index) != legal.end();
         int ordinary_draw = 0;
+        int deferred = 0; // reserved slices must see the original logical cursor
         constexpr int minimum_visit = 3;
         const auto width_at = [&](int step) {
             return std::min(static_cast<int>(legal.size()),
@@ -255,12 +256,13 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 }
             }
             const bool in_min_visit_pass = remaining_canon_visits > 0;
-            const int rem_budget = budget - trace.nodes_evaluated;
+            const int limit = budget - deferred;
+            const int rem_budget = limit - trace.nodes_evaluated;
             if (in_min_visit_pass) {
                 const int per_visit_cap = std::max(minimum_visit, rem_budget / remaining_canon_visits);
-                transitions.max_node_budget = std::min(budget, trace.nodes_evaluated + per_visit_cap);
+                transitions.max_node_budget = std::min(limit, trace.nodes_evaluated + per_visit_cap);
             } else {
-                transitions.max_node_budget = budget;
+                transitions.max_node_budget = limit;
             }
             const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * deep_visit_estimate);
 
@@ -277,9 +279,13 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 pending = std::max(1, pending) + (due - width);
                 if (pending >= 2 && rem_budget / pending >= 2) {
                     const int reserve = std::min(minimum_visit, rem_budget / pending);
-                    transitions.max_node_budget = budget - (pending - 1) * reserve;
+                    transitions.max_node_budget = limit - (pending - 1) * reserve;
                 }
             }
+            // Until the last unrestricted slice, a saved leaf cannot expand
+            // this visit or change any later proposal's original allowance.
+            const bool reserve = in_min_visit_pass || transitions.max_node_budget < limit;
+            if (!reserve) transitions.max_node_budget = budget;
             const auto [action, root] = select_child(arena, 0, width, [&](int j) { return legal[j]; }, true);
             const int i = legal[action];
             int draw = iterations;
@@ -305,6 +311,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             int value = base;
             bool cut = eval_cursor >= transitions.max_node_budget;
             auto path_queries = reply_path<Model>();
+            TerminalCost terminal(reserve);
             auto reactions = !cut
                                  ? path_queries.responses(model, after, base, transitions.max_node_budget, eval_cursor,
                                                    config.reject_unresolved ? &cut : nullptr)
@@ -336,8 +343,8 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                     const auto &counter = options[reply];
                     value = std::min(base, model.value(counter));
                     if (allow_ply4 && config.max_node_budget >= 64 && eval_cursor < transitions.max_node_budget) {
-                        auto next = path_queries.follow(model, after, counter, transitions.max_node_budget,
-                                                        eval_cursor, nullptr);
+                        auto next = terminal_responses(path_queries, model, after, rx, counter,
+                                                       transitions.max_node_budget, eval_cursor, nullptr, terminal);
                         follows = static_cast<int>(next.size());
                         cand_replies[i] += follows;
                         if (!next.empty()) {
@@ -371,12 +378,14 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 backpropagate(arena.front(), value, samples);
                 cand_max_ply[i] = std::max(cand_max_ply[i], depth);
             }
+            deferred += terminal.hits();
+            if (reserve) eval_cursor -= terminal.hits();
             const int spent = std::max(1, eval_cursor - trace.nodes_evaluated);
             trace.max_search_depth = std::max(trace.max_search_depth, depth);
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
             const Trial attempt{Phase::tree, i, draw, trace.nodes_evaluated - spent,
-                                trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown};
+                                trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown, -1, terminal.hits()};
             record_event(trace, attempt);
             record_event(trace, TreeVisit{attempt, depth,
                 {reply_end - attempt.before - 1, counter_end - reply_end, eval_cursor - counter_end},
@@ -386,6 +395,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             ++iterations;
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
             if (budget - trace.nodes_evaluated < min_tail) break;
+            if (budget - deferred - trace.nodes_evaluated < min_tail) deferred = 0;
         }
         trace.expanded_nodes = static_cast<int>(arena.size()) - 1;
         trace.determinizations_used = std::max(1, iterations);

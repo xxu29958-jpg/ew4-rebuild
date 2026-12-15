@@ -754,6 +754,83 @@ void admission_cost() {
     require(a.winner() == b.winner(), "equivalent replies disagreed");
 }
 
+// Each booked lane gives a fixed quote for this job and date. A second
+// quote uses the same rates unless it occupies the already selected lane.
+// The adapter below has no rule data or world state from 1805.
+struct LanePrices : Network {
+    bool reuse;
+    struct ReplyPath {
+        std::vector<Response> rates;
+        int original{};
+        auto responses(LanePrices&, State state, int base, int cap, int& cursor, bool* cut) {
+            original = base;
+            rates.clear();
+            for (int i = 0; i < 4 && charge_node(cursor, cap, cut); ++i)
+                rates.push_back({state, base - (state.job + state.draw + i) % 5, i});
+            return rates;
+        }
+        auto leaves(LanePrices& m, State state, Response first, Counter c, int cap, int& cursor,
+                    bool* cut, TerminalCost& cost) {
+            std::vector<Response> out;
+            for (int i = 0; i < 4; ++i) {
+                const bool local = c.route == 0 && first.route != i;
+                int fee{};
+                if (m.reuse && local && i < static_cast<int>(rates.size()) && cost.reuse(cursor, cap)) {
+                    const auto& paid = rates.at(i);
+                    require(paid.state.draw == state.draw && paid.state.job == state.job, "stale quote");
+                    fee = original - paid.score;
+                } else {
+                    if (!charge_node(cursor, cap, cut)) break;
+                    fee = (state.job + state.draw + i) % 5 + (local ? 0 : 2);
+                }
+                out.push_back({state, c.score - fee, i});
+            }
+            return out;
+        }
+    };
+};
+
+void local_pricing() {
+    int guarded = 0, extended = 0, panels = 0;
+    for (bool staged : {false, true}) for (int cap = 64; cap <= 108; ++cap) {
+        for (int minimum : {0, 1}) {
+            const auto decide = [&](bool reuse) {
+                LanePrices net{{Load::shuffled}, reuse};
+                Limits limits{cap, 4, 8, minimum, 25, 1, false, true, staged, false};
+                limits.reject_unresolved = true;
+                limits.probe_index = 4;
+                Report r;
+                for (int i = 0; i < (staged ? 11 : 8); ++i) r.candidates.emplace_back(i, 120 - i);
+                run(net, limits, 8, r);
+                reconcile(r, cap);
+                return r;
+            };
+            auto base = decide(false), result = decide(true);
+            if (staged) {
+                require(base.adjudication_finalists == result.adjudication_finalists &&
+                        base.adjudication_panel_draws <= result.adjudication_panel_draws, "admission changed");
+                for (auto& t : result.trials) if (t.phase == Phase::final_panel) panels += t.composed_leaves;
+                continue;
+            }
+            require(result.paths.size() >= base.paths.size(), "lost an old visit");
+            extended += result.paths.size() > base.paths.size();
+            for (std::size_t i = 0; i < base.paths.size(); ++i) {
+                const auto& x = base.paths[i];
+                const auto& y = result.paths[i];
+                const auto& a = x.attempt;
+                const auto& b = y.attempt;
+                require(a.candidate == b.candidate && a.draw == b.draw, "changed planned exposure");
+                if (a.after == cap) continue;
+                if (a.limit < cap) guarded += b.composed_leaves;
+                require(a.complete == b.complete && a.value == b.value && x.depth == y.depth &&
+                        x.choices == y.choices && x.keys == y.keys && x.spent[2] == y.spent[2] + b.composed_leaves,
+                        "lost paid evidence inside a slice");
+            }
+        }
+    }
+    require(guarded && extended && panels, "terminal composition never reached both search paths");
+}
+
 void path_ownership() {
     for (bool staged : {false, true}) {
         for (int width : {2, 4, 7}) {
@@ -783,6 +860,7 @@ int main(int argc, char**) {
         incomplete_panel();
         constant_schedules();
         path_ownership();
+        local_pricing();
         admission_cost();
         admission_after_sharing();
         shared_bookings();

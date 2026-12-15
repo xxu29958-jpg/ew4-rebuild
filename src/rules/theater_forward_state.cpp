@@ -96,7 +96,7 @@ void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondar
 }
 
 int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefinitions& defs, int country,
-                            const CombatCountrySnapshot& nation) {
+                            const CombatCountrySnapshot& nation, algorithms::OrderedTerms* terms) {
     OpeningDoctrine active_doctrine = nation.opening_doctrine;
     if (const auto ov = defs.ai_ablation.seat_style_overrides.find(country);
         ov != defs.ai_ablation.seat_style_overrides.end() && ov->second.forced_doctrine.has_value()) {
@@ -116,9 +116,10 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
         (d_off | d_def | d_siege | d_amph | d_coal | d_econ | d_res | d_flank) != 0;
 
     if (world.use_bayesian_eval && !world.legacy_eval) {
-        double score_d = static_cast<double>(world.command_coordination);
+        algorithms::OrderedTerms::Sum score_d(world.command_coordination, terms, world.sectors.size());
         for (const auto& s : world.sectors) {
             if (s.player_owned) continue;
+            score_d.begin(s.sector);
             const int n_sf = std::clamp(s.subfront_count, 1, 2);
             const double lambda_risk_local =
                 (s.commander && s.commander->lead_commander_id >= 0)
@@ -165,7 +166,7 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                     std::min(160.0, (sf.key_city_tile >= 0 ? static_cast<double>(sf.key_city_value) : 20.0) +
                                         (ssf.mission == FrontMission::advance ? static_cast<double>(sf.attack_target_value)
                                                                               : 0.0));
-                score_d -= lambda_risk_local * stakes * static_cast<double>(ssf.predictive_sigma);
+                score_d.add_product(-(lambda_risk_local * stakes), static_cast<double>(ssf.predictive_sigma));
             }
 
             if (s.approaching_strength > 0) {
@@ -175,7 +176,7 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                 const double exposed =
                     static_cast<double>(std::max<std::int64_t>(0, static_cast<std::int64_t>(s.approaching_strength) - cover)) /
                     static_cast<double>(s.approaching_strength);
-                score_d -= exposed * (80.0 + s.key_city_value);
+                score_d.add_product(-exposed, 80.0 + s.key_city_value);
             }
             if (s.home_thinned_amount > 0 && s.enemy_strength > 0 && s.own_strength < s.enemy_strength) {
                 score_d -= std::min(48.0, static_cast<double>(s.home_thinned_amount) / 5.0);
@@ -234,7 +235,7 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                 score_d += static_cast<double>(d_res) * std::min(16.0, static_cast<double>(s.uncommitted_reserve_strength) / 20.0) / 100.0;
             }
         }
-        return static_cast<int>(std::lround(score_d));
+        return static_cast<int>(std::lround(score_d.finish()));
     }
 
     int score = world.command_coordination;

@@ -107,7 +107,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     const CombatSnapshot& board, const CombatDefinitions& defs, int country, ReachabilityCache& reach_cache,
     const AbstractTheaterWorld& post_action, int post_action_eval, const CombatCountrySnapshot& nation,
     const JointSearchConfig& config, int& nodes_evaluated, bool* budget_truncated,
-    EnemySelections* record, const EnemySelections* inherited, ResponseFailures* failures, int* avoided) {
+    EnemySelections* record, const EnemySelections* inherited, ResponseFailures* failures, int* avoided, LocalReplies* parts) {
     if (avoided) *avoided = 0;
     const bool calibrated = !post_action.legacy_eval;
     const bool bayes = post_action.use_bayesian_eval && !post_action.legacy_eval;
@@ -161,6 +161,13 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         return skip([&](const auto& empty) { return empty(source, target, 0u); });
     };
     std::vector<SimulatedReaction> sims;
+    const auto composed = [&](int sector, std::string_view kind) {
+        if (!parts) return false;
+        auto r = parts->leaf(sector, kind, post_action_eval, nodes_evaluated, config.max_node_budget);
+        if (!r) return false;
+        sims.push_back(std::move(*r));
+        return true;
+    };
 
     auto snapshot_pre_reaction = [](AbstractSectorState& sec_st) {
         sec_st.pre_reaction_own_strength = sec_st.own_strength;
@@ -218,7 +225,8 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         if (s.enemy_strength > 0 &&
             (static_cast<std::int64_t>(s.enemy_strength) * 5 > static_cast<std::int64_t>(s.own_strength) * 2 ||
              s.home_thinned_amount > 0 || subfront_outnumbered) &&
-            !skip_single(si, home)) {
+            !skip_single(si, home) &&
+            !composed(s.sector, s.home_thinned_amount > 0 ? "exploit_thinned_flank" : "counterattack")) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             const std::string kind = s.home_thinned_amount > 0 ? "exploit_thinned_flank" : "counterattack";
             const int dst_tile = home;
@@ -294,18 +302,20 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                         tgt->target_captured = false;
                     }
                 }
-                const int eval = evaluate_abstract_world(w, defs, country, nation);
+                const int eval = evaluate_abstract_world(w, defs, country, nation,
+                    parts ? parts->record() : nullptr);
                 const int drop = std::max(0, post_action_eval - eval);
                 sims.push_back(SimulatedReaction{
                     OpponentResponse{s.sector, drop, dst_tile, kind, actor.id, actor.tile, dst_tile, eta},
                     std::move(w), eval, actor});
+                if (parts) parts->complete(sims.back());
             }
         }
 
         // Reaction B: Interdict extended supply line behind advancing or stressed column.
         const int link_tile = s.interrupted_link_tile >= 0 ? s.interrupted_link_tile : home;
         if ((s.mission == FrontMission::advance || s.supply_health < 85) && s.enemy_strength >= 80 &&
-            !skip_single(si, link_tile)) {
+            !skip_single(si, link_tile) && !composed(s.sector, "cut_supply")) {
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             const auto actor = pick_reachable_enemy(board, reach_cache, s, link_tile, calibrated,
                                                     config.reserve_reach_turns, nullptr);
@@ -339,11 +349,13 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     tgt->own_strength = static_cast<int>(
                         (static_cast<std::int64_t>(tgt->own_strength) * (well_supplied_core ? 92LL : 85LL)) / 100LL);
                 }
-                const int eval = evaluate_abstract_world(w, defs, country, nation);
+                const int eval = evaluate_abstract_world(w, defs, country, nation,
+                    parts ? parts->record() : nullptr);
                 const int drop = std::max(0, post_action_eval - eval);
                 sims.push_back(SimulatedReaction{
                     OpponentResponse{s.sector, drop, link_tile, "cut_supply", actor.id, actor.tile, link_tile, actor.eta},
                     std::move(w), eval, actor});
+                if (parts) parts->complete(sims.back());
             }
         }
 
@@ -492,6 +504,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             };
             const bool known_empty = skip_single(si, dst_tile);
             if (known_empty && !can_infer()) continue;
+            if (composed(s.sector, "envelop_exposed_salient")) continue;
             if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             auto actor = known_empty ? ReachableActor{} :
                 pick_reachable_enemy(board, reach_cache, s, dst_tile, calibrated, config.reserve_reach_turns, nullptr);
@@ -522,12 +535,14 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 tgt->supply_health = std::max(15, tgt->supply_health - 18);
                 if (tgt->own_strength < std::max(tgt->enemy_strength, tgt->target_unobserved_prior)) tgt->target_captured = false;
             }
-            const int eval = evaluate_abstract_world(w, defs, country, nation);
+            const int eval = evaluate_abstract_world(w, defs, country, nation,
+                parts ? parts->record() : nullptr);
             const int drop = std::max(0, post_action_eval - eval);
             sims.push_back(SimulatedReaction{
                 OpponentResponse{s.sector, drop, dst_tile, "envelop_exposed_salient", actor.id, actor.tile, dst_tile,
                                  actor.eta},
                 std::move(w), eval, actor});
+            if (parts) parts->complete(sims.back());
         }
     }
 
@@ -556,7 +571,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     const bool holds = sec && (!active || sec->own_strength > 0);
     CounteractionOutcome best{"hold_line", reaction.world, reaction.post_reaction_eval,
                               holds ? sec->lead_own_unit_id : 0, holds ? sec->lead_own_tile : -1,
-                              holds ? sec->lead_own_tile : -1, 1};
+                              holds ? sec->lead_own_tile : -1, 1, true};
     if (alternatives) alternatives->push_back(best);
     auto consider = [&](CounteractionOutcome option) {
         if (alternatives) alternatives->push_back(option);

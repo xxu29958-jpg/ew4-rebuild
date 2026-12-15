@@ -74,6 +74,17 @@ auto reply_path() {
     else return IndependentReplies{};
 }
 
+// Leaf consumers only observe keys and values. Adapters may require the
+// precise predecessor and prove reuse on this path. No leaf can be advanced.
+template<class Path, class Model, class State, class Reply, class Counter>
+auto terminal_responses(Path& path, Model& model, const State& initial, const Reply& first,
+                        const Counter& counter, int cap, int& cursor, bool* cut, TerminalCost& cost) {
+    if constexpr (requires { path.leaves(model, initial, first, counter, cap, cursor, cut, cost); })
+        return path.leaves(model, initial, first, counter, cap, cursor, cut, cost);
+    else
+        return path.follow(model, initial, counter, cap, cursor, cut);
+}
+
 // Admission compares the original workload. The actual cursor only pays
 // for fresh work. A path may certify complete, deterministic requests
 // answered by another path. Partial subqueries do not count.
@@ -565,9 +576,12 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
 
                 int val = ce.ply3_val;
                 int rep_tot = ce.ply3_replies;
+                TerminalCost terminal;
                 if (!trunc && ce.has_rx) {
-                    auto next = cursor < final_limit ? ce.path.follow(model, ce.after, ce.best_counter, final_limit, cursor, &trunc)
-                                                : (trunc = true, std::vector<Response>{});
+                    auto next = cursor < final_limit
+                        ? terminal_responses(ce.path, model, ce.after, ce.worst_rx, ce.best_counter,
+                                             final_limit, cursor, &trunc, terminal)
+                        : (trunc = true, std::vector<Response>{});
                     rep_tot += static_cast<int>(next.size());
                     if (!trunc) {
                         if (const auto *wf = pick_worst_rx(next)) {
@@ -582,7 +596,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     c.nodes_evaluated += spent;
                 }
                 record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor - spent, cursor,
-                                          final_limit, reused, val, !trunc});
+                                          final_limit, reused, val, !trunc, -1, terminal.hits()});
                 if (trunc) {
                     all_ok = false;
                     break;

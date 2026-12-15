@@ -51,6 +51,24 @@ struct SearchRecord {
     Adjudication adjudicated{};
 };
 
+// A terminal score can sometimes be assembled from already paid effects.
+// Local caps reserve work for later visits. Count a hit against such a cap
+// until the scheduler closes the visit, but never bill it as a transition.
+class TerminalCost {
+    bool reserved_;
+    int hits_ = 0;
+
+public:
+    explicit TerminalCost(bool reserved = false) : reserved_(reserved) {}
+    int hits() const { return hits_; }
+    bool reuse(int& cursor, int limit) {
+        if (cursor >= limit) return false;
+        if (reserved_) ++cursor;
+        ++hits_;
+        return true;
+    }
+};
+
 // Optional per-call observation. A completed trial can still be excluded
 // when a peer runs out of budget. Panel completion and final adjudication
 // are separate facts. The default SearchRecord stores no event stream.
@@ -65,6 +83,7 @@ struct Trial {
     bool complete;
     // Earlier producer of a complete result in this exact panel, or -1.
     int shared_from = -1;
+    int composed_leaves = 0; // Ordered reads of previously paid local effects.
 };
 
 // Optional detail for a tree attempt. A valid return may use only a

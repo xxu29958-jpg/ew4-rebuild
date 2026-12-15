@@ -20,6 +20,7 @@
 #include "rules/movement_action.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
+#include "rules/theater_forward_internal.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_joint_internal.hpp"
@@ -1083,6 +1084,67 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
         sector.visible_enemies.front().movement = 0;
         sector.visible_enemies.front().is_virtual = false;
         expect(check(95, routes) == std::tuple{96, false, neighbor}, "An observed contact uses a distinct route");
+    }
+    if (on) {
+        CandidateDecision current(0, true);
+        ReachabilityCache routes(game.position, defs, visible, 4);
+        auto sample = world;
+        sample.sectors.push_back(home);
+        int i = 0;
+        for (auto& s : sample.sectors) {
+            s.sector = i++;
+            s.mission = FrontMission::defend;
+            s.supply_health = 100;
+            s.target_captured = s.sim_subfronts[0].target_captured = false;
+            s.sim_subfronts[0].state.enemy_strength = 100;
+            s.visible_enemies = {{neighbor + s.sector, 29, 60, 3, false, true, 1, ArmyCategory::infantry, false}};
+        }
+        LocalReplies parts;
+        expect(!parts.begin(sample), "Unsampled worlds cannot donate terminal effects");
+        sample.sampled = true;
+        expect(parts.begin(sample), "Missing independent local sources");
+        const auto& nation = game.position.countries.at(0);
+        JointSearchConfig config;
+        config.max_adversary_responses = 4;
+        int cursor = 0;
+        auto prior = enumerate_and_simulate_opponent_reactions(
+            game.position, defs, 0, routes, sample, evaluate_abstract_world(sample, defs, 0, nation), nation,
+            config, cursor, nullptr, nullptr, nullptr, nullptr, nullptr, &parts);
+        expect(prior.size() == 2 && cursor == 2, "Pay for both actions before composing anything");
+        const auto& first = prior.at(0);
+        std::vector<CounteractionOutcome> alternatives;
+        simulate_best_friendly_counteraction(game.position, defs, 0, routes, first, nation, config, cursor, &alternatives);
+        auto hold = alternatives.at(0);
+        search::TerminalCost receipt;
+        const auto different = sample;
+        expect(!parts.select(different, first, hold, receipt), "A different draw must not borrow the original");
+        auto transfer = first;
+        transfer.response.kind = "reinforce_defense";
+        expect(!parts.select(sample, transfer, hold, receipt), "Joint transfers need a full continuation");
+        auto changed = hold;
+        changed.kept_world = false;
+        expect(!parts.select(sample, first, changed, receipt), "A tied counter is not proof of unchanged state");
+        expect(parts.select(sample, first, hold, receipt), "The actual identity must authorize its own path");
+        int full = 0, saved = 0, exhausted = 96;
+        expect(!parts.leaf(prior.at(1).response.target_sector, "counterattack", 0, exhausted, 96) && !receipt.hits(),
+               "Composing after the logical stop would change the reply menu");
+        ReachabilityCache fresh(game.position, defs, visible, 4);
+        auto reference = enumerate_and_simulate_opponent_reactions(
+            game.position, defs, 0, fresh, hold.world, hold.post_counter_eval, nation, config, full);
+        auto leaves = enumerate_and_simulate_opponent_reactions(
+            game.position, defs, 0, routes, hold.world, hold.post_counter_eval, nation, config, saved,
+            nullptr, nullptr, nullptr, nullptr, nullptr, &parts);
+        expect(reference.size() == leaves.size() && receipt.hits() == 1 && saved + 1 == full && saved > 0,
+               "Charge the changed block, reuse the paid neighbor exactly once");
+        for (std::size_t k = 0; k < reference.size(); ++k) {
+            const auto& r = reference[k];
+            const auto& z = leaves[k];
+            expect(z.response == r.response && z.post_reaction_eval == r.post_reaction_eval &&
+                   z.actor.id == r.actor.id && z.actor.tile == r.actor.tile,
+                   "Terminal recombination changed an actor, order, pressure or value");
+            expect(z.world.sectors.empty() == (r.response.target_sector != first.response.target_sector),
+                   "A terminal score must never masquerade as a new successor");
+        }
     }
     if (on) {
         CandidateDecision current(0, true);

@@ -1,6 +1,6 @@
 #include "search/adversary.hpp"
 #include "algorithms/random.hpp"
-#include "rules/theater_forward_model.hpp"
+#include "rules/theater_forward_internal.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/theater_commitment.hpp"
 #include "rules/ai_candidate.hpp"
@@ -574,23 +574,29 @@ class TheaterModel {
         return simulate_friendly_action_on_world(board, defs, round, country, visible, state, reserves,
                                                  by_id, routes, config, c.directives, c.switch_penalty, log);
     }
-    // Search owns one path per projection and sample. An enumerated
-    // response and its counter can change supply, strength and intent.
-    // Only cheap actor eligibility and failed route selections survive.
+    // Each path belongs to one projection and sample. Selection failures
+    // may survive changes to supply or strength. Completed local effects
+    // additionally require an unchanged counter and a disjoint sector.
     struct ReplyPath {
         EnemySelections misses{false};
         int avoided = 0;
+        LocalReplies local;
         int avoided_probes() const { return avoided; }
         auto responses(TheaterModel& m, const State& s, int base, int limit, int& cursor, bool* cut) {
+            const bool record = CandidateDecision::active(m.country) && local.begin(s);
             return enumerate_and_simulate_opponent_reactions(
                 m.board, m.defs, m.country, m.routes, s, base, m.board.countries.at(m.country),
-                m.capped(limit), cursor, cut, &misses, nullptr, &m.failures, &avoided);
+                m.capped(limit), cursor, cut, &misses, nullptr, &m.failures, &avoided, record ? &local : nullptr);
         }
-        auto follow(TheaterModel& m, const State& s, const Counter& c, int limit, int& cursor, bool* cut) {
+        auto leaves(TheaterModel& m, const State& s, const Response& r, const Counter& c, int limit,
+                    int& cursor, bool* cut, search::TerminalCost& cost) {
             const bool reuse = !misses.empty() && same_response_roster(s, c.world);
+            auto parts = std::move(local);
+            const bool combine = CandidateDecision::active(m.country) && parts.select(s, r, c, cost);
             return enumerate_and_simulate_opponent_reactions(
                 m.board, m.defs, m.country, m.routes, c.world, m.value(c), m.board.countries.at(m.country),
-                m.capped(limit), cursor, cut, nullptr, reuse ? &misses : nullptr, &m.failures);
+                m.capped(limit), cursor, cut, nullptr, reuse ? &misses : nullptr, &m.failures,
+                nullptr, combine ? &parts : nullptr);
         }
     };
     auto best(const Response& r, int limit, int& cursor, bool* truncated) {

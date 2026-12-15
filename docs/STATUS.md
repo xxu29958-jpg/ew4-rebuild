@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-16 · 省下的节点继续探索，保留失败版本
+
+[分区复算与原访问](../evidence/ai-coordination-20261212/composition200.md)通过同历史核对。原入口 49 份增加共同轮，原有采纳前缀均保留。另有 [30 对实令及往返](../evidence/ai-coordination-20261212/orders201.md)。缩小窗口下新增末次有 [11 处赢家分歧](../evidence/ai-coordination-20261212/remaining203.md)，本次树的无条件追加不进入试玩或主线。
+
 ## 2026-12-16 · 有序计算和替代规则
 
 [市集对照](../evidence/ai-coordination-20261212/market202.md)完成。5,511 项完整策略及两套权限下的同分集保留，转移由 6,759 降至 4,428。另比 512 组封存数据，1,024 次最高分与策略集合一致。[#147](https://github.com/xxu29958-jpg/ew4-rebuild/issues/147) 的 1805 截断另行判断。

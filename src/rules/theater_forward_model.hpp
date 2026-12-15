@@ -166,6 +166,7 @@ struct CounteractionOutcome {
     int from_tile = -1;
     int to_tile = -1;
     int eta_rounds = 0;
+    bool kept_world = false; // Issued only with the exact unchanged successor.
 };
 
 AbstractTheaterWorld build_initial_world(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
@@ -221,6 +222,8 @@ struct ResponseFailures {
     search::EmptyRequestSets<std::array<int, 3>, Request> paid{};
 };
 
+class LocalReplies;
+
 std::vector<SimulatedReaction>
 enumerate_and_simulate_opponent_reactions(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
                                           ReachabilityCache &reach_cache, const AbstractTheaterWorld &post_action,
@@ -228,7 +231,7 @@ enumerate_and_simulate_opponent_reactions(const CombatSnapshot &board, const Com
                                           const JointSearchConfig &config, int &nodes_evaluated,
                                           bool *budget_truncated = nullptr, EnemySelections *record = nullptr,
                                           const EnemySelections *inherited = nullptr, ResponseFailures *failures = nullptr,
-                                          int *avoided = nullptr);
+                                          int *avoided = nullptr, LocalReplies *parts = nullptr);
 
 CounteractionOutcome simulate_best_friendly_counteraction(const CombatSnapshot &board, const CombatDefinitions &defs,
                                                           int country, ReachabilityCache &reach_cache,
