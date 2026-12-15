@@ -1732,6 +1732,18 @@ void test_shared_final_budget(const CombatDefinitions& defs) {
     auto& nation = s.position.countries.at(0);
     nation.strategic_bias_sector = 1;
     nation.opening_doctrine = static_cast<OpeningDoctrine>(1);
+    // With empty accounts the original third is no longer close. Still
+    // require two complete common draws, without prescribing the winner.
+    const auto empty = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    expect(empty.surge_admitted && empty.nodes_evaluated <= 96 && empty.adjudication_panel_horizon == 4 &&
+               empty.adjudication_panel_draws >= 2 && empty.adjudication_finalists >= 2,
+           "The unfunded fixture still needs a shared final panel");
+
+    // An actual garrison and local funding put a third within the cutoff.
+    // Deep work on the optional contender cannot take that slot away.
+    place_unit(s, 0, 44, 0, 100, 2);
+    nation.sector_budgets[1] = {160, 56, 0};
+    nation.sector_budgets[2] = {160, 56, 0};
     const auto t = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
     expect(t.surge_admitted && t.nodes_evaluated <= 96 && t.adjudication_panel_horizon == 4 &&
                t.adjudication_panel_draws >= 2 && t.adjudication_finalists >= 3,

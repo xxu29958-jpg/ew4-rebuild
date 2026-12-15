@@ -16,6 +16,9 @@ void require(bool ok) {
 }
 
 void requests() {
+    static_assert(covered_request<2>({120, 40}, {59, 3}) == Amounts<2>{59, 3});
+    require(covered_request<3>({4, 9, 8}, {7, 0, 6}) == Amounts<3>{4, 0, 6});
+    require(covered_request<2>({1, -1}, {-1, 3}) == Amounts<2>{0, 0});
     Claims<4, std::string> claims;
     require(claims.assign("A") && !claims.assign("A"));
     require(!claims.add({1, 2, 3, -1}));

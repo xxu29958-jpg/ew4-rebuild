@@ -447,6 +447,7 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
         st.key_city_held = st.key_city_tile >= 0;
         st.city_threatened = s.best_defend_city >= 0;
         st.home_threat_at_order = st.city_threatened ? st.enemy_strength : 0;
+        st.local_funds = {s.summary.local_funds.money, s.summary.local_funds.industry};
         st.initial_key_city_held = st.key_city_held;
         st.supply_cut = s.has_interrupted_link;
         st.national_shortage = s.national_shortage;
@@ -494,6 +495,16 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     std::set<std::uint64_t> committed;
 
     const bool track_source = world.use_bayesian_eval && (defs.ai_ablation.operator_trial.reinforcement(country) & 16);
+
+    const bool active = CandidateDecision::active(country);
+    const auto apply_support = [](AbstractSectorState& sector, AbstractSubFront& line,
+                                  int money, int industry) {
+        const int boost = std::min(28, money / 6 + industry / 2);
+        sector.own_strength = sat_add_int(sector.own_strength, boost);
+        line.own_strength = sat_add_int(line.own_strength, boost);
+        if (sector.land_own_strength > 0 || !sector.has_naval_force)
+            sector.land_own_strength = sat_add_int(sector.land_own_strength, boost);
+    };
 
     // 1. Apply explicit cross-theater and intratheater reserve movements with ETA attenuation and home debit.
     //    Under SCSA, directives and incoming reserves route strictly to `primary_subfront` (no teleportation!).
@@ -600,12 +611,22 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 }
             }
         }
-        // Budget floor sustains local industrial replacements / cohesive defense.
-        const int budget_boost = std::min(28, dir.budget_floor.money / 6 + dir.budget_floor.industry / 2);
-        dst->own_strength = sat_add_int(dst->own_strength, budget_boost);
-        pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, budget_boost);
-        if (dst->land_own_strength > 0 || !dst->has_naval_force) {
-            dst->land_own_strength = sat_add_int(dst->land_own_strength, budget_boost);
+        if (!active)
+            apply_support(*dst, pri_ssf.state, dir.budget_floor.money, dir.budget_floor.industry);
+    }
+
+    // The order retains its full request for a future allocation. Credit
+    // current support only to a force left on the line after all transfers.
+    if (active) {
+        for (const auto& dir : cand.directives) {
+            auto* dst = world.find(dir.sector);
+            if (!dst || dst->player_owned) continue;
+            const int idx = std::clamp(dst->primary_subfront, 0, std::clamp(dst->subfront_count, 1, 2) - 1);
+            auto& line = dst->sim_subfronts[static_cast<std::size_t>(idx)].state;
+            if (line.own_strength <= 0) continue;
+            const auto support = algorithms::covered_request<2>(
+                {dir.budget_floor.money, dir.budget_floor.industry}, dst->local_funds);
+            apply_support(*dst, line, support[0], support[1]);
         }
     }
 

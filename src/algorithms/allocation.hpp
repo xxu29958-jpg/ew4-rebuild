@@ -32,6 +32,15 @@ class Claims {
     }
 };
 
+// Only the part of a request covered by the same account is available
+// now. No reservation or transfer. Competing uses must still share a ledger.
+template<std::size_t N>
+constexpr Amounts<N> covered_request(Amounts<N> request, Amounts<N> available) {
+    for (std::size_t i = 0; i < N; ++i)
+        request[i] = std::max(0, std::min(request[i], available[i]));
+    return request;
+}
+
 // Future minimum allocations and existing balances overlap. The state tracks
 // both constraints, avoiding a second grant against already earmarked funds.
 // Callers supply nonnegative balances and prices. No application state is held.

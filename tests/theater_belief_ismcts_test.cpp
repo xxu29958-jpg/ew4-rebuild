@@ -1134,6 +1134,83 @@ void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
     expect(simulate(2) == std::pair{std::uint64_t{0}, 0}, "Primary objective must match the requested destination");
 }
 
+void test_funded_support(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    const auto assess = [&](int seat, int own, int ally, ResourceAmounts balance, int send = 0,
+                            bool other_front = false) {
+        CandidateDecision scope(seat, true);
+        auto s = make_grid_state(12, 6, {24, 29});
+        place_city(s, 0, 24, 0, 3);
+        place_city(s, 0, 29, 0, 3);
+        const auto mover = own ? place_unit(s, 0, 24, 0, own, 0) : std::uint64_t{};
+        std::vector<ReserveUnit> pool;
+        std::map<std::uint64_t, ReserveUnit> by_id;
+        if (send) {
+            pool.push_back(ReserveUnit{24, mover, 0, ArmyCategory::infantry, own, 8});
+            by_id.emplace(mover, pool.front());
+        }
+        std::vector<std::uint8_t> visible(s.position.tiles.size(), 1);
+        std::vector<SectorData> sectors(2);
+        auto& home = sectors[0];
+        home.summary.sector = 0;
+        home.summary.local_funds = balance;
+        home.best_defend_city = 24;
+        const int primary = other_front ? 1 : 0;
+        home.summary.primary_subfront = primary;
+        home.summary.subfront_count = primary + 1;
+        auto& sf = home.summary.subfronts[primary];
+        sf.key_city_tile = 24;
+        sf.city_threatened = true;
+        sf.enemy_strength = home.summary.enemy_threat = 384;
+        sf.own_strength = home.summary.own_strength = home.land_own_strength = own;
+        sf.allied_strength = home.allied_sector_strength = ally;
+        if (own > 0) home.subfront_own_unit_ids[primary].emplace_back(mover, own);
+        if (other_front) {
+            const auto rear = place_unit(s, 0, 60, 0, 70, 0);
+            home.subfront_own_unit_ids[0].emplace_back(rear, 70);
+            home.summary.subfronts[0].own_strength = 70;
+            home.summary.own_strength += 70;
+            home.land_own_strength += 70;
+        }
+        sectors[1].summary.sector = 1;
+        sectors[1].summary.local_funds = balance;
+        ReachabilityCache routes(s.position, defs, visible, 4);
+        auto initial = build_initial_world(s.position, defs, 0, sectors);
+        JointCandidate c;
+        const ResourceAmounts request{120, 40, 0};
+        c.directives.push_back(TheaterDirective{0, FrontMission::defend, 24, 80, request, 2, 2, {}});
+        if (send) {
+            c.directives.push_back(TheaterDirective{1, FrontMission::defend, 29, 80, request, 2, 2, {mover}});
+            if (send < 0) std::swap(c.directives[0], c.directives[1]);
+        }
+        std::vector<std::string> notes;
+        auto world = simulate_friendly_action_on_world(s.position, defs, 2, 0, visible, initial,
+                                                      pool, by_id, routes, {}, c, notes).first;
+        expect(c.directives[0].budget_floor == request, "A forecast cannot reduce the future request");
+        const auto& line = world.sectors[0].sim_subfronts[primary];
+        return std::array{line.initial_own_strength,
+                          world.sectors[1].sim_subfronts[0].initial_own_strength,
+                          int(line.p_front_hold <= 0.08f)};
+    };
+    const ResourceAmounts partial{59, 3, 0};
+    expect(assess(1, 0, 0, partial)[0] == 28, "Keep off-seat support unchanged");
+    if (!CandidateDecision::built) {
+        expect(assess(0, 0, 0, partial)[0] == 28, "Keep the closed control unchanged");
+        return;
+    }
+    expect(assess(0, 0, 0, partial) == std::array{0, 0, 1}, "A budget cannot defend an exposed site alone");
+    expect(assess(0, 0, 100, partial)[0] == 0, "An ally cannot turn our funds into our own force");
+    expect(assess(0, 0, 0, partial, 0, true)[0] == 0, "Another line in the sector is not the recipient");
+    expect(assess(0, 100, 0, partial, 0, true)[0] == 110, "Support follows the primary line");
+    expect(assess(0, 100, 0, {})[0] == 100, "Unpaid support credited");
+    expect(assess(0, 100, 0, partial)[0] == 110, "Cap each resource separately");
+    expect(assess(0, 100, 0, {240, 80, 0})[0] == 128, "Preserve fully backed support");
+    const auto sent = assess(0, 100, 0, partial, 1);
+    const auto unassisted = assess(0, 100, 0, {}, 1);
+    expect(sent[0] == 0 && sent == assess(0, 100, 0, partial, -1), "Apply support after all departures");
+    expect(unassisted[1] > 0 && sent[1] == unassisted[1] + 10, "A credited arrival may benefit at destination");
+}
+
 void test_order_time_threat(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto s = make_grid_state(12, 6, {24});
@@ -3208,6 +3285,7 @@ int main(int argc, char** argv) {
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
         run("test_order_time_threat", test_order_time_threat);
+        run("test_funded_support", test_funded_support);
         run("test_retarget_site_prior", test_retarget_site_prior);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);

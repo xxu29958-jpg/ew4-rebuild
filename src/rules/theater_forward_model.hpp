@@ -93,6 +93,7 @@ struct AbstractSectorState {
     int advance_momentum = 0;
     // Frozen at the decision, before replacement by any sampled contacts.
     int home_threat_at_order = 0;
+    std::array<int, 2> local_funds{}; // Available money and industry from this decision's sector summary.
     // SCSA bounded sub-front simulation states (K_max = 2).
     int subfront_count = 1;
     int primary_subfront = 0;
