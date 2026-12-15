@@ -37,6 +37,10 @@ def subset_cases():
                                    ("tools/strategy_lab", "*.py"), ("cmake", "StrategyLab.cmake"))
              for p in (ROOT / base).glob(pattern)}
     _, picker = select(files, ["search/bounded_search.hpp"])
+    _, audit = select(files, ["strategy_lab/coupling.py"])
+    if ("tools/strategy_lab/continuation.py" not in audit or "tools/strategy_lab/batches.py" not in audit or
+            any(name.startswith("src/") for name in audit)):
+        raise AssertionError("the offline coupling comparator needs only its Python dependencies")
     _, exporter = select(files, ["strategy_lab/cpp_export.py"])
     if ("src/search/risk.hpp" not in picker or "src/search/results.hpp" not in picker or
             "src/search/continuation.hpp" not in picker or
