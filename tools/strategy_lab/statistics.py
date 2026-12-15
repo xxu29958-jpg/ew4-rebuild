@@ -136,10 +136,11 @@ def exact_sign_test_p(wins: int, losses: int) -> Tuple[float, float]:
     n = wins + losses
     if n <= 0:
         return 1.0, 1.0
-    scale = 0.5 ** n
-    one_sided = sum(math.comb(n, k) for k in range(wins, n + 1)) * scale
+    # Keep both integers until division, even when 2**(-n) underflows.
+    scale = 1 << n
+    one_sided = sum(math.comb(n, k) for k in range(wins, n + 1)) / scale
     tail = min(wins, losses)
-    two_sided = min(1.0, 2.0 * sum(math.comb(n, k) for k in range(0, tail + 1)) * scale)
+    two_sided = min(1.0, (2 * sum(math.comb(n, k) for k in range(tail + 1))) / scale)
     return max(0.0, min(1.0, two_sided)), max(0.0, min(1.0, one_sided))
 
 
@@ -271,3 +272,35 @@ def paired_differences(records, bootstrap_seed):
     estimate = cluster_mean(grouped)
     return {"groups": len(groups), "paired_delta": summary(deltas),
             "ci95": bootstrap(groups, estimate, bootstrap_seed)}
+
+
+def paired_group_mse(records, bootstrap_seed):
+    """Compare two predictors with equal weight per independent group.
+
+    Supply complete (group, key, observation, reference, alternative) cases
+    on a common support. Filter ineligible targets explicitly in the adapter.
+    Report the change in squared error, so a negative change is favorable.
+    The bootstrap resamples group means, keeping all repeated measurements
+    in the same group and retaining multiplicity when a group is drawn twice.
+    """
+    groups = defaultdict(list)
+    seen = set()
+    for group, key, y, a, b in records:
+        if group is None or key is None or (group, key) in seen:
+            raise ValueError("missing or duplicate observation key")
+        if not all(map(math.isfinite, (y, a, b))):
+            raise ValueError("invalid paired value")
+        seen.add((group, key))
+        groups[group].append(((y - a) ** 2, (y - b) ** 2))
+    if not groups:
+        return dict(groups=0, rows=0, skipped=True)
+    pairs = [(g, 0, fmean(x for x, _ in rows), fmean(y for _, y in rows))
+             for g, rows in groups.items()]
+    result = paired_differences(pairs, bootstrap_seed)
+    improved = sum(a > b for _, _, a, b in pairs)
+    degraded = sum(a < b for _, _, a, b in pairs)
+    result.update(rows=len(seen), reference=fmean(a for _, _, a, _ in pairs),
+                  alternative=fmean(b for _, _, _, b in pairs),
+                  improved=improved, degraded=degraded, equal=len(pairs) - improved - degraded,
+                  sign_p_two_sided=exact_sign_test_p(improved, degraded)[0] if len(pairs) > 1 else None)
+    return result

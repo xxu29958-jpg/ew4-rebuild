@@ -203,6 +203,18 @@ def main():
     require(paired["groups"] == 2 and paired["paired_delta"]["mean"] == 1 and paired["ci95"] == [-1., 5.])
     require(stats.paired_differences(pairs[:2], 81)["ci95"] is None)
     reject(lambda: stats.paired_differences(pairs + pairs, 81))
+    # A long run and a short run have identical influence on the primary comparison.
+    sample = [(4, "a", 1., 0., 1.), (4, "b", 0., 1., 0.), (3, "a", 0., 0., 2.)]
+    result = stats.paired_group_mse(sample, 818)
+    require(result["rows"] == 3 and result["groups"] == 2)
+    require(result["reference"] == .5 and result["alternative"] == 2.)
+    require(result["paired_delta"]["mean"] == 1.5 and result["ci95"] == [-1., 4.])
+    require(result["sign_p_two_sided"] == 1. and result["improved"] == result["degraded"] == 1)
+    require(stats.paired_group_mse(sample[:1], 818)["ci95"] is None)
+    require(stats.paired_group_mse([], 818)["skipped"])
+    require(stats.exact_sign_test_p(600, 600)[0] == 1.)
+    reject(lambda: stats.paired_group_mse(sample + sample[:1], 818))
+    reject(lambda: stats.paired_group_mse([(1, "a", 1., math.nan, 0.)], 818))
     print("OK: independent four-variable search, two archives, exact resume, rank and paired statistics")
 
 
