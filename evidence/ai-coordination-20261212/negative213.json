@@ -1,0 +1,176 @@
+{
+  "historical": {
+    "all_failed": 460,
+    "choices": 400,
+    "empty": 124,
+    "empty_only": 15,
+    "exact": 8186,
+    "legal": 3442,
+    "new": 791,
+    "nodes": 32264,
+    "overlap": 88,
+    "partial": 88,
+    "partial_failure_with_witness": 173,
+    "payment": 21765,
+    "records": 1005,
+    "subset": 2,
+    "upper": 2,
+    "with_witness": 21305
+  },
+  "play": {
+    "all_failed": 90,
+    "choices": 64,
+    "empty": 23,
+    "empty_only": 2,
+    "exact": 2582,
+    "legal": 515,
+    "new": 161,
+    "nodes": 5540,
+    "overlap": 8,
+    "partial": 8,
+    "partial_failure_with_witness": 23,
+    "payment": 3554,
+    "records": 192,
+    "with_witness": 3464
+  },
+  "roots": {
+    "all_failed": 51,
+    "choices": 11,
+    "empty": 8,
+    "exact": 268,
+    "legal": 143,
+    "new": 70,
+    "nodes": 894,
+    "overlap": 30,
+    "partial": 30,
+    "partial_failure_with_witness": 17,
+    "payment": 621,
+    "records": 109,
+    "subset": 1,
+    "upper": 1,
+    "with_witness": 570
+  },
+  "sensitivity": [
+    {
+      "after": [
+        82,
+        13,
+        28,
+        41,
+        3,
+        2
+      ],
+      "before": [
+        83,
+        13,
+        29,
+        41,
+        3,
+        2
+      ],
+      "extra": [],
+      "info": "2785594495535716948",
+      "input": [
+        "roots",
+        "2"
+      ],
+      "pay_delta": -1,
+      "prefix": 25,
+      "subset": [
+        [
+          10,
+          8
+        ]
+      ]
+    },
+    {
+      "after": [
+        96,
+        4,
+        0,
+        92,
+        0,
+        4
+      ],
+      "before": [
+        96,
+        4,
+        0,
+        92,
+        0,
+        4
+      ],
+      "extra": [
+        [
+          2,
+          2,
+          27,
+          94,
+          96,
+          96,
+          0,
+          256,
+          0,
+          -1,
+          0
+        ]
+      ],
+      "info": "17714547008012360576",
+      "input": [
+        "historical",
+        "151"
+      ],
+      "pay_delta": -1,
+      "prefix": 31,
+      "subset": [
+        [
+          7,
+          6
+        ],
+        [
+          6,
+          5
+        ],
+        [
+          6,
+          5
+        ],
+        [
+          6,
+          5
+        ],
+        [
+          7,
+          6
+        ]
+      ]
+    },
+    {
+      "after": [
+        74,
+        10,
+        8,
+        56,
+        6,
+        3
+      ],
+      "before": [
+        74,
+        10,
+        8,
+        56,
+        6,
+        3
+      ],
+      "extra": [],
+      "info": "17650994076565262134",
+      "input": [
+        "play",
+        "2412"
+      ],
+      "pay_delta": 0,
+      "prefix": 34,
+      "subset": []
+    }
+  ]
+}
