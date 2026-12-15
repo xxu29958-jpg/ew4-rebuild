@@ -27,13 +27,16 @@ INCLUDE = {"cmake/StrategyLab.cmake", "tools/export_strategy_lab.py", "tests/por
            *(f"tests/{test}_test.cpp" for test in FIXTURES),
            *(RECORDS + "relay90-" + name for name in ("tune.tsv", "held.tsv", "fit.json",
                                                       "results.json", "selection.json"))}
+FAIR = {"examples/fair/" + filename for filename in
+        ("CMakeLists.txt", "README.md", "audit.py", "changes.cpp", "days.tsv", "fair.html.in",
+         "illustrate.py", "market.py", "planner.py", "sample.py")}
 MODULES = (r"src/(?:search|algorithms)/[a-z0-9_]+\.hpp",
            r"tools/strategy_lab/[a-z0-9_]+\.py",
            r"examples/dispatch/[a-z0-9_]+\.(?:cpp|hpp|py)")
 
 
 def accepts(name):
-    return name in INCLUDE or name == "examples/dispatch/priority.relay" or any(
+    return name in INCLUDE or name in FAIR or name == "examples/dispatch/priority.relay" or any(
         re.fullmatch(pattern, name) for pattern in MODULES)
 
 
@@ -52,7 +55,7 @@ def collect(revision, *, library=False):
     # No archive extraction, checkout filters, unstaged content, links or submodules.
     objects = {}
     for line in git("ls-tree", "-rz", commit, "--", "src/algorithms", "src/search", "cmake", "tests",
-                    "tools", "examples/dispatch", RECORDS).split(b"\0"):
+                    "tools", "examples/dispatch", "examples/fair", RECORDS).split(b"\0"):
         if not line:
             continue
         meta, path = line.split(b"\t", 1)
@@ -74,7 +77,14 @@ def collect(revision, *, library=False):
         check(b"\0" not in body, f"binary input {name}")
         body.decode("utf8")
         files[name] = body.replace(b"\r\n", b"\n")
+    check_fair(files)
     return commit, files
+
+
+def check_fair(files):
+    # Earlier revisions and pure library subsets do not contain this example.
+    if FAIR.intersection(files) or b"../fair" in files.get("examples/dispatch/CMakeLists.txt", b""):
+        check(FAIR <= files.keys(), "incomplete fair example")
 
 
 def verify(folder):
@@ -89,6 +99,7 @@ def verify(folder):
         check(path.resolve().is_relative_to(folder.resolve()) and not path.is_symlink(), "linked source")
         files[name] = path.read_bytes()
         check(sha256(files[name]).hexdigest() == digest, "changed source " + name)
+    check_fair(files)
     if doc["format"] == 2:
         components, expected = select(files, doc["components"])
         check(components == doc["components"] and expected == files, "invalid library contents")

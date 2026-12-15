@@ -24,6 +24,7 @@ if(BUILD_TESTING)
              "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-history178.py")
     include("${CMAKE_CURRENT_LIST_DIR}/StrategyLab.cmake")
     strategy_lab_add_tests()
+    add_subdirectory(examples/fair)
     add_test(NAME portable-dispatch-research COMMAND "${Python3_EXECUTABLE}" -B -I -S
              "${CMAKE_CURRENT_SOURCE_DIR}/examples/dispatch/verify_archive.py")
     add_test(NAME portable-dispatch-tamper COMMAND "${Python3_EXECUTABLE}" -B -I -S

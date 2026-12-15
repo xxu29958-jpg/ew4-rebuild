@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>开摊之前 · 跨层决策对照</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142e32;--blue:#1b608a;--mint:#10674e;--gray:#546564;--line:#ced8ce;--paper:#fffef9;--shade:#f3f5ee}
+body{margin:0;background:var(--shade);color:var(--ink);font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1096px;margin:auto;padding:24px clamp(12px,3vw,34px)}
+p,h1,h2,h3{margin:0}
+p{color:var(--gray)}
+header{border-top:5px solid var(--ink);padding-top:16px}
+header span{color:var(--mint);font-weight:700;font-size:14px;letter-spacing:2px}
+h1{font-size:clamp(25px,4vw,42px);line-height:1.3;margin:6px 0 10px;letter-spacing:-.025em}
+h2{font-size:20px;margin-bottom:5px}
+h3,label{font-size:15px}label{font-weight:600}
+small{font-size:14px;color:var(--gray)}
+nav,.settings,.pair,.days,.split{display:grid;gap:12px}
+nav{grid-template-columns:repeat(3,1fr);margin:18px 0 12px}
+button,select{color:inherit;background:var(--paper);border:1px solid #acbdb2;border-radius:6px;font:inherit;cursor:pointer;padding:9px 11px;min-height:44px;transition:background .15s}
+button:hover,select:hover{border-color:var(--mint);background:#e5efe4}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #b06516;outline-offset:2px}
+select{width:100%;margin-top:5px;padding-right:4px}
+input{width:100%;accent-color:var(--mint);margin:5px 0;min-height:40px;cursor:pointer}
+.settings{grid-template-columns:1fr 1.15fr 1.65fr 1.25fr;align-items:start;margin-bottom:14px;gap:18px}
+output{float:right;font-size:17px;line-height:1.2}
+.panel{background:var(--paper);padding:clamp(14px,2.4vw,24px);margin:14px 0;border:1px solid var(--line);border-radius:10px}
+.pair,.split{grid-template-columns:repeat(2,minmax(0,1fr))}
+article{border-top:4px solid var(--accent);padding:13px 18px;background:var(--paper);border-radius:3px 3px 8px 8px}
+article h3,article strong{color:var(--accent)}article strong{font-size:32px;line-height:1.38;letter-spacing:-.03em}
+article b{display:block}article p,.split p{font-size:15px}
+.a{--accent:var(--blue);color:var(--blue)}
+.b{--accent:var(--mint);color:var(--mint)}
+.bar{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.days{grid-template-columns:repeat(6,1fr);margin:14px 0 9px;gap:8px}
+.days button{padding:8px 5px;color:var(--gray)}
+.days button[aria-pressed=true]{background:#e7f1e6;border-color:var(--mint);box-shadow:inset 0 0 0 1px var(--mint)}
+.days b{display:block;font-size:20px}
+.split{padding-top:12px;margin-top:10px;border-top:1px solid var(--line)}
+#why{margin-top:8px}
+table{border-collapse:collapse;width:100%;text-align:right;margin-top:14px}
+td,th{padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font-size:14px;font-weight:600;background:var(--shade)}
+th:first-child,td:first-child{text-align:left}
+td span{font-size:12px;font-weight:700;display:inline-block;margin-left:4px}
+.max{background:#e7f1e6;font-weight:bold;color:var(--mint)}
+#equation{margin:12px 0 6px;font-weight:600}
+details{margin-top:20px}summary{font-weight:600;cursor:pointer}details p{margin-top:8px}
+footer{margin:18px 0;color:var(--gray);font-size:14px}
+@media(max-width:760px){
+.settings{gap:9px;grid-template-columns:1fr 1fr}
+.panel{padding:13px}
+.days{grid-template-columns:repeat(3,1fr)}
+nav,.pair,.split{gap:7px}
+nav button{padding:7px 4px;font-size:14px}
+article{padding:9px 10px}
+article strong{font-size:25px}
+article p,.split p,small,select{font-size:14px}
+th,td{padding:7px 2px;font-size:13px}
+td span{display:block}
+}
+@media(max-width:409px){
+main{padding:12px 9px} .panel{padding:11px}
+button,select{font-size:13px;padding:7px 3px} nav button{font-size:13px}
+.settings{grid-template-columns:1fr 1.32fr} .settings label:last-child{grid-column:1/-1}
+.settings label:nth-child(3){grid-column:1/-1}
+td,th{font-size:12px}article b{font-size:14px}article p{font-size:13px}
+article strong{font-size:23px}
+}
+</style>
+<main>
+<header>
+<span>策略实验室　/　自愿委托</span>
+<h1>开摊之前，谁来做决定？</h1>
+<p>主办方可以邀请一位摊主，再派一队人手。摊主只考虑自己的净收入，能拒绝邀请。谁也不能提前知道今天的销量。</p>
+</header>
+<nav aria-label="示例">
+<button id="risk">局部更好<br>全局更差</button>
+<button id="news">多看消息<br>当天少赚</button>
+<button id="low">需求太低<br>今天不开摊</button>
+</nav>
+<div class="settings">
+<label>市集<select id="town"><option value="isle">岛市</option><option value="delta">河口</option><option value="heath">草场</option><option value="moor">荒原</option></select></label>
+<label>人手成本<select id="wage"><option value="0">甲 3　乙 4</option><option value="1">甲 2　乙 2</option><option value="2">甲 6　乙 1</option></select></label>
+<label>比较方式<select id="mode"><option value="2">局部重算与整体风险</option><option value="1">有无公告</option></select></label>
+<label>开场资金 <output for="cash" id="amount"></output><input id="cash" type="range" min="0" max="10" step="1" value="7"></label>
+</div>
+<div class="pair" id="plans" aria-live="polite"></div>
+<div class="bar"><b id="delta"></b><small id="meter"></small></div>
+<section class="panel">
+<h2>六种可能的结算</h2>
+<p id="legend"></p>
+<div class="days" aria-label="查看某种结算" id="days"></div>
+<small>圆点标出参与各自下尾计算的情形。同额边界均分所需概率。</small>
+<div class="split" id="proof"></div>
+<p id="why"></p>
+<p id="detail"></p>
+</section>
+<section class="panel">
+<h2>下层多出的选择，多少传到了上层？</h2>
+<p id="scope"></p>
+<table>
+<thead><tr><th>邀请<br>与报价</th><th class="a">原价值</th><th class="b">新价值</th><th>这项<br>变化</th><th>原机会<br>成本</th><th>传到<br>上层</th></tr></thead>
+<tbody id="rows"></tbody></table>
+<div id="equation"></div>
+<small>每行保留同一报价下的最佳合法后续。最后一列取最大值，负数表示还不足以越过原最佳方案。表内显示数值四舍五入，计算用精确分数。</small>
+<details open><summary>两个决策者，各算一笔账</summary>
+<p>主办方不邀请可省钱。邀请需要支付 1，并留足报价。摊主只有在报酬减成本严格超过外部收入时才接受。拒绝后退还预留报酬。接受后即便当天没有收入也要付钱。一队人手可以去一个尚未委托且付得起工资的摊位，也可以待命。</p>
+<p>整体价值等于平均净收益的 75% 加上下尾均值的 25%。六种情况等概率，最差四分之一相当于最小值加上次小值的一半，再除以 1.5。公告在报价之后、人手调度之前出现。打开公告不承诺一定获利。</p>
+<p>局部重算时双方都只看答复。先在每个答复内各自重算下尾，留下局部最佳调度，再由主办方选完整计划。整体评估始终使用原来的六种情形。并列时先选编号小的摊位，再选较低报价，最后按调度序列排序。下尾指的是收益较低的那部分情形。</p>
+</details>
+</section>
+<footer>4 个合成市集 · 132 组条件 · 同一套结算规则。这个小实验衡量一次委托的选择，不能据此推断长期对局收益。</footer>
+</main>
+<script id="data" type="application/json">@FAIR_DATA@</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), data=JSON.parse(el('data').textContent);
+const stall=n=>['','甲','乙'][n], bid=o=>o.stall?'请'+stall(o.stall)+'，付 '+o.fee:'不发邀请';
+const fmt=n=>(n/24).toFixed(3).replace(/\.?0+$/,''), signed=n=>(n>0?'+':'')+fmt(n);
+const net=n=>n>0?'+'+n:String(n), act=n=>n?'派人去'+stall(n)+'摊':'人手待命';
+let current=0;
+function preset(town,mode,cash,day){
+  el('town').value=town;el('mode').value=mode;el('cash').value=cash;el('wage').value=0;
+  current=day;show();
+}
+function show(){
+  const local=el('mode').value==='2',town=data[el('town').value];
+  const x=town.cases[el('wage').value][el('cash').value];
+  const modes=local?[2,0]:[0,1],labels=local?['局部重算','整体风险']:['只看答复','答复和公告'];
+  const winners=modes.map(m=>x.offers.reduce((a,b)=>b.choices[m].score>a.choices[m].score?b:a));
+  const final=winners.map((o,i)=>o.choices[modes[i]]),diff=final[1].score-final[0].score;
+  el('amount').value=x.cash;
+  el('meter').textContent='共用 '+x.used+' / 96 次规则推演　·　'+x.offers.length+' 种报价';
+  el('plans').innerHTML=final.map((row,i)=>{
+    const r=row.net.slice().sort((a,b)=>a-b),mean=4*r.reduce((a,b)=>a+b,0),tail=16*r[0]+8*r[1];
+    return '<article style="--accent:var(--'+(i?'mint':'blue')+')"><h3>'+labels[i]+'</h3><strong>'+fmt(row.score)+'</strong><b>'+bid(winners[i])+'</b><p>均值 '+fmt(mean)+'　下尾 '+fmt(tail)+'</p></article>';
+  }).join('');
+  el('delta').textContent='整体价值变化　'+signed(diff);
+  el('legend').innerHTML='选一种情形查看结果。<b class="a">蓝色为'+labels[0]+'</b>，<b class="b">绿色为'+labels[1]+'</b>。';
+  el('scope').textContent=local?'两组看到相同答复。只改变下层筛选计划的方式。':'两组都能看到答复。第二组可以根据公告调整人手，仍可忽略公告。';
+  const rows=x.offers.map(o=>{
+    const a=o.choices[modes[0]].score,b=o.choices[modes[1]].score;
+    const loss=final[0].score-a,transfer=b-final[0].score;
+    return '<tr><td>'+(o.stall?stall(o.stall)+' · '+o.fee:'不请')+'</td><td class="a">'+fmt(a)+'</td><td class="b">'+fmt(b)+'</td><td>'+signed(b-a)+'</td><td>'+fmt(loss)+'</td><td'+(diff===transfer?' class="max"':'')+'>'+signed(transfer)+'</td></tr>';
+  });
+  el('rows').innerHTML=rows.join('');
+  const selected=winners[1].choices[modes[0]].score;
+  el('equation').textContent=bid(winners[1])+'　变化 '+signed(final[1].score-selected)+' 减去机会成本 '+fmt(final[0].score-selected)+'，整体变化 '+signed(diff)+'。';
+  const branch=el('detail');
+  branch.textContent='';
+  if(local&&diff>0){
+    const same=winners[1];
+    const group=same.accepted.find((sign,i)=>same.choices[2].crew[i]!==same.choices[0].crew[i]);
+    if(group!==undefined){
+      const subset=same.accepted.map((v,i)=>v===group?i:-1).filter(i=>i>=0);
+      const conditional=mode=>{
+        const v=subset.map(i=>same.choices[mode].net[i]).sort((a,b)=>a-b);
+        const sum=v.reduce((s,n,i)=>s+n*(3+Math.max(0,Math.min(4,v.length-4*i))),0);
+        return fmt(6*sum/v.length);
+      };
+      branch.textContent='为什么会反转？固定方案“'+bid(same)+'”，仅看'+(group?'接受':'拒绝')+
+        '的 '+subset.length+' 种情形，局部筛选保留了 '+conditional(2)+'，排除了 '+conditional(0)+
+        '。放回六种情形，参与下尾计算的结果和占比随之改变。';
+    }
+  }
+  function reveal(){
+    const today=town.days[current];
+    for(const [i,btn] of Array.from(el('days').children).entries())btn.setAttribute('aria-pressed',i===current?'true':'false');
+    el('proof').innerHTML=final.map((row,i)=>{
+      const o=winners[i],yes=o.accepted[current],crew=row.crew[current],j=o.stall-1;
+      const free=x.cash-(o.stall?1:0)-(yes?o.fee:0);
+      const receipts=(yes?today.sales[j]:0)+(crew?today.sales[crew-1]:0);
+      const wage=crew?x.wages[crew-1]:0,visible=modes[i]===1?'，公告 '+today.bulletin:'';
+      const vendor=o.stall?(yes?'接受':'拒绝'):'未邀请';
+      const check=o.stall?'报价 '+o.fee+' 减成本 '+today.effort[j]+'，可得 '+(o.fee-today.effort[j])+'，外部收入 '+today.outside[j]+'。':'没有邀请费用。';
+      return '<div><b class="'+(i?'b':'a')+'">'+labels[i]+' · 净收益 '+net(row.net[current])+'</b><p>'+vendor+visible+'，'+act(crew)+'。</p><p>可用 '+free+' − 工资 '+wage+' + 收入 '+receipts+' = 结余 '+(free-wage+receipts)+'</p><small>事后核账 · '+check+'</small></div>';
+    }).join('');
+    const shift=final[1].net[current]-final[0].net[current];
+    el('why').textContent='第 '+(current+1)+' 种情形，甲摊收入 '+today.sales[0]+'、乙摊收入 '+today.sales[1]+'。当天'+(shift===0?'收益相同':shift>0?'多赚 '+shift:'少赚 '+(-shift))+'。选择情形只查看结算，不会重新报价。';
+  }
+  el('days').innerHTML='';
+  for(let day=0;day<6;day++){
+    const btn=document.createElement('button');
+    btn.innerHTML='情形 '+(day+1)+final.map((r,i)=>'<b class="'+(i?'b':'a')+'">'+net(r.net[day])+(r.tail[day]?' ·':'')+'</b>').join('');
+    btn.onclick=()=>{current=day;reveal()};el('days').append(btn);
+  }
+  reveal();
+}
+el('risk').onclick=()=>preset('isle',2,7,5);
+el('news').onclick=()=>preset('delta',1,8,3);
+el('low').onclick=()=>preset('moor',1,9,0);
+for(const key of ['mode','town','cash','wage'])el(key).oninput=show;
+preset('isle',2,7,5);
+</script>
+</html>

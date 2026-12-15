@@ -50,9 +50,9 @@
 | [strategy_lab/slices.py](../tools/strategy_lab/slices.py) | 单轮未知需求的最坏缺口 | [诊断](../evidence/ai-coordination-20261212/slices138.md) | 未改变配送调度 | 仅离线 |
 | [strategy_lab/partial_pooling.py](../tools/strategy_lab/partial_pooling.py) | 分组估计与部分共享 | 单位观测 | 配送数据 | [共同对照](../evidence/ai-coordination-20261212/sharing142.md) |
 | [strategy_lab/continuation.py](../tools/strategy_lab/continuation.py) | 联合延续的条件最优值、替换与误差 | 国家、战区、目标和指派 | 车队、任务和用车 | [共同延续](../evidence/ai-coordination-20261212/hierarchy150.md) |
-| [strategy_lab/recourse.py](../tools/strategy_lab/recourse.py) | 可见历史、整策约束和根风险损失 | 既有联合表的信息上限 | 配送及分阶段树 | [复核口径](../evidence/ai-coordination-20261212/recourse159.md) |
+| [strategy_lab/recourse.py](../tools/strategy_lab/recourse.py) | 可见历史、整策约束和根风险损失 | 既有联合表的信息上限 | 配送、分阶段树与[市集实令](../examples/fair/planner.py) | [复核口径](../evidence/ai-coordination-20261212/recourse159.md) |
 | [strategy_lab/computation.py](../tools/strategy_lab/computation.py) | 有限观测、实付与预留、最坏损失及有序选择 | 已付回报敏感性 | 配送离线同口径 | [预算对照](../evidence/ai-coordination-20261212/computation162.md) |
-| [strategy_lab/prices.py](../tools/strategy_lab/prices.py) | 条件付款的连续价格区间 | 离线使用，工程取整另验 | 配送回款的条件成本 | [反例](../tests/portable_recourse.py) |
+| [strategy_lab/prices.py](../tools/strategy_lab/prices.py) | 条件付款的连续价格区间 | 离线使用，工程取整另验 | 配送回款与[委托条件成本](../examples/fair/audit.py) | [反例](../tests/portable_recourse.py) |
 | [strategy_lab/commitments.py](../tools/strategy_lab/commitments.py) | 请求、占用、在途、返还与支付 | [结算复核](../evidence/ai-coordination-20261212/readback151.py) | [运力与回款](../evidence/ai-coordination-20261212/compare150.py) | [小型反例](../tests/portable_continuation.py) |
 | [strategy_lab/observations.py](../tools/strategy_lab/observations.py) | 有序观测、整数标识和去重 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/harvest113.md) |
 | [strategy_lab/bayesian.py](../tools/strategy_lab/bayesian.py) | 似然、正则、校准和估计 | [combat_calibration_models](../tools/combat_calibration_models.py) | [fit](../examples/dispatch/fit.py) | [对照](../evidence/ai-coordination-20261212/model71.md) |
@@ -69,6 +69,8 @@
 | [strategy_lab/artifacts.py](../tools/strategy_lab/artifacts.py) | 实验身份、摘要与完整结果复用 | [observation_runs](../tools/observation_runs.py) | [adapter](../examples/dispatch/adapter.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
 | [strategy_lab/statistics.py](../tools/strategy_lab/statistics.py) | 配对差、按独立组整体重采样 | [observatory_v2_stats](../tools/endgame_core/observatory_v2_stats.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/research74.md) |
 | [strategy_lab/validation.py](../tools/strategy_lab/validation.py) | 指标有效性、缺失与结论 | [common](../tools/v34_eval/common.py) | [study](../examples/dispatch/study.py) | [对照](../evidence/ai-coordination-20261212/relay90.md) |
+
+[市集](../examples/fair/README.md)用同一批结算检验两个信息集。它把筹款、预留、拒绝、返还与实际派工放在规则侧，把完整策略、共用风险阈值和条件价值留给公共模块。C++ [独立复算](../examples/fair/changes.cpp)只读六个净结果和决策属性。详见[反转例](../evidence/ai-coordination-20261212/fair180.md)。
 
 ## 接入方保留的工作
 
