@@ -1134,6 +1134,52 @@ void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
     expect(simulate(2) == std::pair{std::uint64_t{0}, 0}, "Primary objective must match the requested destination");
 }
 
+void test_order_time_threat(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto s = make_grid_state(12, 6, {24});
+    place_city(s, 0, 24, 0, 3);
+    place_city(s, 1, 29, 0, 3);
+    s.position.countries.at(0).theater_directives[0] =
+        TheaterDirective{0, FrontMission::advance, 29, 80, {}, 1, 1, {}};
+    std::vector<std::uint8_t> visible(s.position.tiles.size(), 1);
+    ReachabilityCache routes(s.position, defs, visible, 4);
+    // Before the switch: 115 of our own plus half the strength of 11 allies.
+    auto charge = [&](int seat, int prior, bool threatened, int forecast, bool alert) {
+        CandidateDecision scope(seat, true);
+        std::vector<SectorData> sectors(1);
+        auto& sec = sectors[0];
+        sec.summary.sector = 0;
+        sec.summary.own_strength = sec.summary.subfronts[0].own_strength = 115;
+        sec.summary.enemy_threat = sec.summary.subfronts[0].enemy_strength = prior;
+        sec.allied_sector_strength = 11;
+        sec.best_defend_city = threatened ? 24 : -1;
+        auto root = build_initial_world(s.position, defs, 0, sectors);
+        auto draw = build_observed_world(root, sectors);
+        draw.sampled = true;
+        auto& area = draw.sectors[0];
+        area.enemy_strength = area.sim_subfronts[0].state.enemy_strength = forecast;
+        area.city_threatened = area.sim_subfronts[0].state.city_threatened = alert;
+        JointCandidate c;
+        c.directives.push_back(TheaterDirective{0, FrontMission::defend, 24, 80, {}, 2, 2, {}});
+        std::vector<std::string> notes;
+        simulate_friendly_action_on_world(s.position, defs, 2, 0, visible, draw, {}, {}, routes, {}, c, notes);
+        return c.switch_penalty;
+    };
+    const int regular = charge(1, 120, true, 120, true);
+    expect(regular > 0 && charge(1, 120, true, 121, true) == 0,
+           "Off-seat replay must retain the original waiver");
+    if (!CandidateDecision::built) {
+        expect(charge(0, 120, true, 121, true) == 0, "Closed build lost the original waiver");
+        return;
+    }
+    for (int forecast : {90, 120, 121, 500}) {
+        expect(charge(0, 120, true, forecast, true) == regular, "An exact tie is not an emergency");
+        expect(charge(0, 121, true, forecast, true) == 0, "A quiet draw cannot revoke the order-time waiver");
+        expect(charge(0, 121, false, forecast, true) == regular, "A simulated alert cannot waive a real cost");
+        expect(charge(0, 121, true, forecast, false) == 0, "Keep both parts of the order-time assessment");
+    }
+}
+
 void test_retarget_site_prior(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto s = make_grid_state(12, 6, {24});
@@ -3161,6 +3207,7 @@ int main(int argc, char** argv) {
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
+        run("test_order_time_threat", test_order_time_threat);
         run("test_retarget_site_prior", test_retarget_site_prior);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);

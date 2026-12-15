@@ -446,6 +446,7 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
         st.has_naval_force = s.has_naval_force;
         st.key_city_held = st.key_city_tile >= 0;
         st.city_threatened = s.best_defend_city >= 0;
+        st.home_threat_at_order = st.city_threatened ? st.enemy_strength : 0;
         st.initial_key_city_held = st.key_city_held;
         st.supply_cut = s.has_interrupted_link;
         st.national_shortage = s.national_shortage;
@@ -686,10 +687,15 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 defs.ai_ablation.operator_trial.coord_stale_objective_ownership_guard(country) &&
                 validate_directive_objective_ownership(board, country, visible, old.mission, old.target) !=
                     StaleObjectiveOwnershipStatus::valid;
+            // Switching is charged once, after combining the returns. Match
+            // the decision's threat estimate against this plan's own allocation.
+            // Hypothetical contacts still affect combat within each draw.
+            const int home_threat = CandidateDecision::active(country)
+                                        ? st->home_threat_at_order
+                                        : (st->city_threatened ? st->enemy_strength : 0);
             const bool emergency_home_defense =
-                calibrated && st->city_threatened && old.mission == FrontMission::advance &&
-                dir.mission == FrontMission::defend &&
-                (static_cast<std::int64_t>(st->own_strength) + st->allied_strength / 2 < st->enemy_strength);
+                calibrated && old.mission == FrontMission::advance && dir.mission == FrontMission::defend &&
+                static_cast<std::int64_t>(st->own_strength) + st->allied_strength / 2 < home_threat;
             const int elapsed = battle_round - old.committed_round;
             const int cur_dist =
                 (st->lead_own_tile >= 0 && old.target >= 0 && old.target < board.grid.tile_count())

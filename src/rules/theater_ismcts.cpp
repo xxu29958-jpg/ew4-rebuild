@@ -546,8 +546,7 @@ class TheaterModel {
         deepen_candidate_adversarial(board, defs, country, by_id, routes, capped(limit), cursor, state, c);
     }
     auto checkpoint(JointCandidate& c) const {
-        // Emergency defense can waive a switch cost on just one sampled
-        // state. Do not carry that waiver into earlier completed samples.
+        // A rejected trial cannot publish changes to the candidate's charge.
         return [&c, penalty = c.switch_penalty] { c.switch_penalty = penalty; };
     }
     auto play(const State& state, JointCandidate& c, Notes& log) {
