@@ -272,10 +272,17 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         // Reaction C: Shift enemy theater reserves to block an ongoing offensive objective.
         // s.target_captured combines both subfronts. A secondary success can be
         // unrelated to the tile which a reinforcer would actually approach.
-        const bool threatened_objective = bayes && (reinforcement & 2)
-            ? pri_ro.state.target_tile == s.target_tile &&
-                  (pri_ro.target_captured || pri_ro.p_siege_capture >= 0.35f)
-            : s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f);
+        bool threatened_objective = s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f);
+        if (bayes && (reinforcement & 2)) {
+            const auto& other = s.sim_subfronts[static_cast<std::size_t>(1 - pri_idx)];
+            // Keep a real threat when both fronts converge on the same tile.
+            // The explicit primary-only trial remains available without the candidate.
+            const bool shared_capture = CandidateDecision::active(country) && n_sf == 2 &&
+                                        other.state.target_tile == s.target_tile && other.target_captured;
+            threatened_objective = s.target_tile >= 0 && s.target_tile < board.grid.tile_count() &&
+                                   pri_ro.state.target_tile == s.target_tile &&
+                                   (pri_ro.target_captured || pri_ro.p_siege_capture >= 0.35f || shared_capture);
+        }
         // Only an actually skipped class may still supply a later, less
         // restricted reaction. Record a fresh scan per paid source and target.
         const unsigned local_filters = arriving_only ? require_arrival : 0u;

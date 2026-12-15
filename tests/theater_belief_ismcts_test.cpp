@@ -956,6 +956,8 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
     home.mission = FrontMission::advance;
     home.intel_confidence = 70;
     home.target_captured = true;
+    home.sim_subfronts[0].state.target_tile = home.target_tile;
+    home.sim_subfronts[0].target_captured = true;
     home.sim_subfronts[0].state.own_strength = 100;
     AbstractTheaterWorld world;
     world.sectors.push_back(home);
@@ -1013,6 +1015,7 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
         auto& item = world.sectors.emplace_back(home);
         item.sector = i;
         item.target_captured = false;
+        item.sim_subfronts[0].target_captured = false;
         if (i != 11) item.mission = FrontMission::defend;
     }
     expect(run(0, 0) == std::tuple{on ? 12 : 14, false, UINT64_C(0)},
@@ -1091,6 +1094,40 @@ void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
     sector.target_captured = true;
     expect(simulate(0) == original && simulate(2) == std::pair{std::uint64_t{0}, 0},
            "Secondary capture cannot create a reinforcement query against a different primary objective");
+    {
+        CandidateDecision active(0, true);
+        const auto empty = std::pair{std::uint64_t{0}, 0};
+        const auto arriving = std::pair{std::uint64_t{0}, 1};
+        const auto expected = CandidateDecision::built ? empty : original;
+        expect(simulate(0, 1) == expected, "A success at 44 must not spend a node to reinforce 28");
+        secondary.state.target_tile = sector.target_tile;
+        expect(simulate(0, 1) == (CandidateDecision::built ? arriving : original),
+               "Another front taking the same objective still justifies a query");
+        sector.visible_enemies.push_back({neighbor, 29, 20, 8, false, false, 1, ArmyCategory::infantry, false});
+        const auto present = CandidateDecision::built ? std::pair{neighbor, 1} : original;
+        expect(simulate(0, 1) == present, "Keep a reachable defense at a shared objective");
+        std::swap(primary, secondary);
+        sector.primary_subfront = 0;
+        expect(simulate(0, 1) == present, "Shared objective is independent of front order");
+        std::swap(primary, secondary);
+        sector.primary_subfront = 1;
+        sector.subfront_count = 1;
+        sector.primary_subfront = 0;
+        secondary.target_captured = false;
+        secondary.p_siege_capture = 0.34f;
+        primary.target_captured = true;
+        expect(simulate(0, 1) == expected, "Unused front storage cannot trigger defense");
+        secondary.p_siege_capture = 0.35f;
+        expect(simulate(0, 1) == present, "The existing probability threshold is inclusive");
+        primary.target_captured = false;
+        secondary.state.target_tile = 44;
+        secondary.target_captured = true;
+        sector.subfront_count = 2;
+        sector.primary_subfront = 1;
+        sector.visible_enemies.pop_back();
+        CandidateDecision other(1, true);
+        expect(simulate(0) == original, "Another seat must keep the previous aggregate test");
+    }
     primary.target_captured = true;
     expect(simulate(2) == original, "Primary capture remains eligible when its probability is low");
     primary.state.target_tile = 44;
