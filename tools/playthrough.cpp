@@ -5,6 +5,7 @@
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
 #include "combat_harvest.hpp"
+#include "recorded_harvest.hpp"
 #include "guarded_entry.hpp"
 #include "joint_execution_record.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -36,6 +37,8 @@
 #include <charconv>
 #include <cmath>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <iomanip>
 #include <iostream>
 #include <iterator>
@@ -621,10 +624,21 @@ void profile_world(const runtime::GameState& saved, const CombatDefinitions& def
     }
 }
 
+// A harvest can stop before the end of an existing recording. Verify the
+// committed commands plus independent economic and force witnesses at every
+// round boundary. Only replaying to the end verifies all saved random states.
+struct HarvestPrefix {
+    std::string scenario;
+    int seat;
+    std::uint32_t seed;
+    int endpoint;
+    std::function<void(const runtime::GameState&)> observe;
+};
+
 // Replay committed human commands from the initial save. The enemy planner must
 // independently reproduce each command and all saved random states.
 void replay_observation(const fs::path& assets, content::CombatCatalog& catalog, const fs::path& folder,
-                        int before_step, const fs::path& output) {
+                        int before_step, const fs::path& output, const HarvestPrefix* prefix = nullptr) {
     const auto pack = text(assets/"content-id.txt");
     auto& defs = catalog.definitions;
     std::ifstream meta(folder/"experiment.tsv"), actions(folder/"commands.tsv");
@@ -666,8 +680,31 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
         const auto campaign = recover_initial_campaign_seed(game);
         require(rcols[2] == (campaign ? std::to_string(*campaign) : ""), "Experiment seed differs from checkpoint");
     }
+    std::ifstream rounds;
+    if (prefix) {
+        require(before_step == 0 && output.empty() && prefix->scenario == rcols[0] && prefix->seat == seat &&
+                    rcols[2] == std::to_string(prefix->seed) && game.battle.round == 1 &&
+                    !game.battle.command_centers.empty() && !game.battle.player_won &&
+                    home_policy == AiPolicy::enhanced && away_policy == AiPolicy::enhanced &&
+                    advisor == rcols[2] && tuning == "standard" && rcols[6] == "1" &&
+                    game.position.ruleset == BattleRuleset::steady &&
+                    rcols[5] == (content::world_scenario(rcols[0]) && game.battle.victory_mode != 0 ? "1" : "0"),
+                "Harvest requires the matching recorded enhanced campaign");
+        rounds.open(folder / "rounds.tsv");
+        std::string row;
+        require(bool(std::getline(rounds, row)), "Missing round witnesses");
+        if (row.ends_with('\r')) row.pop_back();
+        require(row.ends_with(tools::DuelRecord::identity_columns) &&
+                    row.starts_with("round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships\tstrength\t"),
+                "Missing round witnesses");
+    }
     const int side = game.position.countries.at(seat).relationship_group;
     require(bool(std::getline(actions,header)), "Missing command log");
+    if (prefix) {
+        if (header.ends_with('\r')) header.pop_back();
+        require(header.starts_with("step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\t") &&
+                    header.ends_with(tools::DuelRecord::identity_columns), "Invalid recorded command header");
+    }
     int step=0, round=0, country=-1;
     Advice command;
     const auto next = [&]() {
@@ -689,7 +726,21 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
     // A total-cap would reject valid long replays; use the same per-round bound as recording.
     require(total >= 0 && static_cast<long long>(total) <=
             1000000LL * (expected.battle.round-game.battle.round+1), "Invalid step count");
-    for (int i=1; i<=total; ++i) {
+    int last_round = 0, verified_commands = 0;
+    const auto observe = [&](int i) {
+        prefix->observe(game);
+        if (game.battle.round < prefix->endpoint) return false;
+        require(game.battle.round == prefix->endpoint, "Harvest endpoint skipped");
+        std::cout << "Recorded prefix steps=" << i - 1 << " commands=" << verified_commands
+                  << " round=" << last_round << " verified=commands-and-rounds\n";
+        return true;
+    };
+    for (int i=1; i<=total; ++i) try {
+        if (prefix && game.battle.round != last_round) {
+            require(game.battle.round == last_round + 1, "Missing round");
+            harvest::check_round(rounds, game.battle.round, game.position, defs);
+            last_round = game.battle.round;
+        }
         if (i == before_step) checkpoint = game;
         const bool recorded = has && step == i;
         require(!has || step>=i,"Recorded command order changed");
@@ -701,6 +752,7 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
         } else if (runtime::present_country_elimination(game)) {
             require(!recorded,"Unexpected command during an elimination");
         } else if (computer_turn(game.position, game.turn.current_country)) {
+            if (prefix && observe(i)) return;
             const int group = game.position.countries.at(game.turn.current_country).relationship_group;
             const auto tick = runtime::advance_computer_play(game,defs,group==side ? home_policy : away_policy);
             require(tick.action.has_value()==recorded,"AI settlement timing differs");
@@ -711,12 +763,26 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
                         "AI command differs from recorded play");
             }
         } else {
+            if (prefix && observe(i)) return;
             require(recorded,"Missing player command");
             apply(game,defs,command);
         }
-        if (recorded) has = next();
+        if (recorded) {
+            has = next();
+            ++verified_commands;
+        }
+    } catch (const std::exception& e) {
+        throw std::runtime_error("Replay step " + std::to_string(i) + ", round " +
+                                 std::to_string(game.battle.round) + ", seat " +
+                                 std::to_string(game.turn.current_country) + ". " + e.what());
     }
     require(!has && game==expected,"Replayed authoritative state or random streams differ");
+    if (prefix) {
+        require(game.battle.player_won.has_value(), "Recorded prefix ends before the observation window");
+        prefix->observe(game);
+        std::cout << "Recorded terminal steps=" << total << " commands=" << verified_commands
+                  << " round=" << game.battle.round << " verified=complete-state\n";
+    }
     if (checkpoint) {
         require(fs::create_directory(output),"Checkpoint directory already exists");
         tools::write_checkpoint(output/"checkpoint.partial",*checkpoint,defs);
@@ -1627,25 +1693,29 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "harvest-combat-outcomes") {
-            require(argc == 9 || argc == 10,
-                    "harvest-combat-outcomes ASSETS SCENARIO SEAT SEED ROUNDS HORIZON OUTPUT-TSV [--explore-rate=0.15]");
+            require(argc >= 9 && argc <= 11,
+                    "harvest-combat-outcomes ASSETS SCENARIO SEAT SEED ROUNDS HORIZON OUTPUT-TSV "
+                    "[--explore-rate=0.15] [--from-recording=DIR]");
             const std::string scenario = argv[3];
-            const int seat = std::stoi(argv[4]);
-            const std::string seed_text = argv[5];
-            std::size_t parsed = 0;
-            const auto seed_value = std::stoull(seed_text, &parsed);
-            require(parsed == seed_text.size() && seed_text.find_first_not_of("0123456789") == std::string::npos &&
-                        seed_value <= std::numeric_limits<std::uint32_t>::max(), "Invalid harvest seed");
-            const auto seed = static_cast<std::uint32_t>(seed_value);
-            const int max_rounds = std::stoi(argv[6]);
-            const int horizon = std::stoi(argv[7]);
+            const int seat = read_decimal<int>(argv[4], "Invalid harvest seat");
+            const auto seed = read_decimal<std::uint32_t>(argv[5], "Invalid harvest seed");
+            const int max_rounds = read_decimal<int>(argv[6], "Invalid harvest rounds");
+            const int horizon = read_decimal<int>(argv[7], "Invalid harvest horizon");
             const fs::path out_path(argv[8]);
             double explore_rate = 0.15;
-            if (argc == 10) {
-                const std::string flag = argv[9];
-                const std::string prefix = "--explore-rate=";
-                require(flag.starts_with(prefix), "Expected --explore-rate=<float>");
-                explore_rate = std::stod(flag.substr(prefix.size()));
+            if (argc >= 10) {
+                constexpr std::string_view flag = "--explore-rate=";
+                std::string_view arg(argv[9]);
+                require(arg.starts_with(flag), "Expected --explore-rate=<float>");
+                explore_rate = read_decimal<double>(arg.substr(flag.size()), "Invalid explore rate");
+            }
+            std::optional<fs::path> recording;
+            if (argc == 11) {
+                constexpr std::string_view flag = "--from-recording=";
+                std::string_view arg(argv[10]);
+                require(arg.starts_with(flag) && arg.size() > flag.size() && explore_rate == 0.0,
+                        "Recorded harvest requires --explore-rate=0 and an existing directory");
+                recording.emplace(arg.substr(flag.size()));
             }
             require(max_rounds >= 1 && max_rounds <= 120 && horizon >= 1 && horizon <= 12 &&
                         explore_rate >= 0.0 && explore_rate <= 1.0,
@@ -1708,6 +1778,7 @@ int main(int argc, char **argv) {
 
             if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
             auto pending_path = out_path;
+            require(!fs::exists(out_path), "Harvest already exists");
             pending_path += ".partial";
             require(!fs::exists(pending_path), "Previous partial harvest still present");
             std::ofstream out(pending_path);
@@ -1811,24 +1882,15 @@ int main(int argc, char **argv) {
                 }
             };
 
-            auto game = start_duel(assets, catalog, scenario, seat, seed, BattleRuleset::steady, false);
-            PlatformRandom adv_rng(seed);
-            FrontOrder adv_order;
-            std::set<int> adv_ignored;
-
             std::vector<PendingEpisode> pending;
             std::set<std::pair<int, int>> sampled_turns;
-            int last_cf_check_round = 0;
             const int end_round = max_rounds + horizon;
-
-            for (int step = 0; !game.battle.player_won && game.battle.round <= end_round && step < 4000000; ++step) {
-                if (game.turn.prompt != TurnPrompt::none) {
-                    acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn,
-                                            game.battle_random);
-                    continue;
+            const auto observe_natural = [&](const runtime::GameState& game) {
+                if (game.battle.player_won) {
+                    resolve_and_write(game.position, pending, game.battle.round, true);
+                    pending.clear();
+                    return;
                 }
-                if (runtime::present_country_elimination(game)) continue;
-
                 // Resolve all natural pending episodes whose horizon has arrived.
                 if (!pending.empty()) {
                     std::vector<PendingEpisode> due;
@@ -1840,91 +1902,6 @@ int main(int argc, char **argv) {
                     }
                     pending = std::move(keep);
                     if (!due.empty()) resolve_and_write(game.position, due, game.battle.round, false);
-                }
-
-                // Shared counterfactual mission fork (at start of selected rounds) to de-confound advance/defend/withdraw!
-                if (explore_rate > 0.0 && game.battle.round >= 2 && game.battle.round <= max_rounds &&
-                    game.battle.round != last_cf_check_round) {
-                    last_cf_check_round = game.battle.round;
-                    const std::uint64_t h = harvest_splitmix((static_cast<std::uint64_t>(seed) << 32) ^
-                                                             static_cast<std::uint64_t>(game.battle.round * 2654435761ULL));
-                    const double u = static_cast<double>(h & 0xFFFFFULL) / static_cast<double>(0x100000ULL);
-                    if (u < explore_rate) {
-                        auto cf_game = game;
-                        const int cf_start = cf_game.battle.round;
-                        std::vector<PendingEpisode> cf_eps;
-                        std::map<int, std::map<int, TheaterDirective>> sticky_dirs;
-                        for (const auto& [cid, nat] : cf_game.position.countries) {
-                            if (!nat.ai_controlled || nat.territory_order.empty()) continue;
-                            const std::uint64_t hc = harvest_splitmix(h ^ static_cast<std::uint64_t>(cid * 97 + 13));
-                            const int pick = static_cast<int>(hc % 4);
-                            // 50% withdraw/regroup, 25% defend, 25% advance for balanced de-confounded coverage.
-                            const FrontMission cf_miss =
-                                (pick < 2) ? FrontMission::regroup
-                                           : (pick == 2 ? FrontMission::defend : FrontMission::advance);
-                            const auto samples = extract_theater_combat_samples(
-                                cf_game.position, catalog.definitions, cf_game.battle, cid, cf_miss, -1);
-                            if (samples.empty()) continue;
-                            auto& cf_nat = cf_game.position.countries.at(cid);
-                            for (const auto& sm : samples) {
-                                const auto assigned = harvest::intervention(sm, cf_miss, cf_start);
-                                if (!assigned) continue;
-                                const auto& d = *assigned;
-                                cf_nat.theater_directives[sm.sector] = d;
-                                sticky_dirs[cid][sm.sector] = d;
-                                cf_nat.front.mission = d.mission;
-                                cf_nat.front.target = d.target;
-                                cf_nat.front.sector = d.target >= 0 ? sm.sector : -1;
-                                cf_nat.front.reviewed_round = cf_start;
-
-                                PendingEpisode ep{};
-                                ep.round = cf_start;
-                                ep.resolve_round = cf_start + horizon;
-                                ep.country = cid;
-                                ep.region_group = region_group_for_sector(cf_game.position, cf_game.battle, sm.sector);
-                                ep.is_counterfactual = 1;
-                                ep.action_type = (d.mission == FrontMission::regroup) ? "withdraw" : mission_name(d.mission);
-                                ep.initial_sector_cities = count_sector_cities(cf_game.position, cid, sm.sector);
-                                ep.sample = sm;
-                                cf_eps.push_back(std::move(ep));
-                            }
-                        }
-                        if (!cf_eps.empty()) {
-                            PlatformRandom cf_adv(seed ^ 0x5A5Au);
-                            FrontOrder cf_order;
-                            std::set<int> cf_ignored;
-                            for (int cs = 0; !cf_game.battle.player_won && cf_game.battle.round < cf_start + horizon && cs < 600000;
-                                 ++cs) {
-                                if (cf_game.turn.prompt != TurnPrompt::none) {
-                                    acknowledge_turn_prompt(cf_game.position, catalog.definitions, cf_game.battle,
-                                                            cf_game.turn, cf_game.battle_random);
-                                    continue;
-                                }
-                                if (runtime::present_country_elimination(cf_game)) continue;
-                                const int ccur = cf_game.turn.current_country;
-                                // Keep counterfactual mission active for the first 2 rounds so units genuinely commit!
-                                if (cf_game.battle.round <= cf_start + 1 && sticky_dirs.contains(ccur) &&
-                                    cf_game.position.countries.contains(ccur)) {
-                                    auto& cn = cf_game.position.countries.at(ccur);
-                                    for (auto& [sec_k, sdir] : sticky_dirs.at(ccur)) {
-                                        sdir.reviewed_round = cf_game.battle.round;
-                                        cn.theater_directives[sec_k] = sdir;
-                                    }
-                                    cn.front.reviewed_round = cf_game.battle.round;
-                                }
-                                if (computer_turn(cf_game.position, ccur)) {
-                                    (void)runtime::advance_computer_play(cf_game, catalog.definitions, AiPolicy::enhanced);
-                                } else {
-                                    const auto act = advise(cf_game, catalog.definitions, cf_ignored, &cf_adv,
-                                                            AiPolicy::enhanced, &cf_order);
-                                    apply(cf_game, catalog.definitions, act);
-                                    if (act.kind == "end") cf_ignored.clear();
-                                }
-                            }
-                            resolve_and_write(cf_game.position, cf_eps, cf_game.battle.round,
-                                              cf_game.battle.player_won.has_value());
-                        }
-                    }
                 }
 
                 const int cur = game.turn.current_country;
@@ -1946,17 +1923,123 @@ int main(int argc, char **argv) {
                         pending.push_back(std::move(ep));
                     }
                 }
+            };
+            if (recording) {
+                const HarvestPrefix window{scenario, seat, seed, end_round, observe_natural};
+                replay_observation(assets, catalog, *recording, 0, {}, &window);
+                require(pending.empty(), "Unresolved observations after recorded prefix");
+            } else {
+                auto game = start_duel(assets, catalog, scenario, seat, seed, BattleRuleset::steady, false);
+                PlatformRandom adv_rng(seed);
+                FrontOrder adv_order;
+                std::set<int> adv_ignored;
+                int last_cf_check_round = 0;
+                for (int step = 0; !game.battle.player_won && game.battle.round <= end_round && step < 4000000; ++step) {
+                    if (game.turn.prompt != TurnPrompt::none) {
+                        acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn,
+                                                game.battle_random);
+                        continue;
+                    }
+                    if (runtime::present_country_elimination(game)) continue;
 
-                if (computer_turn(game.position, cur)) {
-                    (void)runtime::advance_computer_play(game, catalog.definitions, AiPolicy::enhanced);
-                } else {
-                    const auto act = advise(game, catalog.definitions, adv_ignored, &adv_rng, AiPolicy::enhanced, &adv_order);
-                    apply(game, catalog.definitions, act);
-                    if (act.kind == "end") adv_ignored.clear();
+                    // Shared counterfactual mission fork (at start of selected rounds) to de-confound advance/defend/withdraw!
+                    if (explore_rate > 0.0 && game.battle.round >= 2 && game.battle.round <= max_rounds &&
+                        game.battle.round != last_cf_check_round) {
+                        last_cf_check_round = game.battle.round;
+                        const std::uint64_t h = harvest_splitmix((static_cast<std::uint64_t>(seed) << 32) ^
+                                                                 static_cast<std::uint64_t>(game.battle.round * 2654435761ULL));
+                        const double u = static_cast<double>(h & 0xFFFFFULL) / static_cast<double>(0x100000ULL);
+                        if (u < explore_rate) {
+                            auto cf_game = game;
+                            const int cf_start = cf_game.battle.round;
+                            std::vector<PendingEpisode> cf_eps;
+                            std::map<int, std::map<int, TheaterDirective>> sticky_dirs;
+                            for (const auto& [cid, nat] : cf_game.position.countries) {
+                                if (!nat.ai_controlled || nat.territory_order.empty()) continue;
+                                const std::uint64_t hc = harvest_splitmix(h ^ static_cast<std::uint64_t>(cid * 97 + 13));
+                                const int pick = static_cast<int>(hc % 4);
+                                // 50% withdraw/regroup, 25% defend, 25% advance for balanced de-confounded coverage.
+                                const FrontMission cf_miss =
+                                    (pick < 2) ? FrontMission::regroup
+                                               : (pick == 2 ? FrontMission::defend : FrontMission::advance);
+                                const auto samples = extract_theater_combat_samples(
+                                    cf_game.position, catalog.definitions, cf_game.battle, cid, cf_miss, -1);
+                                if (samples.empty()) continue;
+                                auto& cf_nat = cf_game.position.countries.at(cid);
+                                for (const auto& sm : samples) {
+                                    const auto assigned = harvest::intervention(sm, cf_miss, cf_start);
+                                    if (!assigned) continue;
+                                    const auto& d = *assigned;
+                                    cf_nat.theater_directives[sm.sector] = d;
+                                    sticky_dirs[cid][sm.sector] = d;
+                                    cf_nat.front.mission = d.mission;
+                                    cf_nat.front.target = d.target;
+                                    cf_nat.front.sector = d.target >= 0 ? sm.sector : -1;
+                                    cf_nat.front.reviewed_round = cf_start;
+
+                                    PendingEpisode ep{};
+                                    ep.round = cf_start;
+                                    ep.resolve_round = cf_start + horizon;
+                                    ep.country = cid;
+                                    ep.region_group = region_group_for_sector(cf_game.position, cf_game.battle, sm.sector);
+                                    ep.is_counterfactual = 1;
+                                    ep.action_type = (d.mission == FrontMission::regroup) ? "withdraw" : mission_name(d.mission);
+                                    ep.initial_sector_cities = count_sector_cities(cf_game.position, cid, sm.sector);
+                                    ep.sample = sm;
+                                    cf_eps.push_back(std::move(ep));
+                                }
+                            }
+                            if (!cf_eps.empty()) {
+                                PlatformRandom cf_adv(seed ^ 0x5A5Au);
+                                FrontOrder cf_order;
+                                std::set<int> cf_ignored;
+                                for (int cs = 0; !cf_game.battle.player_won && cf_game.battle.round < cf_start + horizon && cs < 600000;
+                                     ++cs) {
+                                    if (cf_game.turn.prompt != TurnPrompt::none) {
+                                        acknowledge_turn_prompt(cf_game.position, catalog.definitions, cf_game.battle,
+                                                                cf_game.turn, cf_game.battle_random);
+                                        continue;
+                                    }
+                                    if (runtime::present_country_elimination(cf_game)) continue;
+                                    const int ccur = cf_game.turn.current_country;
+                                    // Keep counterfactual mission active for the first 2 rounds so units genuinely commit!
+                                    if (cf_game.battle.round <= cf_start + 1 && sticky_dirs.contains(ccur) &&
+                                        cf_game.position.countries.contains(ccur)) {
+                                        auto& cn = cf_game.position.countries.at(ccur);
+                                        for (auto& [sec_k, sdir] : sticky_dirs.at(ccur)) {
+                                            sdir.reviewed_round = cf_game.battle.round;
+                                            cn.theater_directives[sec_k] = sdir;
+                                        }
+                                        cn.front.reviewed_round = cf_game.battle.round;
+                                    }
+                                    if (computer_turn(cf_game.position, ccur)) {
+                                        (void)runtime::advance_computer_play(cf_game, catalog.definitions, AiPolicy::enhanced);
+                                    } else {
+                                        const auto act = advise(cf_game, catalog.definitions, cf_ignored, &cf_adv,
+                                                                AiPolicy::enhanced, &cf_order);
+                                        apply(cf_game, catalog.definitions, act);
+                                        if (act.kind == "end") cf_ignored.clear();
+                                    }
+                                }
+                                resolve_and_write(cf_game.position, cf_eps, cf_game.battle.round,
+                                                  cf_game.battle.player_won.has_value());
+                            }
+                        }
+                    }
+
+                    observe_natural(game);
+                    const int cur = game.turn.current_country;
+                    if (computer_turn(game.position, cur)) {
+                        (void)runtime::advance_computer_play(game, catalog.definitions, AiPolicy::enhanced);
+                    } else {
+                        const auto act = advise(game, catalog.definitions, adv_ignored, &adv_rng, AiPolicy::enhanced, &adv_order);
+                        apply(game, catalog.definitions, act);
+                        if (act.kind == "end") adv_ignored.clear();
+                    }
                 }
-            }
-            if (!pending.empty()) {
-                resolve_and_write(game.position, pending, game.battle.round, game.battle.player_won.has_value());
+                if (!pending.empty()) {
+                    resolve_and_write(game.position, pending, game.battle.round, game.battle.player_won.has_value());
+                }
             }
             out.close();
             require(bool(out), "Incomplete harvest output");

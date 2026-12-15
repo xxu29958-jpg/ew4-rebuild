@@ -1,4 +1,5 @@
 #include "duel_record.hpp"
+#include "recorded_harvest.hpp"
 #include "operator_fixture.hpp"
 #include "rules/card_action.hpp"
 
@@ -32,6 +33,7 @@ void verify(const fs::path& dir) {
     board.dynamic_battlefield = false;
     f.defs.cards[0] = {CardKind::recruit, 0, 0, 0, 0, 0};
     f.defs.construction_recruits.at(0).at(0).push_back({0, 0});
+    const auto historical = g;
     const auto recruit = board.next_unit_identity;
     {
         tools::DuelRecord record(dir, "fixture", 0, 1, 1, "enhanced", "enhanced",
@@ -84,6 +86,42 @@ void verify(const fs::path& dir) {
                "creation and removal must each be counted once");
     }
     expect(snapshots == 3, "missing country snapshot");
+
+    std::ifstream snapshots_in(dir / "rounds.tsv");
+    std::string header;
+    expect(bool(std::getline(snapshots_in, header)), "missing harvest snapshot");
+    harvest::check_round(snapshots_in, historical.battle.round, historical.position, f.defs);
+    harvest::check_round(snapshots_in, g.battle.round - 1, board, f.defs);
+    const auto last = snapshots_in.tellg();
+    auto reject = [&] {
+        snapshots_in.clear();
+        snapshots_in.seekg(last);
+        try {
+            harvest::check_round(snapshots_in, g.battle.round, board, f.defs);
+        } catch (const std::runtime_error&) {
+            return;
+        }
+        throw std::runtime_error("corrupt recorded window accepted");
+    };
+    ++board.countries.at(1).resources.food;
+    reject();
+    --board.countries.at(1).resources.food;
+    ++board.tiles[16].unit->strength;
+    reject();
+    --board.tiles[16].unit->strength;
+    ++g.battle.round;
+    reject();
+    --g.battle.round;
+    snapshots_in.clear();
+    snapshots_in.seekg(last);
+    harvest::check_round(snapshots_in, g.battle.round, board, f.defs);
+    std::istringstream empty;
+    try {
+        harvest::check_round(empty, g.battle.round, board, f.defs);
+    } catch (const std::runtime_error&) {
+        return;
+    }
+    throw std::runtime_error("missing record accepted");
 }
 }
 
