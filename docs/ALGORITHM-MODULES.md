@@ -1,6 +1,6 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 25 个 C++20 头文件和 23 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 26 个 C++20 头文件和 23 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
 
 ## 决策与搜索
 
@@ -28,6 +28,7 @@
 | [algorithms/probability.hpp](../src/algorithms/probability.hpp) | 离散后验、整数舍入与状态转移 | [theater_belief](../src/rules/theater_belief.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
 | [algorithms/mixture.hpp](../src/algorithms/mixture.hpp) | 互斥解释、负观测、来源边缘分布 | [theater_belief](../src/rules/theater_belief.cpp) | [traffic](../examples/dispatch/traffic.cpp) | [配送前向在线，来源追溯离线](../evidence/ai-coordination-20261212/mixture112.md) |
 | [algorithms/graph.hpp](../src/algorithms/graph.hpp) | 连通、可达、半径与有界距离 | [theater_belief_propagation](../src/rules/theater_belief_propagation.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
+| [algorithms/distance_snapshot.hpp](../src/algorithms/distance_snapshot.hpp) | 有界距离的增量变化、可达终点 | 公开可见范围内的单点封闭 | 有向路网时间变化 | [条件复核](../evidence/ai-coordination-20261212/future161.md) |
 | [algorithms/partition.hpp](../src/algorithms/partition.hpp) | 带权二中心与局部归属 | [theater_scsa](../src/rules/theater_scsa.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
 | [algorithms/wavefront.hpp](../src/algorithms/wavefront.hpp) | 小整数有向边的反向距离 | [ai_oep_wavefront](../src/rules/ai_oep_wavefront.cpp) | [network](../examples/dispatch/network.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
 | [algorithms/itinerary.hpp](../src/algorithms/itinerary.hpp) | 单程有序展开、定长前沿和多期路线 | [theater_reachability.hpp](../src/rules/theater_reachability.hpp) | [timetable](../examples/dispatch/timetable.cpp) | [配送只用于时刻表和条件核验](../evidence/ai-coordination-20261212/transit117.md) |

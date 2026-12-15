@@ -16,7 +16,7 @@ from strategy_modules import select  # noqa: E402
 
 RECORDS = "evidence/ai-coordination-20261212/"
 FIXTURES = ("bounded_search", "continuation", "conditional_changes", "group_selection", "evolution", "portfolio",
-            "risk_bounds", "risk_random", "probability", "spatial", "allocation", "forecast", "methods", "itinerary", "cover", "mixture")
+            "risk_bounds", "risk_random", "probability", "spatial", "distance_snapshot", "allocation", "forecast", "methods", "itinerary", "cover", "mixture")
 INCLUDE = {"cmake/StrategyLab.cmake", "tools/export_strategy_lab.py", "tests/portable_panels.py",
            "tests/portable_continuation.py", "tests/portable_recourse.py",
            "tools/strategy_modules.py", "tests/portable_modules.py", "tests/portable_research.py",

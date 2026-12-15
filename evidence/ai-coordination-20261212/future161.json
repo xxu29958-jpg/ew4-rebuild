@@ -1,0 +1,217 @@
+{
+  "cross": {
+    "flat": {
+      "counts": {
+        "in_transit": 1044,
+        "branches": 1102,
+        "lost": 19,
+        "goal": 55,
+        "unseen": 303,
+        "committed": 58,
+        "miss_goal": 3,
+        "changed": 36,
+        "extra": 41,
+        "checked": 206074,
+        "affected_vertices": 53,
+        "settled_vertices": 12,
+        "cases_with_repairs": 36
+      },
+      "views": 1045,
+      "checks": [
+        [
+          92,
+          94,
+          94,
+          0,
+          1,
+          "0"
+        ],
+        [
+          92,
+          95,
+          95,
+          0,
+          1,
+          "0"
+        ],
+        [
+          92,
+          96,
+          96,
+          1,
+          0,
+          "0"
+        ],
+        [
+          92,
+          98,
+          98,
+          0,
+          1,
+          "1"
+        ]
+      ]
+    },
+    "relay": {
+      "networks": 4,
+      "changes": 424,
+      "pairs": 42400,
+      "different": 3271,
+      "receipts": 20,
+      "quotes": 83,
+      "deadline": 3
+    }
+  },
+  "validation": {
+    "cases": {
+      "original_base": {
+        "sets": 8192,
+        "endpoints": 113232,
+        "invalid": 0,
+        "settled": 81723,
+        "scanned": 292165
+      },
+      "original_block": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 5991,
+        "settled": 2254,
+        "scanned": 18279,
+        "full_baseline_settled": 42259,
+        "full_baseline_scanned": 150921
+      },
+      "original_multi": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 12809,
+        "settled": 3731,
+        "scanned": 32927,
+        "full_baseline_settled": 42259,
+        "full_baseline_scanned": 150921
+      },
+      "original_increase": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 13932,
+        "settled": 11981,
+        "scanned": 94650,
+        "full_baseline_settled": 42259,
+        "full_baseline_scanned": 150921
+      },
+      "original_decrease": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 0,
+        "settled": 28822,
+        "scanned": 155678,
+        "full_baseline_settled": 42259,
+        "full_baseline_scanned": 150921
+      },
+      "original_mix": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 26444,
+        "settled": 20236,
+        "scanned": 179849,
+        "full_baseline_settled": 42259,
+        "full_baseline_scanned": 150921
+      },
+      "original_reopen": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 0,
+        "settled": 8719,
+        "scanned": 60268,
+        "full_baseline_settled": 39464,
+        "full_baseline_scanned": 141244
+      },
+      "original_release": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 25017,
+        "settled": 21537,
+        "scanned": 206548,
+        "full_baseline_settled": 39464,
+        "full_baseline_scanned": 141244
+      },
+      "zero_base": {
+        "sets": 8192,
+        "endpoints": 113232,
+        "invalid": 0,
+        "settled": 97377,
+        "scanned": 355858
+      },
+      "zero_block": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 10599,
+        "settled": 5949,
+        "scanned": 48043,
+        "full_baseline_settled": 50209,
+        "full_baseline_scanned": 183371
+      },
+      "zero_multi": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 20692,
+        "settled": 9522,
+        "scanned": 80886,
+        "full_baseline_settled": 50209,
+        "full_baseline_scanned": 183371
+      },
+      "zero_increase": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 22716,
+        "settled": 20588,
+        "scanned": 162132,
+        "full_baseline_settled": 50209,
+        "full_baseline_scanned": 183371
+      },
+      "zero_decrease": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 0,
+        "settled": 17073,
+        "scanned": 97582,
+        "full_baseline_settled": 50209,
+        "full_baseline_scanned": 183371
+      },
+      "zero_mix": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 35255,
+        "settled": 21598,
+        "scanned": 204718,
+        "full_baseline_settled": 50209,
+        "full_baseline_scanned": 183371
+      },
+      "zero_reopen": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 0,
+        "settled": 14045,
+        "scanned": 81511,
+        "full_baseline_settled": 47168,
+        "full_baseline_scanned": 172487
+      },
+      "zero_release": {
+        "sets": 4096,
+        "endpoints": 56616,
+        "invalid": 32927,
+        "settled": 24012,
+        "scanned": 235088,
+        "full_baseline_settled": 47168,
+        "full_baseline_scanned": 172487
+      }
+    },
+    "other": {
+      "naive_miss": 4952,
+      "naive_negative": 7361,
+      "unit assertions": 47008,
+      "joint_closure_not_in_any_single": 1052,
+      "added_exactly_at_limit": 1637,
+      "single comparisons": 3365
+    }
+  }
+}
