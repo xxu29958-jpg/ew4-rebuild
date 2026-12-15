@@ -947,6 +947,7 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
     place_city(game, 1, 28, 0, 3, 1, 0);
     place_unit(game, 0, 27, 0, 160, 0);
     const auto resident = place_unit(game, 1, 28, 0, 50, 0);
+    const auto neighbor = place_unit(game, 1, 29, 0, 40, 0);
     const auto visible = compute_theater_visibility(game.position, defs, 0);
     AbstractSectorState home;
     home.sector = 0;
@@ -1002,10 +1003,11 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
     donor.enemy_strength = 100;
     donor.sim_subfronts[0].state.enemy_strength = 100;
     donor.sim_subfronts[0].initial_enemy_strength = 100;
+    donor.visible_enemies = {{neighbor, 29, 40, 8, false, false, 1, ArmyCategory::infantry, false}};
     s = home;
     world.sectors.push_back(donor);
-    expect(run(0, 0) == std::tuple{on ? 2 : 4, false, resident},
-           "A local miss cannot exclude a different source on the same target");
+    expect(run(0, 0) == std::tuple{on ? 2 : 4, false, on ? neighbor : resident},
+           "A different source may send its neighbor even after a local miss and an on-site lead");
     world.sectors.clear();
     for (int i = 0; i < 12; ++i) {
         auto& item = world.sectors.emplace_back(home);
@@ -1068,8 +1070,20 @@ void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
     expect(original.first == resident && original.second == 1 && simulate(3, 1) == original,
            "OFF and a different seat must reproduce the on-target donor");
     expect(simulate(1) == std::pair{neighbor, 1}, "Continue looking for another donor after skipping a resident");
+    {
+        CandidateDecision active(0, true);
+        const auto expected = CandidateDecision::built ? neighbor : resident;
+        expect(simulate(0, 1) == std::pair{expected, 1}, "Use the arriving donor on the active enhanced seat");
+        CandidateDecision other(1, true);
+        expect(simulate(0) == original, "Another seat retains the original reinforcement rules");
+    }
     sector.visible_enemies.pop_back();
     sector.visible_enemies.front().is_virtual = true;
+    {
+        CandidateDecision active(0, true);
+        const auto expected = CandidateDecision::built ? UINT64_C(0) : resident;
+        expect(simulate(0, 1) == std::pair{expected, 1}, "No second arrival from a real or sampled resident");
+    }
     expect(simulate(1) == std::pair{std::uint64_t{0}, 1},
            "A sampled resident cannot reinforce itself, but the failed query is still charged");
     primary.p_siege_capture = 0.31f;

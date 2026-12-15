@@ -163,7 +163,8 @@ struct OperatorTrial {
     bool reclaim_radius_probes = false;
     bool reserve_probes(int country) const noexcept { return country == seat && reclaim_radius_probes; }
     int reinforcement(int country) const noexcept {
-        constexpr int enhanced = 4 | 8 | 16 | 32;
+        // A unit already on the objective still defends it. It cannot arrive a second time.
+        constexpr int enhanced = 1 | 4 | 8 | 16 | 32;
         return (country == seat ? reinforcement_mode : 0) | (CandidateDecision::active(country) ? enhanced : 0);
     }
     bool legal_slots(int country) const noexcept { return country == seat && recover_rejected_slots; }
