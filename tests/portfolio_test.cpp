@@ -160,6 +160,66 @@ void reconcile(const Report& report, int cap) {
     }
 }
 
+
+constexpr int top_value = std::numeric_limits<int>::max();
+constexpr int low_value = std::numeric_limits<int>::lowest();
+// At full credit a legal reply still needs an actor. A final reversal
+// can span more than INT_MAX even when the reduced score is exactly zero.
+struct QuoteRange : Network {
+    int final_price;
+    std::array<int, 3> actor{};
+    std::array<int, 3> bound{};
+    std::vector<Response> responses(State s, int base, int cap, int& cursor, bool* cut) const {
+        if (charge_node(cursor, cap, cut)) return {{s, base, s.job + 10}};
+        return {};
+    }
+    Counter best(Response r, int, int&, bool*) const {
+        return {r.state, r.state.job == 1 ? top_value : r.score, r.route + 10};
+    }
+    std::vector<Counter> counters(Response r, int cap, int& cursor) const {
+        return {best(r, cap, cursor, nullptr)};
+    }
+    std::vector<Response> follow(Counter c, int cap, int& cursor, bool* cut) const {
+        if (charge_node(cursor, cap, cut))
+            return {{c.state, c.state.job == 1 ? final_price : c.score, c.route + 10}};
+        return {};
+    }
+    void bind(Job& j, int, Response r, Counter c, int, Binding& target) {
+        require(r.state.job == j.id && c.route == 20 + j.id, "wrong binding source");
+        target = c.route;
+        ++bound[j.id];
+    }
+    void finish(Job& j, Notes, Binding chosen, bool) {
+        actor[j.id] = chosen;
+    }
+};
+
+void extreme_quotes() {
+    for (bool panel : {false, true}) {
+        for (int value : {top_value, low_value}) {
+            QuoteRange model{{Load::costless}, value};
+            Report report;
+            report.candidates = {Job(1, top_value), Job(2, 100)};
+            Limits limits{96, 4, 2, 0, 25, 0, false, true, panel, false};
+            limits.reject_unresolved = true;
+            run(model, limits, 2, report);
+            reconcile(report, 96);
+            const bool full_price = value == top_value;
+            const int expected = full_price ? top_value : 0;
+            const auto& job = report.find(1);
+            require(job.search_horizon == 4 && job.expected_belief_score == expected &&
+                    job.worst_belief_score == expected && job.total_score == expected, "extreme return");
+            require(report.winner() == (full_price ? 1 : 2), "overflow reversed the decision");
+            require(model.actor[1] == 21 && model.actor[2] == 22, "maximum score lost the reply binding");
+            require(model.bound[1] == 1 + (panel && !full_price) && model.bound[2] == 1,
+                    "missing or repeated binding on a tie");
+        }
+    }
+    require(followup_score(low_value, top_value, low_value) == low_value, "unrepresentable final loss");
+    require(followup_score(-4, top_value, top_value - 3) == -5, "odd losses truncate toward zero");
+    require(followup_score(13, low_value, top_value) == 13, "positive follow-up penalized");
+}
+
 Report solve(Load load, int width, int prefix, int optional, int position, int cap = 96, int reverse = 0,
              bool finish_started = false) {
     Network model{load};
@@ -927,6 +987,7 @@ int main(int argc, char**) {
         shared_bookings();
         first_sweep();
         small_ledgers();
+        extreme_quotes();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

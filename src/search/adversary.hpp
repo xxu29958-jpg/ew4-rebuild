@@ -4,8 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -155,13 +157,14 @@ public:
 };
 
 struct CounterValue {
-    int pressure;
-    int recovery;
+    std::int64_t pressure;
+    std::int64_t recovery;
 };
 
 inline CounterValue counter_value(int base, int after_opponent, int after_reply, bool cap_recovery) noexcept {
-    const int pressure = std::max(0, base - after_opponent);
-    const int recovery = std::max(0, after_reply - after_opponent);
+    const std::int64_t low = after_opponent;
+    const auto pressure = std::max<std::int64_t>(0, base - low);
+    const auto recovery = std::max<std::int64_t>(0, after_reply - low);
     return {pressure, cap_recovery ? std::min(pressure, recovery) : recovery};
 }
 
@@ -172,7 +175,8 @@ inline CounterValue counter_value(int base, int after_opponent, int after_reply,
 template<class Counter, class Opponents, class Reply, class Value, class Observe>
 auto minimax_reply(int limit, int& cursor, Counter& binding, Opponents opponents, Reply reply,
                    Value value, Observe observe) {
-    auto responses = opponents(cursor + (limit - cursor + 1) / 2, cursor);
+    const int available = limit - cursor;
+    auto responses = opponents(cursor + available / 2 + available % 2, cursor);
     using Response = typename decltype(responses)::value_type;
     std::optional<Response> selected;
     int remaining = static_cast<int>(responses.size());
@@ -197,8 +201,24 @@ struct Continuation {
     int followup = 0;
     bool has_response = false;
     bool has_followup = false;
-    int score = 0;
+    // Keep a continuation from zero exact even if adding a proposal's own
+    // cost will bring it back inside the published score range.
+    std::int64_t score = 0;
 };
+
+inline std::int64_t add_continuation(std::int64_t a, std::int64_t b) {
+    if ((b > 0 && a > std::numeric_limits<std::int64_t>::max() - b) ||
+        (b < 0 && a < std::numeric_limits<std::int64_t>::lowest() - b))
+        throw std::overflow_error("Continuation score out of range");
+    return a + b;
+}
+
+inline std::int64_t weighted_term(double weight, int value) {
+    const double term = weight * value;
+    if (!(term >= -0x1p63 && term < 0x1p63))
+        throw std::overflow_error("Invalid weighted continuation");
+    return std::llround(term);
+}
 
 // A decision-local memo for a deterministic response to a settled state.
 // The caller fixes the viewpoint, transition and weights for its lifetime.
@@ -230,7 +250,7 @@ public:
             last_.emplace(first, leaf, change);
         }
         auto result = last_->change;
-        result.score += base;
+        result.score = add_continuation(result.score, base);
         return result;
     }
 };
@@ -257,8 +277,9 @@ Continuation extend_horizon(int base, const State& first, bool enabled, double r
     } else {
         endpoint(next, out.has_response ? 2 : 1);
     }
-    out.score += static_cast<int>(std::lround(response_weight * out.response))
-               + static_cast<int>(std::lround(followup_weight * out.followup));
+    const auto delta = add_continuation(weighted_term(response_weight, out.response),
+                                        weighted_term(followup_weight, out.followup));
+    out.score = add_continuation(delta, base);
     return out;
 }
 

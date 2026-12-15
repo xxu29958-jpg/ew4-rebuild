@@ -4,6 +4,7 @@
 #include "risk.hpp"
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace ew4::search {
 struct IsNode {
@@ -237,7 +238,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         std::vector<ReturnSample> samples;
         samples.reserve(static_cast<std::size_t>(2 * budget));
         std::vector<int> roots(candidates.size(), -1);
-        std::vector<int> worst_binding(candidates.size(), std::numeric_limits<int>::max());
+        std::vector<std::optional<int>> worst_binding(candidates.size());
         std::vector<typename Model::Binding> actors(candidates.size());
         std::vector<int> cand_replies(candidates.size(), 0);
         std::vector<int> cand_max_ply(candidates.size(), 1);
@@ -374,10 +375,10 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                                 arena, grandchild, static_cast<int>(next.size()),
                                 [&](int j) { return model.key(next[j]); }, false);
                             path[depth++] = leaf;
-                            value += std::min(0, model.value(next[follow]) - model.value(counter)) / 2;
+                            value = followup_score(value, model.value(counter), model.value(next[follow]));
                         }
                     }
-                    if (!pending && value < worst_binding[i]) {
+                    if (!pending && (!worst_binding[i] || value < *worst_binding[i])) {
                         worst_binding[i] = value;
                         model.bind(c, base, rx, counter, draw, actors[i]);
                     }

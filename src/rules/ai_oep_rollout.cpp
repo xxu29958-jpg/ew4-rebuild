@@ -1,4 +1,5 @@
 #include "search/adversary.hpp"
+#include "search/risk.hpp"
 #include "rules/ai_oep_internal.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
@@ -832,7 +833,7 @@ void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,
     g.ply3_gain = result.followup;
     g.has_ply2 = result.has_response;
     g.has_ply3 = result.has_followup;
-    g.total_score = result.score;
+    g.total_score = search::narrow_score(result.score);
     g.rank_key = result.score;
     if (diag && cache && previous->reused()) {
         ++diag->reused_horizons;

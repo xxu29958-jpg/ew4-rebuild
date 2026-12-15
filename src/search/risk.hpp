@@ -8,6 +8,19 @@
 
 namespace ew4::search {
 
+// Convert only at a published int field, never on a partial cost or reply.
+inline constexpr int narrow_score(std::int64_t value) noexcept {
+    return static_cast<int>(std::clamp<std::int64_t>(value, std::numeric_limits<int>::lowest(),
+                                                    std::numeric_limits<int>::max()));
+}
+
+// A terminal loss is half the drop from the counter, rounded toward zero.
+// The drop can use 33 signed bits even if all inputs and the result fit int.
+inline constexpr int followup_score(int current, int counter, int leaf) noexcept {
+    const auto delta = static_cast<std::int64_t>(leaf) - counter;
+    return narrow_score(current + std::min<std::int64_t>(0, delta) / 2);
+}
+
 // Empirical lower-tail mean at alpha=.25, with fractional boundary mass.
 // A callback lets both a sorted linked sample set and a vector use this rule.
 template<class Next>
@@ -49,9 +62,7 @@ struct RiskAdjustment {
     }
 
     int operator()(int expected, int worst) const noexcept {
-        const auto score = wide_score(expected, worst);
-        return static_cast<int>(std::clamp<std::int64_t>(score, std::numeric_limits<int>::lowest(),
-                                                         std::numeric_limits<int>::max()));
+        return narrow_score(wide_score(expected, worst));
     }
 };
 

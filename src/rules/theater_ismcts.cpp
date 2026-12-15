@@ -6,6 +6,7 @@
 #include "rules/ai_candidate.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "search/bounded_search.hpp"
+#include "search/risk.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -227,7 +228,7 @@ Ply1ScreenState screen_candidate_ply1(const CombatSnapshot &board, const CombatD
     cand.expected_belief_score = post_action_eval;
     cand.worst_belief_score = post_action_eval;
     cand.binding_determinization = "nominal_map";
-    cand.total_score = post_action_eval - cand.switch_penalty;
+    cand.total_score = search::narrow_score(static_cast<std::int64_t>(post_action_eval) - cand.switch_penalty);
     cand.counteraction_kind = "ply1_screened";
     st.world = std::move(post_action_world);
     st.post_action_eval = post_action_eval;
@@ -285,12 +286,14 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
     cand.projected_supply_delta = ai_sector_cnt > 0 ? (end_sup_sum - init_sup_sum) / ai_sector_cnt : 0;
 
     cand.base_score = post_action_eval;
+    std::int64_t net_val = post_action_eval;
     ReachableActor binding_actor{};
     if (binding_reaction != nullptr) {
         const auto impact = search::counter_value(post_action_eval, binding_reaction->post_reaction_eval,
                                                    binding_counter.post_counter_eval, !ply1.world.legacy_eval);
-        cand.adversary_penalty = impact.pressure;
-        cand.counter_mitigation_bonus = impact.recovery;
+        net_val += impact.recovery - impact.pressure;
+        cand.adversary_penalty = search::narrow_score(impact.pressure);
+        cand.counter_mitigation_bonus = search::narrow_score(impact.recovery);
         cand.anticipated_counter = binding_reaction->response;
         binding_actor = binding_reaction->actor;
         cand.counteraction_kind = binding_counter.bound_unit_id ? binding_counter.kind : "no_available_unit";
@@ -308,11 +311,10 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
         cand.counter_to_tile = -1;
         cand.counter_eta_rounds = 0;
     }
-    const int net_val = cand.base_score - cand.adversary_penalty + cand.counter_mitigation_bonus;
-    cand.expected_belief_score = net_val;
-    cand.worst_belief_score = net_val;
+    cand.expected_belief_score = search::narrow_score(net_val);
+    cand.worst_belief_score = cand.expected_belief_score;
     cand.binding_determinization = "nominal_map";
-    cand.total_score = net_val - cand.switch_penalty;
+    cand.total_score = search::narrow_score(net_val - cand.switch_penalty);
     cand.counter_mitigation_sectors = std::move(mitigation_sectors);
     finalize_candidate_bindings(by_id, reach_cache, !ply1.world.legacy_eval, ply1.commander_notes, binding_actor,
                                 cand);
@@ -467,8 +469,8 @@ void update_candidate_binding_snapshot(const CombatSnapshot &board, int country,
     actor_out = rx.actor;
     c.anticipated_counter = rx.response;
     const auto impact = search::counter_value(base, rx.post_reaction_eval, counter.post_counter_eval, true);
-    c.adversary_penalty = impact.pressure;
-    c.counter_mitigation_bonus = impact.recovery;
+    c.adversary_penalty = search::narrow_score(impact.pressure);
+    c.counter_mitigation_bonus = search::narrow_score(impact.recovery);
     c.counteraction_kind = counter.bound_unit_id ? counter.kind : "no_available_unit";
     c.counter_unit_id = counter.bound_unit_id;
     c.counter_from_tile = counter.from_tile;

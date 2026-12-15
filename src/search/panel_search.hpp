@@ -1,6 +1,7 @@
 #pragma once
 
 #include "results.hpp"
+#include "risk.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -157,7 +158,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         std::optional<Restore> restore{};
         typename Model::Notes notes{};
         Binding best_actor{};
-        int worst_binding_val = std::numeric_limits<int>::max();
+        std::optional<int> worst_binding_val{};
         int total_visits = 0;
         int projection = -1;
         int s1_base = 0;
@@ -429,7 +430,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 tk.s2_vals.push_back(trial_vals[idx]);
                 tk.s2_replies += trial_replies[idx];
                 const auto &ce = track[tk.projection].cache.at(draw_idx);
-                if (ce.has_rx && trial_vals[idx] < tk.worst_binding_val) {
+                if (ce.has_rx && (!tk.worst_binding_val || trial_vals[idx] < *tk.worst_binding_val)) {
                     tk.worst_binding_val = trial_vals[idx];
                     model.bind(c, ce.base, ce.worst_rx, ce.best_counter, draw_idx, tk.best_actor);
                 } else if (!ce.has_rx) {
@@ -585,7 +586,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     rep_tot += static_cast<int>(next.size());
                     if (!trunc) {
                         if (const auto *wf = pick_worst_rx(next)) {
-                            val += std::min(0, model.value(*wf) - model.value(ce.best_counter)) / 2;
+                            val = followup_score(val, model.value(ce.best_counter), model.value(*wf));
                         }
                     }
                 }
@@ -624,7 +625,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     const int first = config.reject_unresolved && draw_idx + 1 == stage2_draws ? 0 : draw_idx;
                     for (int d = first; d <= draw_idx; ++d) {
                         const auto& ce = track[tk.projection].cache.at(d);
-                        if (ce.has_rx && tk.s3_vals[d] < tk.worst_binding_val) {
+                        if (ce.has_rx && (!tk.worst_binding_val || tk.s3_vals[d] < *tk.worst_binding_val)) {
                             tk.worst_binding_val = tk.s3_vals[d];
                             model.bind(candidates[i], ce.base, ce.worst_rx, ce.best_counter, d, tk.best_actor);
                         }

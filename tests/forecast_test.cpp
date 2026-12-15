@@ -279,6 +279,59 @@ void adversary() {
         require(calls == 3 && !memo.reused());
     }
 }
+
+void wide_returns() {
+    const int top = std::numeric_limits<int>::max();
+    const int low = std::numeric_limits<int>::lowest();
+    const std::int64_t span = static_cast<std::int64_t>(top) - low;
+    const auto extreme = search::counter_value(top, low, top, true);
+    require(extreme.pressure == span && extreme.recovery == span);
+    require(search::counter_value(0, low, top, true).recovery == -std::int64_t{low});
+    require(search::counter_value(0, low, top, false).recovery == span);
+    require(search::counter_value(low, top, low, true).pressure == 0);
+
+    for (int term : {top, low}) {
+        int leaf = -1;
+        const auto extend = [&](int base) {
+            return search::extend_horizon(base, 7, true, 1., .5,
+                [=](int, int& next) { next = 13; return std::optional{term}; },
+                [&](int state) { leaf = state; return std::optional{term}; },
+                [](int, int) { require(false); });
+        };
+        search::LastContinuation<int, int> memo;
+        const int cost = term == low ? top : low;
+        // The intermediate offset is out of range, but the final score fits.
+        const auto exact = std::int64_t{term} + (term == low ? low / 2 : top / 2 + 1);
+        require(memo.evaluate(7, leaf, 0, extend).score == exact && leaf == 13);
+        for (int base : {cost, cost / 2, 0, term}) {
+            const auto direct = extend(base);
+            leaf = -1;
+            const auto cached = memo.evaluate(7, leaf, base, extend);
+            require(cached.score == exact + base && cached.score == direct.score);
+            require(memo.reused() && leaf == 13 && cached.has_response && cached.has_followup);
+        }
+    }
+    int used = 0, binding = 0;
+    const auto reply = search::minimax_reply(top, used, binding, [&](int cap, int&) {
+        require(cap == top / 2 + 1);
+        return std::vector<int>{1};
+    }, [](int r, int, int&) { return r; }, [=](int) { return top; }, [](int, int) {});
+    require(reply == 1 && binding == 1);
+    for (int sign : {-1, 1}) {
+        const auto limit = sign > 0 ? std::numeric_limits<std::int64_t>::max()
+                                    : std::numeric_limits<std::int64_t>::lowest();
+        bool rejected = false;
+        try { (void)search::add_continuation(limit, sign); }
+        catch (const std::overflow_error&) { rejected = true; }
+        require(rejected);
+    }
+    for (double weight : {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN(), 0x1p63}) {
+        bool rejected = false;
+        try { (void)search::weighted_term(weight, 1); }
+        catch (const std::overflow_error&) { rejected = true; }
+        require(rejected);
+    }
+}
 } // namespace
 
 int main() {
@@ -286,6 +339,7 @@ int main() {
     feature_transforms();
     completion();
     adversary();
+    wide_returns();
     identical_requests();
     available_trucks();
     complementary_schedules();
