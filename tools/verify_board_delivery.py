@@ -7,6 +7,7 @@ import struct
 import xml.etree.ElementTree as ET
 
 from PIL import Image
+from visual_grid import FIELDS, unpack_map
 
 PLATES = {
     "europe.bin": ("relief/europe", 1), "america.bin": ("relief/america", 2),
@@ -26,7 +27,9 @@ def verify(assets, vectors):
         data = (assets / name).read_bytes()
         _, _, cols, rows = struct.unpack_from("<4i", data)
         visual = book["maps"][str(cols)]
-        assert visual["id"] == map_id and len(visual["cells"]) == cols * rows
+        assert visual["id"] == map_id
+        table = unpack_map(visual, lambda path: (assets / "visual" / path).read_bytes())
+        assert len(table) == cols * rows * FIELDS
         folder = assets / directory
         meta = json.loads((folder / "index.json").read_text())
         width, height, step = (meta[k] for k in ("width", "height", "step"))
@@ -44,6 +47,15 @@ def verify(assets, vectors):
         assert expected == set(folder.glob("*.jpg"))
         coverage[name] = dict(cells=cols*rows, tiles=len(expected), scenarios=counts[map_id])
 
+    # The theater and global maps share their width but have different artwork.
+    theater = assets / "theater/world1805.bin"
+    scenario = "world1805-theater.btl"
+    if theater.exists() or scenario in book["maps"]:
+        _, _, cols, rows = struct.unpack_from("<4i", theater.read_bytes())
+        visual = book["maps"][scenario]
+        assert visual["id"] == 3205
+        table = unpack_map(visual, lambda path: (assets / "visual" / path).read_bytes())
+        assert len(table) == cols * rows * FIELDS
     worlds = [assets / "world1805-v3.btl", *sorted((assets / "global").glob("1805-*.btl"))]
     tags = [chart["country"] for chart in index["charts"]]
     from world_tactical_1805 import COUNTRIES

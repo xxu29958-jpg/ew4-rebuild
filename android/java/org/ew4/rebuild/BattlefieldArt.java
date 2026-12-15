@@ -244,8 +244,8 @@ final class BattlefieldArt {
     private static final int[] EDGE_X = {32,32,0,-32,-32,0,32};
     private static final int[] EDGE_Y = {-18,18,36,18,-18,-36,-18};
     void drawCrossings(Canvas canvas,int width,String session) throws JSONException, IOException {
-        JSONObject map=mapRecord(width);
-        JSONArray cells=map.getJSONArray("cells");
+        JSONObject map = mapRecord(width, theaterSession(session));
+        VisualGrid cells = grid(map);
         JSONObject crossings=catalog.getJSONObject("scenarioBridges").optJSONObject(scenario(session));
         Rect clip=canvas.getClipBounds();
         int firstRow=Math.max(0,Math.floorDiv(clip.top,54)-1);
@@ -255,7 +255,7 @@ final class BattlefieldArt {
         for (int row=firstRow; row<=lastRow; row++) {
             for (int col=firstCol; col<=lastCol; col++) {
                 int tile=row*width+col;
-                int bits=crossings==null ? cells.getJSONArray(tile).optInt(9,0) : crossings.optInt(String.valueOf(tile));
+                int bits=crossings==null ? cells.get(tile, 9) : crossings.optInt(String.valueOf(tile));
                 for (int edge=0;edge<6;edge++) {
                     if ((bits & (1<<edge))==0) continue;
                     float x=worldX(tile,width), y=worldY(tile,width);
@@ -264,7 +264,7 @@ final class BattlefieldArt {
                         int adjacentRow=row+(edge==3?0:-1);
                         if(adjacentRow>=0 && adjacentCol>=0 && adjacentCol<width) {
                             int other=adjacentRow*width+adjacentCol;
-                            int otherBits=crossings==null?cells.getJSONArray(other).optInt(9,0):crossings.optInt(String.valueOf(other));
+                            int otherBits=crossings==null?cells.get(other, 9):crossings.optInt(String.valueOf(other));
                             if((otherBits & (1<<(edge-3)))!=0)continue;
                         }
                     }
@@ -282,16 +282,58 @@ final class BattlefieldArt {
 
     private boolean theater;
     void selectBoard(String session) {
-        boolean next = session.startsWith(WorldConquestMenu.THEATER + "-");
+        boolean next = theaterSession(session);
         if (next != theater) physicalMap = null;
         theater = next;
     }
-    private JSONObject mapRecord(int width) throws JSONException {
-        return catalog.getJSONObject("maps").getJSONObject(theater ? WorldConquestMenu.THEATER : Integer.toString(width));
+    private static boolean theaterSession(String session) {
+        return session.startsWith(WorldConquestMenu.THEATER + "-");
     }
 
-    JSONArray mapCells(int width) throws JSONException {
-        return mapRecord(width).getJSONArray("cells");
+    private JSONObject mapRecord(int width, boolean useTheater) throws JSONException {
+        return catalog.getJSONObject("maps").getJSONObject(useTheater ? WorldConquestMenu.THEATER : Integer.toString(width));
+    }
+
+    private JSONObject mapRecord(int width) throws JSONException {
+        return mapRecord(width, theater);
+    }
+
+    // Both 1805 boards have the same dimensions. Catalog records are immutable
+    // and unique within this AssetManager. Preloading must not switch the UI map.
+    private final Map<JSONObject, VisualGrid> grids = new IdentityHashMap<>();
+    private VisualGrid grid(JSONObject record) throws JSONException, IOException {
+        synchronized (grids) {
+            VisualGrid result = grids.get(record);
+            if (result == null) {
+                result = readGrid(record);
+                grids.put(record, result);
+            }
+            return result;
+        }
+    }
+
+    private VisualGrid readGrid(JSONObject record) throws JSONException, IOException {
+        if (record.has("cellTable")) {
+            if (record.has("cells")) throw new IOException("Ambiguous visual cell table");
+            int id = record.getInt("id");
+            JSONObject table = record.getJSONObject("cellTable");
+            try (InputStream in = assets.open("visual/grid-" + id + ".bin")) {
+                return VisualGrid.read(in, id, table.getInt("count"), table.getLong("crc32"));
+            }
+        }
+        // Development packages with the original inline catalog.
+        JSONArray rows = record.getJSONArray("cells");
+        byte[] data = new byte[VisualGrid.byteCount(rows.length())];
+        for (int i = 0; i < rows.length(); i++) {
+            JSONArray row = rows.getJSONArray(i);
+            if (row.length() != VisualGrid.FIELDS) throw new IOException("Incomplete visual cell");
+            for (int field = 0; field < VisualGrid.FIELDS; field++) {
+                int value = row.getInt(field);
+                if (value < 0 || value > 255) throw new IOException("Invalid visual cell");
+                data[i * VisualGrid.FIELDS + field] = (byte) value;
+            }
+        }
+        return VisualGrid.legacy(data);
     }
 
     JSONObject scenarioBridges(String session) throws JSONException {
@@ -361,14 +403,13 @@ final class BattlefieldArt {
 
     void terrain(Canvas canvas, int id, int width, boolean suppressVegetation) throws JSONException,IOException {
         if (suppressVegetation) return;
-        JSONArray cells = mapRecord(width).getJSONArray("cells");
-        JSONArray cell=cells.getJSONArray(id);
+        VisualGrid cells = grid(mapRecord(width));
         // Preserve the distinctive original cactus in arid terrain. Other vegetation
         // and ridges are printed with the coast mask from these same two map records.
         for (int slot=0;slot<=4;slot+=4) {
-            if (cell.getInt(slot)!=2) continue;
-            String name=catalog.getJSONArray("terrain").getJSONArray(2).getString(cell.getInt(slot+1));
-            sprite(canvas,"tiles",name,(byte)cell.getInt(slot+2),(byte)cell.getInt(slot+3));
+            if (cells.get(id, slot) != 2) continue;
+            String name=catalog.getJSONArray("terrain").getJSONArray(2).getString(cells.get(id, slot + 1));
+            sprite(canvas,"tiles",name,(byte) cells.get(id, slot + 2), (byte) cells.get(id, slot + 3));
         }
     }
 
@@ -1001,6 +1042,7 @@ final class BattlefieldArt {
     // Parse immutable animation definitions on the worker before publishing a
     // battle snapshot. Canvas, Paint and bitmap decoding remain UI-owned.
     void prepareAnimations(JSONObject state) throws JSONException, IOException {
+        grid(mapRecord(state.getInt("width"), theaterSession(state.getString("session"))));
         JSONArray tiles = state.getJSONArray("tiles");
         JSONObject countries = state.getJSONObject("visualCountries");
         for (int i = 0; i < tiles.length(); i++) {

@@ -268,7 +268,7 @@ with zipfile.ZipFile(apk) as archive:
     if challenge and hashlib.sha256(archive.read('assets/challenge.ew4save')).hexdigest() != challenge:
         raise ValueError('Packaged challenge checksum mismatch')
     assert archive.testzip() is None
-source_files=[*native_inputs(repo),*sources,repo/'android/AndroidManifest.xml',Path(__file__),repo/'tools/presentation_assets.py']
+source_files=[*native_inputs(repo),*sources,repo/'android/AndroidManifest.xml',Path(__file__),repo/'tools/presentation_assets.py',repo/'tools/visual_grid.py']
 receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':profile_assets,'assets':copied,'presentation':presentation,
          'candidate_1805':args.candidate_1805, 'challenge_sha256':challenge,
          'enhanced_theater_operators':'11' if args.candidate_1805 else '00',

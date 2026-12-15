@@ -1,0 +1,466 @@
+{
+  "artifact": {
+    "after": 469920742,
+    "apk_sha256": "3c0166e0221df749b4c14d0ef77ffe00b31caf56fa67abf184bc971fe5d7985a",
+    "before": 469936840,
+    "changed_files": [
+      "assets/visual/catalog.json",
+      "assets/visual/grid-1.bin",
+      "assets/visual/grid-1805.bin",
+      "assets/visual/grid-2.bin",
+      "assets/visual/grid-3205.bin",
+      "classes.dex"
+    ],
+    "dex": {
+      "classes.dex": "09c6407c2e4ac5a56c06f6d569e05e62a3e66bf5948404afcccc6cd754ee1df0"
+    },
+    "grid_bytes": 743568,
+    "java_sources_sha": "dfc249583e1131fa9e83d446014696fd5ab54b80d4e7da43e53b54a98cbbd039",
+    "maps": {
+      "216": {
+        "bytes": 324000,
+        "id": 1805,
+        "sha256": "3c51ab8f75770f484cc76bfb4602216f4c847a3fc53f4cdf1790b7933e0c199a"
+      },
+      "55": {
+        "bytes": 41800,
+        "id": 2,
+        "sha256": "b4a6e9aa9657f7c34fc2eeb75dc3f5c86f2f06936655a4d112c366e750e2a72d"
+      },
+      "79": {
+        "bytes": 53720,
+        "id": 1,
+        "sha256": "9952c2b233a660b667fa2c3dd2146b6b2def55817a09c78989ced9aefbaf9639"
+      },
+      "world1805-theater.btl": {
+        "bytes": 324000,
+        "id": 3205,
+        "sha256": "5905de7a1d214cbc3721a931a6b5cdb2228619a47ede08d56b7b9c85fa97fba0"
+      }
+    },
+    "native_head": "7fefbbf5f763ec4dce3c5336d6ca4b7a33c68ba7",
+    "new_catalog_bytes": 880687,
+    "old_catalog_bytes": 2612890,
+    "previous_apk": "0846026e677f82ae0a24cfafb4a70d2cac6df1917ab4aa91e881534d785e439d",
+    "same_payloads": 2008
+  },
+  "comparison": {
+    "cold_launch": {
+      "explicit": true,
+      "package_only_failed": true,
+      "total_ms": 2417,
+      "wait_ms": 2431
+    },
+    "images": {
+      "after_move": {
+        "above8": 58443,
+        "bbox": [
+          0,
+          142,
+          1920,
+          1080
+        ],
+        "changed": 87060,
+        "maxdiff": 185,
+        "size": [
+          1920,
+          1080
+        ]
+      },
+      "sampled": {
+        "above8": 51970,
+        "bbox": [
+          0,
+          91,
+          1920,
+          1080
+        ],
+        "changed": 89926,
+        "maxdiff": 173,
+        "size": [
+          1920,
+          1080
+        ]
+      },
+      "start_abi": {
+        "above8": 67253,
+        "bbox": [
+          0,
+          91,
+          1920,
+          1080
+        ],
+        "changed": 92262,
+        "maxdiff": 196,
+        "size": [
+          1920,
+          1080
+        ]
+      }
+    },
+    "initial": {
+      "arm": {
+        "digest": "3472f2ebec951530055a029a749b23a61c310504caeec40272b784996d357644",
+        "nodes": 56
+      },
+      "art-methods": {
+        "digest": "3472f2ebec951530055a029a749b23a61c310504caeec40272b784996d357644",
+        "nodes": 56
+      },
+      "before": {
+        "digest": "3472f2ebec951530055a029a749b23a61c310504caeec40272b784996d357644",
+        "nodes": 56
+      },
+      "x64": {
+        "digest": "3472f2ebec951530055a029a749b23a61c310504caeec40272b784996d357644",
+        "nodes": 56
+      }
+    },
+    "motion": [
+      [
+        2,
+        85519,
+        3217,
+        0,
+        142,
+        1915,
+        1080
+      ],
+      [
+        5,
+        89509,
+        111,
+        125,
+        439,
+        1876,
+        1029
+      ],
+      [
+        9,
+        89875,
+        73,
+        131,
+        444,
+        1876,
+        906
+      ],
+      [
+        13,
+        90214,
+        4,
+        177,
+        469,
+        1819,
+        720
+      ],
+      [
+        18,
+        90327,
+        4,
+        177,
+        469,
+        1819,
+        720
+      ]
+    ],
+    "moved": {
+      "arm": {
+        "digest": "d4354255caa9d08f1bad102b14814765dab7db84f1f886eb29a4ae80168b9d46",
+        "nodes": 62
+      },
+      "before": {
+        "digest": "d4354255caa9d08f1bad102b14814765dab7db84f1f886eb29a4ae80168b9d46",
+        "nodes": 62
+      }
+    },
+    "reload_body": "18851036e089a83796fdf4aefdc2443a0087ba4581eed001dae7ffb0cd5ce8f1",
+    "reload_changes": [
+      12,
+      1552108,
+      1552109,
+      1552110,
+      1552111
+    ],
+    "restore": {
+      "digest": "e9c3fc0e33749e01213bfcd1b9b10b884e0060299c4f470e3da4a8ad3bc40fe7",
+      "nodes": 56
+    },
+    "saves": {
+      "arm": {
+        "bytes": 1552112,
+        "digest": "b58a3e7bc1fa52d2de9fe00f5d1d3e356ecac3bc82e359d7d32576e9bd5c48fa",
+        "seq": 3,
+        "version": 29
+      },
+      "before": {
+        "bytes": 1552112,
+        "digest": "b58a3e7bc1fa52d2de9fe00f5d1d3e356ecac3bc82e359d7d32576e9bd5c48fa",
+        "seq": 3,
+        "version": 29
+      },
+      "restored": {
+        "bytes": 1552112,
+        "digest": "d5ec8de56442cd619add80c88d9c7c82a5b0d93e6295f9b42f7285eebed21fe8",
+        "seq": 4,
+        "version": 29
+      }
+    },
+    "selection": {
+      "after": 61,
+      "before": 62,
+      "reset": [
+        "undo_move"
+      ]
+    },
+    "unmatched_green": [
+      [
+        1818,
+        469,
+        160,
+        159
+      ],
+      [
+        1322,
+        663,
+        204,
+        205
+      ],
+      [
+        402,
+        705,
+        130,
+        129
+      ],
+      [
+        177,
+        719,
+        187,
+        186
+      ]
+    ]
+  },
+  "startup": {
+    "arm": {
+      "abi": "arm64-v8a",
+      "apk": "3c0166e0221df749b4c14d0ef77ffe00b31caf56fa67abf184bc971fe5d7985a",
+      "bytes": 45649881,
+      "display_ms": 8562,
+      "library": "d71da617ec488557cc60d2f09eb65ff72c979f69efd347571a5a1571a64a4f50",
+      "memory_kb": [
+        301944,
+        404972
+      ],
+      "metrics": {
+        "create": {
+          "bitmap_count": 66,
+          "bitmap_elapsed": 240044500,
+          "cpu_app_other": 13362400,
+          "cpu_idle": 36700,
+          "cpu_jit": 138225500,
+          "cpu_main": 1851309500,
+          "cpu_others": 3186173200,
+          "cpu_system_server": 1630636300,
+          "cpus": 2,
+          "duration": 3409871800,
+          "thread_D": 31854900,
+          "thread_R": 1333135400,
+          "thread_R+": 161981400,
+          "thread_Running": 1851309500,
+          "thread_S": 31590600
+        },
+        "first_frame": {
+          "cpu_app_other": 273705600,
+          "cpu_idle": 203900,
+          "cpu_jit": 29052600,
+          "cpu_main": 14667200,
+          "cpu_others": 757373000,
+          "cpu_system_server": 329561800,
+          "cpu_worker": 26511900,
+          "cpus": 2,
+          "duration": 715538000,
+          "thread_D": 15643200,
+          "thread_R": 42083600,
+          "thread_R+": 18776900,
+          "thread_Running": 14667200,
+          "thread_S": 624367100
+        },
+        "load": {
+          "cpu_app_other": 853457500,
+          "cpu_idle": 25729800,
+          "cpu_jit": 1571593600,
+          "cpu_main": 234507400,
+          "cpu_others": 9001383600,
+          "cpu_system_server": 4485072300,
+          "cpu_worker": 4585647200,
+          "cpus": 2,
+          "duration": 10378695700,
+          "thread_D": 10376900,
+          "thread_R": 246523800,
+          "thread_R+": 63886500,
+          "thread_Running": 234507400,
+          "thread_S": 9823401100
+        },
+        "map": {
+          "cpu_app_other": 5935100,
+          "cpu_jit": 47279600,
+          "cpu_main": 361198000,
+          "cpu_others": 642956600,
+          "cpu_system_server": 333483100,
+          "cpus": 2,
+          "duration": 695426200,
+          "thread_D": 130113700,
+          "thread_R": 166804900,
+          "thread_R+": 37309600,
+          "thread_Running": 361198000
+        },
+        "startup": {
+          "launch_cold": 7031325100,
+          "loss_stats": 0,
+          "pid": 3164
+        }
+      },
+      "pid": 3164,
+      "ready_ms": 18086,
+      "resume_ms": 7946,
+      "screen": "fd930067e3c42e7ccbf7d4359be17fad2236946c934afb22b90054a1cf9a771b",
+      "status": "ok",
+      "total_ms": 7031,
+      "trace": "cb88c733cf44de6526a926ece1b533ce83a4e227d55b43576cb3c28ecf2b9152",
+      "ui": {
+        "player_round": true,
+        "source": true
+      },
+      "wait_ms": 7144
+    },
+    "art-methods": {
+      "abi": "x86_64",
+      "apk": "3c0166e0221df749b4c14d0ef77ffe00b31caf56fa67abf184bc971fe5d7985a",
+      "bytes": 207409,
+      "display_ms": 4853,
+      "library": "2da60bcb4679039251fc501f2fbd2b3adbdeffbb3164824962c59341e674a634",
+      "memory_kb": [
+        316930,
+        421736
+      ],
+      "metrics": {
+        "animations_us": 1123812,
+        "apply_us": 983357,
+        "art_json_us": 277813,
+        "art_us": 468073,
+        "create_us": 722822,
+        "display_us": 117445,
+        "main_intervals": 349,
+        "main_us": 1467181,
+        "main_wall_regressions": 4,
+        "worker_intervals": 503,
+        "worker_us": 2288621,
+        "worker_wall_regressions": 4
+      },
+      "pid": 2904,
+      "ready_ms": 13564,
+      "resume_ms": 5602,
+      "screen": "b699955fac0d9bb2855994f43a289708940f339cd97469aeace1333c0e11885e",
+      "status": "ok",
+      "total_ms": 5100,
+      "trace": "be81e7db64dcb897f22e261f291fc71045fcadbb660676969a03a9105fc0f22b",
+      "ui": {
+        "player_round": true,
+        "source": true
+      },
+      "wait_ms": 5133
+    },
+    "x64": {
+      "abi": "x86_64",
+      "apk": "3c0166e0221df749b4c14d0ef77ffe00b31caf56fa67abf184bc971fe5d7985a",
+      "bytes": 44060454,
+      "display_ms": 5287,
+      "library": "2da60bcb4679039251fc501f2fbd2b3adbdeffbb3164824962c59341e674a634",
+      "memory_kb": [
+        255132,
+        346232
+      ],
+      "metrics": {
+        "create": {
+          "bitmap_count": 66,
+          "bitmap_elapsed": 398947300,
+          "cpu_app_other": 12345800,
+          "cpu_idle": 141676500,
+          "cpu_jit": 103792900,
+          "cpu_main": 1234261400,
+          "cpu_others": 3085082800,
+          "cpu_system_server": 1050141800,
+          "cpus": 2,
+          "duration": 2813650600,
+          "thread_D": 18613400,
+          "thread_R": 1303077100,
+          "thread_R+": 222910000,
+          "thread_Running": 1234261400,
+          "thread_S": 34788700
+        },
+        "first_frame": {
+          "cpu_app_other": 177834600,
+          "cpu_idle": 173300,
+          "cpu_jit": 48763600,
+          "cpu_main": 21081700,
+          "cpu_others": 709013200,
+          "cpu_system_server": 304791900,
+          "cpu_worker": 4799900,
+          "cpus": 2,
+          "duration": 633229100,
+          "thread_D": 27171300,
+          "thread_R": 35487400,
+          "thread_R+": 35054100,
+          "thread_Running": 21081700,
+          "thread_S": 514434600
+        },
+        "load": {
+          "cpu_app_other": 739265500,
+          "cpu_idle": 21461000,
+          "cpu_jit": 1482880700,
+          "cpu_main": 125081500,
+          "cpu_others": 13202193900,
+          "cpu_system_server": 4861924900,
+          "cpu_worker": 5601661500,
+          "cpus": 2,
+          "duration": 13017234500,
+          "thread_D": 3508700,
+          "thread_R": 174683200,
+          "thread_R+": 62911000,
+          "thread_Running": 125081500,
+          "thread_S": 12651050100
+        },
+        "map": {
+          "cpu_app_other": 45181500,
+          "cpu_idle": 14111600,
+          "cpu_jit": 17888200,
+          "cpu_main": 337170100,
+          "cpu_others": 551406400,
+          "cpu_system_server": 285283800,
+          "cpus": 2,
+          "duration": 625520800,
+          "thread_D": 134328700,
+          "thread_R": 120643300,
+          "thread_R+": 33378700,
+          "thread_Running": 337170100
+        },
+        "startup": {
+          "launch_cold": 5517458600,
+          "loss_stats": 0,
+          "pid": 2910
+        }
+      },
+      "pid": 2910,
+      "ready_ms": 18923,
+      "resume_ms": 6055,
+      "screen": "e57ee123cc7b04bc6755aebc1b976838933003f41717aa73d186d2702b255cc0",
+      "status": "ok",
+      "total_ms": 5517,
+      "trace": "ed6b92d1da7866b3f70bff05e2c79f6b4ae7dc77fb9537566e553d36c83c79ec",
+      "ui": {
+        "player_round": true,
+        "source": true
+      },
+      "wait_ms": 5592
+    }
+  }
+}

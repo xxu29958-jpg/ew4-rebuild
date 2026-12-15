@@ -1,5 +1,7 @@
 # 独立 Android 游戏接入
 
+2026-12-16 研究分支[地图展示试验](../evidence/ai-coordination-20261212/grid211.md)将 74,352 格展示数据按实际场景分别读取。新构建使用独立表，旧十字段包可读。两个宽 216 的场景分开验证。运行 `python -B -I -S tests/visual_grid_test.py`，有旧包和新包时追加 `--apk-pair <旧包> <新包>`。原生规则和 7fefbbf 试玩不变。
+
 当前交付已到phase104，版本、安装升级、实际继续与剩余资格见[交付审阅](DELIVERY-REVIEW.md)及[STATUS](STATUS.md)。phase105已完成相同交付载荷的20次普通可见回合，P95 125.734秒，通过D018的130秒判据；完整生涯、日志和保护恢复核对通过。下文为最初Android切片的历史证据，其中的“未完成能力”和旧包身份不作为当前状态。
 
 2026-11-10，现场 `work/ew4-runtime/integrated-01`。执行 Owner“先让完整游戏跑起来，再针对实际差异补充逆向”的最新要求，复用已有规则与保存资格。本阶段没有扩展原函数矩阵。缺陷仍记录于 [Issue #2](https://github.com/xxu29958-jpg/ew4-rebuild/issues/2) 和 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。

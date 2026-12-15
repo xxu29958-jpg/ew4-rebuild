@@ -552,6 +552,10 @@ def stage_presentation(source, target, additional_visuals=None):
     inputs["project/artwork/campaign-field/landmarks.png"]=hashlib.sha256(landmarks.read_bytes()).hexdigest()
     from compile_art_interfaces import compile_interfaces
     inputs.update(compile_interfaces(target))
+    from visual_grid import pack_maps
+    metadata["maps"], tables = pack_maps(metadata["maps"])
+    for filename, content in tables.items():
+        (target / filename).write_bytes(content)
     (target / 'catalog.json').write_text(json.dumps(metadata, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     return {'inputs': inputs, 'missing_animation_leaves': missing_leaves,
             'outputs': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(target.iterdir())}}
