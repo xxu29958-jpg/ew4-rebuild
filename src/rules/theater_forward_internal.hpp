@@ -78,7 +78,7 @@ public:
         return false;
     }
     std::optional<SimulatedReaction> leaf(int sector, std::string_view kind, int base, int& cursor, int limit) const {
-        if (!cost_ || cursor >= limit) return std::nullopt;
+        if (!cost_ || !cost_->can_read(cursor, limit)) return std::nullopt;
         const auto& selected = paid_[selected_];
         if (selected.response.target_sector == sector) return std::nullopt;
         for (const auto& other : paid_) {

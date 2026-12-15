@@ -56,13 +56,18 @@ struct SearchRecord {
 // until the scheduler closes the visit, but never bill it as a transition.
 class TerminalCost {
     bool reserved_;
+    bool at_limit_;
     int hits_ = 0;
 
 public:
-    explicit TerminalCost(bool reserved = false) : reserved_(reserved) {}
+    // A new, unreserved visit can finish reading its own paid evidence
+    // exactly at the cap. This never authorizes a new transition.
+    explicit TerminalCost(bool reserved = false, bool finish_reads = false)
+        : reserved_(reserved), at_limit_(finish_reads && !reserved) {}
+    bool can_read(int cursor, int limit) const { return cursor < limit || (at_limit_ && cursor == limit); }
     int hits() const { return hits_; }
     bool reuse(int& cursor, int limit) {
-        if (cursor >= limit) return false;
+        if (!can_read(cursor, limit)) return false;
         if (reserved_) ++cursor;
         ++hits_;
         return true;
@@ -96,6 +101,8 @@ struct TreeVisit {
     int depth;
     std::array<int, 3> spent, choices, keys;
     bool reply_cut; // Opening used the cap or the first response scan reported a cutoff.
+    bool extension = false; // Additional visit made possible by earlier savings.
+    int pending_layer = 0; // First incomplete selector in an extension, or 0.
 };
 
 struct Panel {

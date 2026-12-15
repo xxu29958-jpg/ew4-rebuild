@@ -603,10 +603,10 @@ class TheaterModel {
         return simulate_best_friendly_counteraction(board, defs, country, routes, r, board.countries.at(country),
                                                     capped(limit), cursor, nullptr, truncated);
     }
-    auto counters(const Response& r, int limit, int& cursor) {
+    auto counters(const Response& r, int limit, int& cursor, bool* cut = nullptr) {
         std::vector<Counter> options;
         simulate_best_friendly_counteraction(board, defs, country, routes, r, board.countries.at(country),
-                                            capped(limit), cursor, &options);
+                                            capped(limit), cursor, &options, cut);
         return options;
     }
     void begin(JointCandidate& c) const { c.doctrine_tag = opening_doctrine_name(board.countries.at(country).opening_doctrine); }

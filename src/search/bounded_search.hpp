@@ -122,6 +122,19 @@ void schedule_portfolio(Limits& config, const Candidates& candidates, Classify c
         config.probe_index = probe;
 }
 
+// A paid reply may still have unexamined follow-ups. An older adapter
+// without a completion signal cannot certify an exact fit at the cap.
+template<class Model, class Reply>
+auto counter_options(Model& model, Reply& reply, int limit, int& cursor, bool* cut) {
+    if constexpr (requires { model.counters(reply, limit, cursor, cut); }) {
+        return model.counters(reply, limit, cursor, cut);
+    } else {
+        auto options = model.counters(reply, limit, cursor);
+        if (cut && cursor >= limit) *cut = true;
+        return options;
+    }
+}
+
 // Model supplies legal roots, ordered samples, transitions, and evaluations.
 // A transition receives the absolute cap and updates the shared node cursor.
 // Only this scheduler selects children and the final root. No commit hook.
@@ -241,6 +254,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                             std::find(legal.begin(), legal.end(), config.probe_index) != legal.end();
         int ordinary_draw = 0;
         int deferred = 0; // reserved slices must see the original logical cursor
+        bool additional = false;
         constexpr int minimum_visit = 3;
         const auto width_at = [&](int step) {
             return std::min(static_cast<int>(legal.size()),
@@ -311,23 +325,28 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             int value = base;
             bool cut = eval_cursor >= transitions.max_node_budget;
             auto path_queries = reply_path<Model>();
-            TerminalCost terminal(reserve);
+            TerminalCost terminal(reserve, additional);
             auto reactions = !cut
                                  ? path_queries.responses(model, after, base, transitions.max_node_budget, eval_cursor,
-                                                   config.reject_unresolved ? &cut : nullptr)
+                                                   config.reject_unresolved || additional ? &cut : nullptr)
                                  : std::vector<typename Model::Response>{};
+            // Preserve the reference policy on existing opportunities. On
+            // subsequent visits a prefix is not a new independent return.
             const bool unknown = config.reject_unresolved && config.max_adversary_responses > 0 &&
                                  cut && reactions.empty();
+            int pending = additional && cut && config.max_adversary_responses > 0 ? 2 : 0;
             const int reply_end = eval_cursor;
             int counter_end = reply_end, counters = 0, follows = 0;
-            cand_replies[i] += static_cast<int>(reactions.size());
             if (!reactions.empty()) {
                 const auto [r, child] = select_child(
                     arena, root, static_cast<int>(reactions.size()),
                     [&](int j) { return model.key(reactions[j]); }, false);
                 path[depth++] = child;
                 auto &rx = reactions[r];
-                auto options = model.counters(rx, transitions.max_node_budget, eval_cursor);
+                bool counter_cut = false;
+                auto options = counter_options(model, rx, transitions.max_node_budget, eval_cursor,
+                                               additional ? &counter_cut : nullptr);
+                if (!pending && counter_cut) pending = 3;
                 counter_end = eval_cursor;
                 counters = static_cast<int>(options.size());
                 std::stable_sort(options.begin(), options.end(), [&](const auto& a, const auto& b) {
@@ -342,11 +361,14 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 if (grandchild >= 0) {
                     const auto &counter = options[reply];
                     value = std::min(base, model.value(counter));
-                    if (allow_ply4 && config.max_node_budget >= 64 && eval_cursor < transitions.max_node_budget) {
+                    if (allow_ply4 && config.max_node_budget >= 64 && !pending &&
+                        (eval_cursor < transitions.max_node_budget || additional)) {
+                        bool leaf_cut = false;
                         auto next = terminal_responses(path_queries, model, after, rx, counter,
-                                                       transitions.max_node_budget, eval_cursor, nullptr, terminal);
+                                                       transitions.max_node_budget, eval_cursor,
+                                                       additional ? &leaf_cut : nullptr, terminal);
+                        if (leaf_cut) pending = 4;
                         follows = static_cast<int>(next.size());
-                        cand_replies[i] += follows;
                         if (!next.empty()) {
                             const auto [follow, leaf] = select_child(
                                 arena, grandchild, static_cast<int>(next.size()),
@@ -355,22 +377,22 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                             value += std::min(0, model.value(next[follow]) - model.value(counter)) / 2;
                         }
                     }
-                    if (value < worst_binding[i]) {
+                    if (!pending && value < worst_binding[i]) {
                         worst_binding[i] = value;
                         model.bind(c, base, rx, counter, draw, actors[i]);
                     }
-                    model.note_reply(c, rx, counter);
+                    if (!pending) model.note_reply(c, rx, counter);
                 } else {
                     value = std::min(base, model.value(rx));
                 }
-            } else if (!unknown) {
+            } else if (!unknown && !pending) {
                 model.uncontested(c);
             }
-            if (unknown) {
-                // No response found before cutoff is not evidence of safety.
-                // Charge this iteration but retain only supported samples.
+            if (unknown || pending) {
+                // Charge the attempt. No sample, annotation or binding.
                 restore();
             } else {
+                cand_replies[i] += static_cast<int>(reactions.size()) + follows;
                 for (int k = 0; k < depth; ++k) {
                     auto &node = arena[path[k]];
                     backpropagate(node, value, samples);
@@ -381,21 +403,24 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             deferred += terminal.hits();
             if (reserve) eval_cursor -= terminal.hits();
             const int spent = std::max(1, eval_cursor - trace.nodes_evaluated);
-            trace.max_search_depth = std::max(trace.max_search_depth, depth);
+            if (!pending) trace.max_search_depth = std::max(trace.max_search_depth, depth);
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
             const Trial attempt{Phase::tree, i, draw, trace.nodes_evaluated - spent,
-                                trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown, -1, terminal.hits()};
+                                trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown && !pending, -1, terminal.hits()};
             record_event(trace, attempt);
             record_event(trace, TreeVisit{attempt, depth,
                 {reply_end - attempt.before - 1, counter_end - reply_end, eval_cursor - counter_end},
                 {static_cast<int>(reactions.size()), counters, follows},
                 {depth > 1 ? arena[path[1]].key : 0, depth > 2 ? arena[path[2]].key : 0,
-                 depth > 3 ? arena[path[3]].key : 0}, cut});
+                 depth > 3 ? arena[path[3]].key : 0}, cut, additional, pending});
             ++iterations;
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
-            if (budget - trace.nodes_evaluated < min_tail) break;
-            if (budget - deferred - trace.nodes_evaluated < min_tail) deferred = 0;
+            if (pending || budget - trace.nodes_evaluated < min_tail) break;
+            if (budget - deferred - trace.nodes_evaluated < min_tail) {
+                additional = true;
+                deferred = 0;
+            }
         }
         trace.expanded_nodes = static_cast<int>(arena.size()) - 1;
         trace.determinizations_used = std::max(1, iterations);

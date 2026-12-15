@@ -759,6 +759,23 @@ void admission_cost() {
 // The adapter below has no rule data or world state from 1805.
 struct LanePrices : Network {
     bool reuse;
+    int billed[16]{}, annotated[16]{}, bound[16]{}, selected[16]{};
+    auto checkpoint(Job& j) {
+        return [this, id = j.id, before = billed[j.id]] { billed[id] = before; };
+    }
+    auto play(State s, const Job& j, Notes& note) {
+        ++billed[j.id];
+        return Network::play(s, j, note);
+    }
+    void note_reply(Job& j, Response, Counter) { ++annotated[j.id]; }
+    void bind(Job& j, int, Response, Counter, int draw, Binding& actor) {
+        ++bound[j.id];
+        actor = draw + 1;
+    }
+    void finish(Job& j, Notes, Binding actor, bool) { selected[j.id] = actor; }
+    auto counters(Response r, int cap, int& cursor, bool* cut) {
+        return options(r, cap, cursor, cut);
+    }
     struct ReplyPath {
         std::vector<Response> rates;
         int original{};
@@ -791,6 +808,7 @@ struct LanePrices : Network {
 };
 
 void local_pricing() {
+    int pending[5]{}, exact = 0, finished = 0;
     int guarded = 0, extended = 0, panels = 0;
     for (bool staged : {false, true}) for (int cap = 64; cap <= 108; ++cap) {
         for (int minimum : {0, 1}) {
@@ -803,6 +821,26 @@ void local_pricing() {
                 for (int i = 0; i < (staged ? 11 : 8); ++i) r.candidates.emplace_back(i, 120 - i);
                 run(net, limits, 8, r);
                 reconcile(r, cap);
+                for (const auto& j : r.candidates) if (!staged) {
+                    int visits = 0, annotations = 0, bindings = 0, actor = 0, replies = 0;
+                    int worst = std::numeric_limits<int>::max();
+                    for (const auto& path : r.paths) {
+                        const auto& a = path.attempt;
+                        if (a.candidate != j.id || !a.complete) continue;
+                        ++visits;
+                        annotations += path.depth >= 3;
+                        replies += path.choices.front() + path.choices.back();
+                        if (path.depth >= 3 && a.value < worst) {
+                            worst = a.value;
+                            actor = a.draw + 1;
+                            ++bindings;
+                        }
+                    }
+                    require(net.billed[j.id] == visits && net.annotated[j.id] == annotations &&
+                            net.bound[j.id] == bindings && net.selected[j.id] == actor &&
+                            j.opponent_reply_coverage == replies && j.risk_support == visits,
+                            "unfinished visit published metadata");
+                }
                 return r;
             };
             auto base = decide(false), result = decide(true);
@@ -814,6 +852,23 @@ void local_pricing() {
             }
             require(result.paths.size() >= base.paths.size(), "lost an old visit");
             extended += result.paths.size() > base.paths.size();
+            for (std::size_t i = 0; i < result.paths.size(); ++i) {
+                const auto& v = result.paths[i];
+                const auto& t = v.attempt;
+                require(v.extension == (i >= base.paths.size()), "wrong reference boundary");
+                if (!v.extension) continue;
+                const int missing = v.choices[0] < 4 ? 2 :
+                    v.choices[1] < 1 + Network{Load::shuffled}.diversions({t.draw, t.candidate}) ? 3 :
+                    v.choices[2] < 4 ? 4 : 0;
+                require(v.pending_layer == missing && t.complete == !missing, "prefix used as a full return");
+                if (missing) {
+                    require(i + 1 == result.paths.size() && t.after == t.limit, "retried unresolved draw");
+                    ++pending[missing];
+                } else {
+                    ++finished;
+                    exact += t.after == t.limit;
+                }
+            }
             for (std::size_t i = 0; i < base.paths.size(); ++i) {
                 const auto& x = base.paths[i];
                 const auto& y = result.paths[i];
@@ -829,6 +884,12 @@ void local_pricing() {
         }
     }
     require(guarded && extended && panels, "terminal composition never reached both search paths");
+    require(pending[2] && pending[3] && pending[4] && exact && finished > exact, "extension coverage");
+    TerminalCost local(true, true), ordinary, extra(false, true);
+    int cursor = 96;
+    require(!local.reuse(cursor, 96) && !ordinary.reuse(cursor, 96) &&
+            extra.reuse(cursor, 96) && !extra.reuse(cursor, 95) && cursor == 96 && extra.hits() == 1,
+            "reading paid terms consumed a transition");
 }
 
 void path_ownership() {

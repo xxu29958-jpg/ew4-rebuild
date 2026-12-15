@@ -153,6 +153,31 @@ def paths():
     reject(lambda: replace(partial, spent=(0, 0)))
     reject(lambda: replace(missing, spent=(0, 0, 1)))
 
+    # One extra visit can be supported at the exact cap, or pending at
+    # any selector. Neither profile may disappear from the paid ledger.
+    paid = replace(first, composed_leaves=3)
+    extra = replace(second, after=10, spent=(1, 0, 2), extension=True)
+    settled = replace(control, spent=(2, 0, 8), entries=(replace(x, cost=8), y))
+    require(len(ledger(settled, (paid, clear, extra))) == 3)
+    waiting = replace(settled, entries=(replace(x, cost=8, visits=1), y))
+    pending = replace(extra, accepted=False, pending_layer=4)
+    held = replace(pending, depth=3, pending_layer=3, spent=(1, 2, 0), choices=(1, 1, 0), keys=(3, 7, 0))
+    early = replace(held, reply_cut=True, pending_layer=2, spent=(3, 0, 0))
+    for end in (pending, held, early):
+        require(len(ledger(waiting, (paid, clear, end))) == 3)
+        reject(lambda: replace(end, accepted=True))
+        reject(lambda: replace(end, extension=False))
+        reject(lambda: replace(end, limit=11))
+        reject(lambda: ledger(settled, (paid, clear, end)))
+        reject(lambda: ledger(waiting, (first, clear, end)))
+    reject(lambda: replace(pending, pending_layer=3))
+    reject(lambda: replace(extra, pending_layer=True))
+    reject(lambda: replace(clear, composed_leaves=1))
+    reject(lambda: replace(paid, composed_leaves=-1))
+    reject(lambda: replace(early, pending_layer=3))
+    reject(lambda: replace(held, composed_leaves=1))
+    reject(lambda: ledger(settled, (replace(paid, composed_leaves=2), clear, extra)))
+
     from strategy_lab.visits import CommonOpening, OpeningColumn, opening_columns
     proof = CommonOpening(control.case, frozenset(("x", "y")))
     reject(lambda: opening_columns(control, events, proof))

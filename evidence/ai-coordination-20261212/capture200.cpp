@@ -124,7 +124,12 @@ static void emit(const JointDecisionTrace& t, const JointDecisionTrace& original
     check(cursor == sum);
     for (const auto& p : log.panels)
         std::cout << "P\t" << int(p.phase) << '\t' << p.draw << '\t' << p.size << '\t' << p.complete << '\n';
-    for (const auto& v : log.visits) audit145::emit(std::cout, v);
+    for (const auto& v : log.visits) {
+        audit145::emit(std::cout, v);
+#ifdef EW4_EXTENSION_TRACE
+        std::cout << "X\t" << v.extension << '\t' << v.pending_layer << '\n';
+#endif
+    }
     q.pop_front();
 }
 

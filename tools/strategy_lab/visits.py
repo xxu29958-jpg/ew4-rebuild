@@ -25,13 +25,17 @@ class Visit:
     spent: tuple
     choices: tuple
     keys: tuple
+    composed_leaves: int = 0
+    extension: bool = False
+    pending_layer: int = 0
 
     def __post_init__(self):
-        if any(type(flag) is not bool for flag in (self.accepted, self.reply_cut)):
+        if any(type(flag) is not bool for flag in (self.accepted, self.reply_cut, self.extension)):
             raise ValueError("bad tree flags")
         if any(not isinstance(t, tuple) or len(t) != 3 for t in (self.spent, self.choices, self.keys)):
             raise ValueError("bad tree dimensions")
-        fields = (self.draw, self.before, self.limit, self.after, self.value, self.depth)
+        fields = (self.draw, self.before, self.limit, self.after, self.value, self.depth,
+                  self.composed_leaves, self.pending_layer)
         if any(type(x) is not int for x in fields + self.spent + self.choices + self.keys):
             raise ValueError("expected integer visit data")
         if self.draw < 0 or not 0 <= self.before < self.after <= self.limit or not 1 <= self.depth <= 4:
@@ -46,7 +50,19 @@ class Visit:
                 raise ValueError("charge after a missing action")
         if self.reply_cut and (self.after != self.limit or any(self.spent[1:])):
             raise ValueError("invalid response cutoff")
-        if not self.accepted and (self.depth != 1 or not self.reply_cut):
+        if self.composed_leaves < 0 or (self.composed_leaves and self.depth < 3):
+            raise ValueError("invalid paid leaves")
+        if self.extension:
+            if self.pending_layer not in (0, 2, 3, 4) or self.accepted != (self.pending_layer == 0):
+                raise ValueError("invalid extension support")
+            if self.reply_cut != (self.pending_layer == 2):
+                raise ValueError("mismatched extension cutoff")
+            if self.pending_layer:
+                if self.after != self.limit or self.pending_layer > self.depth + 1:
+                    raise ValueError("impossible pending layer")
+                if self.pending_layer < 4 and (self.composed_leaves or self.spent[2] or self.choices[2]):
+                    raise ValueError("advanced an incomplete extension")
+        elif self.pending_layer or (not self.accepted and (self.depth != 1 or not self.reply_cut)):
             raise ValueError("invalid response rollback")
 
 
@@ -60,7 +76,17 @@ def ledger(d: Decision, paths: Iterable[Visit]) -> dict:
         raise ValueError("not a resolved tree decision")
     cursor = d.spent[0]
     out, paid, used, depth = {}, Counter(), Counter(), Counter()
+    released = stopped = False
+    savings = 0
     for v in paths:
+        if stopped or (released and not v.extension):
+            raise ValueError("invalid extension order")
+        if v.extension and not released:
+            if not savings or cursor + savings < d.budget - 1:
+                raise ValueError("extension before the reference boundary")
+            released = True
+        savings += v.composed_leaves
+        stopped = v.pending_layer != 0
         key = v.root, v.draw
         if key in out or v.root not in keys or v.before != cursor or v.limit > d.budget:
             raise ValueError("ambiguous visit, unknown root, or discontinuous cost")
