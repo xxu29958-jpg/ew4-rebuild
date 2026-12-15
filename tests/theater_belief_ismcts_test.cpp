@@ -1134,6 +1134,80 @@ void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
     expect(simulate(2) == std::pair{std::uint64_t{0}, 0}, "Primary objective must match the requested destination");
 }
 
+void test_retarget_site_prior(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto s = make_grid_state(12, 6, {24});
+    auto& board = s.position;
+    place_city(s, 1, 24, 0, 4);
+    place_city(s, 1, 29, 0, 2);
+    place_city(s, 0, 35, 0, 3);
+    const int old = epistemic_unobserved_site_threat(board.tiles[24]);
+    const int next = epistemic_unobserved_site_threat(board.tiles[29]);
+    expect(old > 0 && next > 0 && old != next, "Need two distinct public site priors");
+
+    const auto project = [&](int sector_target, int local_target, int destination, int seat, bool seen) {
+        CandidateDecision decision(seat, true);
+        std::vector<std::uint8_t> visible(board.tiles.size());
+        visible.at(destination) = seen ? 1 : 0;
+        std::vector<SectorData> sectors(1);
+        auto& sec = sectors[0];
+        sec.summary.sector = 0;
+        sec.summary.subfront_count = 1;
+        sec.summary.intel_confidence = 94;
+        sec.best_attack_target = sector_target;
+        sec.target_unobserved_prior = sector_target == 24 ? old : 0;
+        auto& sf = sec.summary.subfronts[0];
+        sf.target_tile = local_target;
+        sf.intel_confidence = 94;
+        sf.own_strength = sec.summary.own_strength = 150;
+        sf.enemy_strength = sec.summary.enemy_threat = 80;
+        sec.subfront_target_unobserved_prior[0] = local_target == 24 ? old : 0;
+        auto initial = build_initial_world(board, defs, 0, sectors);
+        ReachabilityCache routes(board, defs, visible, 4);
+        JointCandidate plan;
+        auto& order = plan.directives.emplace_back();
+        order.sector = 0;
+        order.mission = FrontMission::advance;
+        order.target = destination;
+        std::vector<std::string> notes;
+        const auto result = simulate_friendly_action_on_world(board, defs, 2, 0, visible, initial,
+                                                             {}, {}, routes, {}, plan, notes);
+        const auto& area = result.first.sectors[0];
+        const auto& line = area.sim_subfronts[0];
+        expect(area.target_tile == destination && line.state.target_tile == destination, "Goal mismatch");
+        expect(initial.sectors[0].best_attack_target == sector_target &&
+                   initial.sectors[0].sim_subfronts[0].state.target_tile == local_target &&
+                   initial.sectors[0].target_unobserved_prior == sec.target_unobserved_prior &&
+                   initial.sectors[0].sim_subfronts[0].target_unobserved_prior == sec.subfront_target_unobserved_prior[0],
+               "Do not rewrite the shared view");
+        return std::array{area.target_unobserved_prior, line.target_unobserved_prior,
+                          area.intel_confidence, line.state.intel_confidence, result.second};
+    };
+    const auto original = project(24, 24, 24, 0, false);
+    expect(original[0] == old && original[1] == old, "Retain an unchanged unseen objective");
+    const auto other = project(24, 24, 29, 1, true);
+    expect(other[0] == old && other[1] == old, "Other perspectives retain the control");
+    const auto visible = project(24, 24, 29, 0, true);
+    if (!CandidateDecision::built) {
+        expect(visible == other, "The non-candidate build keeps the prior model");
+        return;
+    }
+    expect(visible[0] == 0 && visible[1] == 0 && visible[2] == 94 && visible[3] == 94,
+           "A seen site must not inherit an unseen site's prior or confidence cap");
+    const auto hidden = project(24, 24, 29, 0, false);
+    expect(hidden[0] == next && hidden[1] == next && hidden[2] == 65 && hidden[3] == 65,
+           "Retarget both prior owners even when the sector has observed enemies");
+    place_unit(s, 1, 29, 0, 70, 0);
+    expect(project(24, 24, 29, 0, false) == hidden, "The new prior must not inspect the unseen garrison");
+    const auto own = project(24, 24, 35, 0, false);
+    expect(!own[0] && !own[1], "A friendly site supplies no hostile prior");
+    const auto plain = project(24, 24, 32, 0, false);
+    expect(!plain[0] && !plain[1], "A bare destination supplies no site prior");
+    const auto sector = project(24, 32, 32, 0, true);
+    const auto line = project(32, 24, 32, 0, true);
+    expect(!sector[0] && !sector[1] && !line[0] && !line[1], "Invalidate each level independently");
+}
+
 void test_friendly_reserve_accounting(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(24, 6, {24, 44});
@@ -3087,6 +3161,7 @@ int main(int argc, char** argv) {
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
+        run("test_retarget_site_prior", test_retarget_site_prior);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);
         std::cout << "All theater belief, SO-ISMCTS, active recon, symmetry, v26 & wave6 tests passed.\n";

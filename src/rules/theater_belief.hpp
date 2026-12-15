@@ -28,6 +28,8 @@ std::vector<std::uint8_t> compute_theater_visibility(const CombatSnapshot& board
 
 // Static public-map epistemic garrison prior for unobserved hostile settlements.
 int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile);
+// For a tile already known to be outside the observer's direct visibility.
+int unobserved_hostile_site_prior(const CombatSnapshot& board, int country, const CombatTileSnapshot& tile);
 
 // Hostetler, Dereszynski, Dietterich & Fern (UAI 2012): 5-state sector strategic posture DBN.
 enum class EnemyPosture : std::uint8_t {

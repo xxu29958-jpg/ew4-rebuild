@@ -1,5 +1,6 @@
 #include "algorithms/forecast.hpp"
 #include "algorithms/allocation.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/theater_forward_internal.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/theater_diplomacy.hpp"
@@ -506,6 +507,15 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
         pri_ssf.mission = dir.mission;
         const bool has_target = dir.target >= 0 && dir.target < board.grid.tile_count();
         if (has_target && dir.mission == FrontMission::advance) {
+            // A site's unobserved garrison is evidence about that destination
+            // only. The sector and primary subfront may have different first
+            // choices. Bind both to the directive before forecasting responses.
+            if (world.use_bayesian_eval && CandidateDecision::active(country)) {
+                const int prior = is_tile_directly_visible(board, visible, dir.target)
+                    ? 0
+                    : unobserved_hostile_site_prior(board, country, board.tiles[dir.target]);
+                dst->target_unobserved_prior = pri_ssf.target_unobserved_prior = prior;
+            }
             const int imp = site_importance(board.tiles[dir.target]);
             dst->attack_target_value = std::max(dst->attack_target_value, imp);
             if (dir.target != pri_ssf.state.target_tile) {
@@ -752,7 +762,8 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                     (n_sf == 2) ? st->sim_subfronts[static_cast<std::size_t>(1 - k)].state.enemy_strength : 0;
                 if (k == pri_idx) {
                     ssf.mission = dir.mission;
-                    if (dir.mission == FrontMission::advance && has_valid_target && ssf.state.enemy_strength == 0 &&
+                    if (!CandidateDecision::active(country) && dir.mission == FrontMission::advance &&
+                        has_valid_target && ssf.state.enemy_strength == 0 &&
                         ssf.target_unobserved_prior == 0 && board.tiles[dir.target].construction &&
                         board.tiles[dir.target].construction->type != 4 &&
                         !is_tile_directly_visible(board, visible, dir.target)) {

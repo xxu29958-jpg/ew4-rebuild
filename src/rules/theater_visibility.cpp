@@ -42,6 +42,12 @@ int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile) {
            (tile.objective == 1 ? 25 : 0);
 }
 
+int unobserved_hostile_site_prior(const CombatSnapshot& board, int country, const CombatTileSnapshot& tile) {
+    // Read ownership only for a public site, never for an open-sea marker.
+    if (!tile.construction || !tile.country || !countries_hostile(board, country, *tile.country)) return 0;
+    return epistemic_unobserved_site_threat(tile);
+}
+
 ObservationHashes belief_detail::observation_hashes(const CombatSnapshot& board, int country, int round,
                                                     std::span<const std::uint8_t> visible,
                                                     const std::map<std::uint64_t, TheaterContact>& contacts,
@@ -154,9 +160,7 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
     // Also never read `cell.country` on an unobserved open-sea tile without a port (hidden ship marker).
     if ((cell.terrain_id != 1 || cell.construction) && cell.country) {
         view.owner = *cell.country;
-        if (countries_hostile(board, country, *cell.country)) {
-            view.unobserved_site_prior = epistemic_unobserved_site_threat(cell);
-        }
+        view.unobserved_site_prior = unobserved_hostile_site_prior(board, country, cell);
     }
 
     if (belief != nullptr) {
