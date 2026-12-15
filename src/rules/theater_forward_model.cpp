@@ -14,13 +14,18 @@
 
 namespace ew4::rules::theater_search {
 
+using EnemySelections = search::EmptySelections<8, 3>;
+constexpr unsigned require_arrival = 1u, require_credit = 2u;
+
 ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCache& reach_cache,
                                     const AbstractSectorState& s, int dst_tile, bool calibrated, int horizon,
-                                    const AbstractTheaterWorld* border_world, bool arriving_only = false,
-                                    bool credited_only = false) {
+                                    const AbstractTheaterWorld* border_world, EnemySelections::Scan* evidence = nullptr) {
     if (dst_tile < 0 || dst_tile >= board.grid.tile_count()) return {};
-    if (s.lead_enemy_unit_id != 0 && s.lead_enemy_tile >= 0 && (!arriving_only || s.lead_enemy_tile != dst_tile) &&
-        (!credited_only || s.lead_enemy_front != -2)) {
+    const auto allowed = [&](int tile, int front) {
+        return !evidence || evidence->accepts((tile == dst_tile ? require_arrival : 0u) |
+                                              (front == -2 ? require_credit : 0u));
+    };
+    if (s.lead_enemy_unit_id != 0 && s.lead_enemy_tile >= 0 && allowed(s.lead_enemy_tile, s.lead_enemy_front)) {
         const int lead_eta = reach_cache.route_attack(s.lead_enemy_tile, dst_tile).turns;
         if (lead_eta < 99) {
             ReachableActor lead{s.lead_enemy_unit_id, s.lead_enemy_tile, s.lead_enemy_strength, lead_eta, false};
@@ -32,8 +37,7 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
     auto scan = [&](const std::vector<SectorActor>& pool, int skip_tile, ReachableActor& best) {
         for (const auto& actor : pool) {
             if (actor.id == 0 || actor.tile < 0 || (!actor.is_virtual && actor.tile == skip_tile)) continue;
-            if (arriving_only && actor.tile == dst_tile) continue;
-            if (credited_only && actor.accounted_front == -2) continue;
+            if (!allowed(actor.tile, actor.accounted_front)) continue;
             if (best.id != 0 && actor.strength < best.strength) continue;
             const std::int64_t range_pad = std::max<std::int64_t>(2, actor.max_range);
             if (static_cast<std::int64_t>(board.grid.distance(actor.tile, dst_tile)) >
@@ -77,7 +81,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     // The input view, horizon and calibrated selector stay fixed for exactly
     // this call. Preserve all three possible local misses even if many other
     // sectors supplied negative evidence. No query is free on a new draw.
-    search::EmptySelections<8, 3> absent(CandidateDecision::active(country));
+    EnemySelections absent(CandidateDecision::active(country));
     std::vector<SimulatedReaction> sims;
 
     auto snapshot_pre_reaction = [](AbstractSectorState& sec_st) {
@@ -272,11 +276,11 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             ? pri_ro.state.target_tile == s.target_tile &&
                   (pri_ro.target_captured || pri_ro.p_siege_capture >= 0.35f)
             : s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f);
-        // Requiring a new arrival or an accounted donor only removes actors.
-        // A failed filtered selection cannot eliminate unrestricted reactions.
-        const unsigned local_filters = arriving_only ? 1u : 0u;
+        // Only an actually skipped class may still supply a later, less
+        // restricted reaction. Record a fresh scan per paid source and target.
+        const unsigned local_filters = arriving_only ? require_arrival : 0u;
         const bool balance = bayes && (reinforcement & 4);
-        const unsigned donor_filters = local_filters | (balance ? 2u : 0u);
+        const unsigned donor_filters = local_filters | (balance ? require_credit : 0u);
         const auto can_supply = [&](const AbstractSectorState& other) {
             return !other.player_owned && other.sector != s.sector && other.enemy_strength > 80;
         };
@@ -305,9 +309,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             for (std::size_t j = 0; j < w.sectors.size(); ++j) {
                 auto& other = w.sectors[j];
                 if (can_supply(other) && !absent.excludes(j, s.target_tile, donor_filters)) {
+                    EnemySelections::Scan scan(donor_filters);
                     const auto candidate = pick_reachable_enemy(board, reach_cache, other, s.target_tile, calibrated,
-                                                                config.reserve_reach_turns, nullptr, arriving_only, balance);
-                    if (!candidate.id) absent.record_empty(j, s.target_tile, donor_filters);
+                                                                config.reserve_reach_turns, nullptr, &scan);
+                    if (!candidate.id) absent.record_empty(j, s.target_tile, scan);
                     if (candidate.id != 0 && candidate.eta < 99) {
                         const int strength = std::min(other.enemy_strength, candidate.strength);
                         if (balance) {
@@ -338,9 +343,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 }
             }
             if (donor.id == 0 && !absent.excludes(si, s.target_tile, local_filters)) {
+                EnemySelections::Scan scan(local_filters);
                 donor = pick_reachable_enemy(board, reach_cache, s, s.target_tile, calibrated,
-                                             config.reserve_reach_turns, nullptr, arriving_only);
-                if (!donor.id) absent.record_empty(si, s.target_tile, local_filters);
+                                             config.reserve_reach_turns, nullptr, &scan);
+                if (!donor.id) absent.record_empty(si, s.target_tile, scan);
             }
             if (bayes) {
                 if (donor.id != 0 && donor.eta < 99) {

@@ -986,11 +986,15 @@ void test_empty_reaction_proofs(const CombatDefinitions& defs) {
     expect(run(95, 0) == std::tuple{96, !on, UINT64_C(0)}, "A sampled world cannot invent a response");
     world.sampled = false;
     s = home;
+    s.own_strength = 300;
+    s.enemy_strength = 70;
+    expect(run(95, 0, 1) == std::tuple{96, !on, UINT64_C(0)},
+           "An arriving-only search with no exclusions also discharges the ordinary check");
     s.lead_enemy_unit_id = resident;
     s.lead_enemy_tile = 28;
     s.lead_enemy_strength = 50;
-    s.own_strength = 300;
-    s.enemy_strength = 70;
+    expect(run(95, 0, 1) == std::tuple{96, true, UINT64_C(0)},
+           "An excluded resident still requires a paid ordinary check");
     expect(run(0, 0, 1) == std::tuple{2, false, resident},
            "No incoming donor does not exclude the resident from a different reaction");
     auto donor = s;

@@ -47,6 +47,45 @@ void available_trucks() {
     require(!disabled.excludes(0, 5));
 }
 
+// A refrigerated truck without a lift and a lift truck without cooling.
+// Both fail the same route check. Neither filtered scan suffices alone.
+void complementary_schedules() {
+    using Ledger = search::EmptySelections<1, 1>;
+    Ledger none;
+    constexpr std::array fleet{1u, 2u};
+    const auto inspect = [&](unsigned needs) {
+        Ledger::Scan scan(needs);
+        int checked = 0;
+        for (const unsigned features : fleet)
+            if (scan.accepts(3u ^ features)) ++checked;
+        require(checked == 1);
+        none.record_empty(4, 12, scan);
+    };
+    inspect(1);
+    require(none.excludes(4, 12, 1) && !none.excludes(4, 12, 2) && !none.excludes(4, 12));
+    inspect(2); // Upgrade the same slot even when full.
+    require(none.excludes(4, 12) && !none.excludes(4, 13) && !none.excludes(5, 12));
+    none.begin_source(4);
+    Ledger::Scan no_trucks(3);
+    none.record_empty(4, 13, no_trucks);
+    require(none.excludes(4, 13));
+    none.begin_source(5);
+    require(!none.excludes(4, 13) && none.excludes(4, 12));
+
+    // Unknown flags may never alias a cheaper query or cause an invalid shift.
+    Ledger other;
+    Ledger::Scan unknown(7);
+    require(!unknown.accepts(5));
+    other.record_empty(4, 12, unknown);
+    require(!other.excludes(4, 12) && !other.excludes(4, 12, 7));
+    using Wide = search::EmptySelections<1, 0, 5>;
+    Wide wide;
+    Wide::Scan last(16);
+    require(!last.accepts(31));
+    wide.record_empty(1, 1, last);
+    require(!wide.excludes(1, 1) && wide.excludes(1, 1, 1));
+}
+
 void feature_transforms() {
     using namespace algorithms;
     const LogContrast empty{0., 0., .25};
@@ -172,5 +211,6 @@ int main() {
     completion();
     adversary();
     available_trucks();
+    complementary_schedules();
     std::cout << "96 residual budgets, 8 continuation masks and alternative costs passed\n";
 }

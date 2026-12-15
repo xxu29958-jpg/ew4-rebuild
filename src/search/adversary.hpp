@@ -19,26 +19,64 @@ inline bool charge_node(int& cursor, int limit, bool* truncated = nullptr) noexc
     return true;
 }
 
-// Negative evidence for one enumeration of an immutable view. Each bit
-// adds a mandatory constraint. An empty set stays empty under extra constraints,
-// never the reverse. A rejected witness is not an empty set.
-//
-// Record only after a paid selection found no witness. Capacity affects work,
-// never eligibility. If the shared table fills, unrestricted local failures
-// still survive until the next source. No state is shared with another draw.
-template<std::size_t Shared, std::size_t Local>
+// Negative evidence for one enumeration of an immutable view. A class is
+// the set of cheap predicates an object FAILS. A request accepts any class
+// disjoint from its requirements. Keep one bit per class (at most one word).
+// Keys are meaningful only within the same view, rules and expensive test.
+template<std::size_t Shared, std::size_t Local, unsigned Predicates = 2>
 class EmptySelections {
+    static_assert(Predicates > 0 && Predicates <= 5);
+    static constexpr unsigned classes = 1u << Predicates;
+    static_assert(classes <= std::numeric_limits<unsigned>::digits);
+    static constexpr auto matches = [] {
+        std::array<unsigned, classes> result{};
+        for (unsigned need = 0; need < classes; ++need)
+            for (unsigned failed = 0; failed < classes; ++failed)
+                if (!(failed & need)) result[need] |= 1u << failed;
+        return result;
+    }();
+
     struct Entry {
         std::size_t source;
         int target;
-        unsigned required;
+        unsigned ruled_out;
     };
     std::array<Entry, Shared> entries_{};
     std::array<int, Local> local_{};
     std::size_t used_ = 0, local_used_ = 0, current_ = 0;
     bool enabled_;
 
+    void remember(std::size_t source, int target, unsigned proof) noexcept {
+        if (!enabled_ || !proof) return;
+        for (std::size_t i = 0; i < used_; ++i) {
+            auto& e = entries_[i];
+            if (e.source == source && e.target == target) {
+                e.ruled_out |= proof;
+                return;
+            }
+        }
+        if (used_ < entries_.size()) entries_[used_++] = {source, target, proof};
+        else if (source == current_ && proof == matches[0] && local_used_ < local_.size())
+            local_[local_used_++] = target;
+    }
+
 public:
+    // Optional finer evidence. Test every eligible object once, supplying
+    // ALL its failed predicates, including ones this request does not need.
+    // Only skipped classes can still contain a witness after a complete miss.
+    class Scan {
+        unsigned required_, skipped_ = 0;
+        friend class EmptySelections;
+    public:
+        explicit Scan(unsigned required) noexcept : required_(required) {}
+        bool accepts(unsigned failed) noexcept {
+            if (failed >= classes || required_ >= classes) skipped_ = matches[0];
+            if (!(failed & required_)) return true;
+            if (failed < classes) skipped_ |= 1u << failed;
+            return false;
+        }
+    };
+
     explicit EmptySelections(bool enabled = true) noexcept : enabled_(enabled) {}
 
     void begin_source(std::size_t source) noexcept {
@@ -47,22 +85,27 @@ public:
     }
 
     bool excludes(std::size_t source, int target, unsigned required = 0) const noexcept {
+        if (required >= classes) return false;
         if (source == current_) {
             for (std::size_t i = 0; i < local_used_; ++i)
                 if (local_[i] == target) return true;
         }
+        const auto need = matches[required];
         for (std::size_t i = 0; i < used_; ++i) {
             const auto& e = entries_[i];
-            if (e.source == source && e.target == target && (e.required & required) == e.required) return true;
+            if (e.source == source && e.target == target && (e.ruled_out & need) == need) return true;
         }
         return false;
     }
 
+    // Record only after a PAID selection found no witness. A post-selection
+    // refusal, an interrupted check or a partial list proves no such thing.
     void record_empty(std::size_t source, int target, unsigned required = 0) noexcept {
-        if (!enabled_) return;
-        if (used_ < entries_.size()) entries_[used_++] = {source, target, required};
-        else if (source == current_ && required == 0 && local_used_ < local_.size())
-            local_[local_used_++] = target;
+        if (required < classes) remember(source, target, matches[required]);
+    }
+
+    void record_empty(std::size_t source, int target, const Scan& scan) noexcept {
+        if (scan.required_ < classes) remember(source, target, matches[0] & ~scan.skipped_);
     }
 };
 
