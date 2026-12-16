@@ -4688,6 +4688,79 @@ void test_stationary_garrison_off_tile_reserve_guard(const CombatDefinitions& ba
     }
 }
 
+void test_conditional_rotation(CombatDefinitions defs) {
+    defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    constexpr int site = 35, reserve = 34, other = 33, attacker = 36, shelter = 32;
+    auto s = make_multi_theater_state();
+    auto& board = s.position;
+    board.dynamic_battlefield = true;
+    auto& nation = board.countries.at(0);
+    place_city(s, 0, site, 3);
+    place_city(s, 0, shelter, 1);
+    place_unit(s, 0, site, 0, 12, 1);
+    board.tiles[site].unit->maximum_strength = 160;
+    const auto id = place_unit(s, 0, reserve, 0, 160, 2);
+    place_unit(s, 1, attacker, 0, 260, 1);
+    std::vector<std::uint8_t> vis(board.tiles.size(),1);
+    const auto plan = [&](std::uint64_t named = 0) {
+        return relieve_besieged_city(board,defs,0,site,s.bounds,named,vis);
+    };
+    const auto ready = [&]() {
+        return assign_city_guard(board,defs,0,site,true,0,vis).relief;
+    };
+    const CandidateDecision active(0, true);
+    expect(ready() == reserve && threatened_objective(board,defs,0,site,true,vis) == 82,
+           "Wounded holder with a healthy, free neighbor must be recognised");
+    const auto before = board;
+    expect(plan().has_value() == !CandidateDecision::built,
+           "An anonymous handoff must not require a trigger erased by the first leg");
+    expect(board == before, "Checking a possible replacement cannot mutate the board");
+    auto& task = nation.theater_directives[2];
+    task.sector = 2;
+    task.target = site;
+    task.mission = FrontMission::defend;
+    task.assigned_reserves = {id};
+    expect(plan(id) && ready() == reserve, "A matching assignment from another sector should be usable");
+    task.target = shelter;
+    expect(plan(id).has_value() == !CandidateDecision::built,
+           "Supplying an identity is not permission to spend a different commitment");
+    expect((ready() < 0) == CandidateDecision::built, "A future move cannot use the same unit twice");
+    expect(assign_city_guard(board,defs,0,site).relief == reserve, "Keep the ordinary longer-term proposal");
+    place_unit(s, 0, other, 0, 160, 1);
+    expect(ready() == (CandidateDecision::built ? other : reserve),
+           "An incompatible preferred neighbor must not displace another eligible choice");
+    task.assigned_reserves.clear();
+    expect(ready() == reserve, "Release makes the near unit available again");
+    nation.front.expedition_transport = id;
+    nation.front.target = attacker;
+    expect(ready() == (CandidateDecision::built ? other : reserve), "The same transport cannot serve two plans");
+    nation.front = {};
+    board.tiles[site].construction->capital_id = 0;
+    expect(plan() && plan()->source == site, "A continuing trigger permits an anonymous rotation");
+    vis[attacker] = 0;
+    expect(!plan() && !plan(id), "Do not borrow a hidden threat");
+    vis[attacker] = 1;
+    board.tiles[site].construction->capital_id = -1;
+    task.target = site;
+    task.assigned_reserves = {id};
+    const auto rotation = plan(id);
+    expect(rotation && rotation->intermediate == shelter, "Rotation needs an actual safer destination");
+    const auto move = [&](int from, int to) {
+        return execute_movement(board,defs,0,from,to,s.battle,s.battle_random,s.platform_random,true).status;
+    };
+    expect(move(reserve,site) == MovementStatus::occupied, "A path through an occupied site cannot end there");
+    expect(move(site,shelter) == MovementStatus::applied && !plan(), "Re-evaluate the real vacancy");
+    expect(plan(id) && plan(id)->source == reserve, "The named entry remains possible on the next query");
+    board.tiles[reserve].unit->movement = 0;
+    expect(!plan(id), "A spent replacement can no longer enter");
+    board.tiles[reserve].unit->movement = 8;
+    board.countries.at(0).theater_directives.at(2).target = shelter;
+    expect(plan(id).has_value() == !CandidateDecision::built, "Changed orders revoke the old eligibility");
+    board.countries.at(0).theater_directives.at(2).target = site;
+    expect(move(reserve,site) == MovementStatus::applied &&
+               board.tiles[site].unit->identity == id, "The second leg must settle through the normal command");
+}
+
 void test_stale_objective_ownership_guard(const CombatDefinitions& base_defs) {
     const CombatDefinitions defs_off = base_defs;
     CombatDefinitions defs_on = base_defs;
@@ -5306,6 +5379,7 @@ void test_repair_funding_request(const CombatDefinitions& defs) {
 int main() {
     try {
         const auto defs = make_defs();
+        test_conditional_rotation(defs);
         test_reconnection(defs);
         test_joint_clearance_conditions(defs);
         test_multiple_condition_batches(defs);

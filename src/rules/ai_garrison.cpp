@@ -6,6 +6,7 @@
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
 #include "rules/theater_belief.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 #include <algorithm>
@@ -62,8 +63,12 @@ bool city_entry_threatened(const CombatSnapshot& position, const CombatDefinitio
     return enemy_can_enter(position, definitions, tile, visible);
 }
 
-int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int observer, int tile,
-                         bool world_front, std::span<const std::uint8_t> visible) {
+namespace {
+// Only the middle test depends on having a unit in the site. When a
+// rotation relies on the same anonymous appraisal on the following tick,
+// check its independent triggers with the current authorised information.
+int site_threat(const CombatSnapshot& position, const CombatDefinitions& definitions, int observer, int tile,
+                bool world_front, std::span<const std::uint8_t> visible, bool include_holder) {
     const auto& site = position.tiles.at(tile);
     std::vector<std::uint8_t> local_vis;
     std::span<const std::uint8_t> vis = visible;
@@ -79,7 +84,7 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
         site.unit && definitions.armies.at(site.unit->definition_index).category != ArmyCategory::artillery;
     const bool key_city_or_port = site.construction &&
         (site.construction->type == 3 || (site.construction->type == 0 && site.construction->level >= 3));
-    if (holder_is_non_artillery && key_city_or_port && position.city_industry && position.dynamic_battlefield &&
+    if (include_holder && holder_is_non_artillery && key_city_or_port && position.city_industry && position.dynamic_battlefield &&
         site.country && enemy_can_enter(position, definitions, tile, vis)) {
         const int owner = *site.country;
         int own_mobile_units = 0, own_near_str = 0, foe_near_str = 0;
@@ -126,6 +131,31 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
     return 125;
 }
 
+// A possible replacement must be available under the orders already
+// issued. A general sector posting is not an exclusive claim. Releasing
+// or reassigning the formation changes the answer on the next query.
+bool available_to_cover(const CombatSnapshot& board, const CombatDefinitions& defs,
+                        int country, int source, int target) {
+    const auto& unit = *board.tiles[source].unit;
+    if (!unit.identity) return true;
+    const auto& nation = board.countries.at(country);
+    for (const auto& [area, duty] : nation.theater_directives) {
+        (void)area;
+        if (duty.mission == FrontMission::defend && duty.target == target) continue;
+        if (has_tactical_reserve_assignment(board, defs, country, source, &duty)) return false;
+    }
+    const auto& front = nation.front;
+    if (front.mission == FrontMission::advance && front.target >= 0 &&
+        (unit.identity == front.expedition_ship || unit.identity == front.expedition_transport)) return false;
+    return unit.identity != front.reserve_unit || front.reserve_city < 0 || front.reserve_city == target;
+}
+} // namespace
+
+int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int observer, int tile,
+                         bool world_front, std::span<const std::uint8_t> visible) {
+    return site_threat(position, definitions, observer, tile, world_front, visible, true);
+}
+
 CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
                             int country, int target, bool must_arrive_now, std::uint64_t assigned_reserve,
                             std::span<const std::uint8_t> visible) {
@@ -139,6 +169,8 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
         vis = local_vis;
     }
     if (city.unit && city.force_country() == country) guard.holder = target;
+    const bool immediate = must_arrive_now && CandidateDecision::active(country);
+    if (immediate && city.unit && !commands_unit(position, country, target)) return guard;
     int best = 0;
     for (int tile : formation_tiles(position, country)) {
         const auto& site = position.tiles[tile];
@@ -157,9 +189,17 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
         if (must_arrive_now) {
             if (unit.movement <= 0 || unit.morale == -3 || unit.behavior < 0 || unit.behavior > 2 ||
                 (city.unit && unit.strength <= city.unit->strength)) continue;
-            // Friendly occupied cells can be traversed. The city becomes a legal destination
-            // once the holder leaves; the next command checks the resulting board again.
-            if (query_movement(position,definitions,tile,{country,true,-1,vis,MovementVisibilityMode::restrict_to_visible}).path_to(target).empty()) continue;
+            if (immediate && !available_to_cover(position, definitions, country, tile, target)) continue;
+            // Check an actual stopping place in the conditional vacancy.
+            // Friendly traffic through it alone is not a certificate of entry.
+            const MovementOccupancy vacancy{target, std::nullopt};
+            MovementQuery query{country,true,-1,vis,MovementVisibilityMode::restrict_to_visible};
+            if (immediate && city.unit) query.occupancy = std::span(&vacancy,1);
+            const auto reach = query_movement(position,definitions,tile,query);
+            if (immediate) {
+                if (std::find(reach.destinations.begin(), reach.destinations.end(), target) == reach.destinations.end())
+                    continue;
+            } else if (reach.path_to(target).empty()) continue;
         }
         best = priority;
         guard.relief = tile;
@@ -188,10 +228,15 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
     const bool coord_pre_oep_relief =
         definitions.ai_ablation.operator_trial.coord_pre_oep_non_emerg_relief(country);
     const bool non_farm_land = stronghold.terrain_id != 1 && stronghold.construction->type != 4;
+    // The automatic rotation pre-empts ordinary planning. An anonymous
+    // call cannot rely on a trigger that its own first step removes.
+    // Named calls use their own re-entry rule. The planner still checks
+    // every assignment, including after an interruption or a cold load.
+    const bool needs_vacancy = holder && CandidateDecision::active(country);
     const bool threatened =
         (assigned_reserve || (coord_pre_oep_relief && non_farm_land))
             ? enemy_can_enter(position,definitions,city,vis)
-            : threatened_objective(position,definitions,country,city,true,vis) > 0;
+            : site_threat(position,definitions,country,city,true,vis,!needs_vacancy) > 0;
     if (!threatened) return {};
     const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve,vis);
     if (guard.relief < 0) return {};
