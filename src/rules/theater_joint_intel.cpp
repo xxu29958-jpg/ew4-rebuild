@@ -5,6 +5,7 @@
 #include "rules/commander_synergy.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
+#include "rules/supply_projection.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
 #include "rules/theater_diplomacy.hpp"
@@ -296,11 +297,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         }
     }
 
-    // In `city_industry` theater mode, physical consignments are empty and field supply is implicit.
-    // When a friendly formation is isolated (`turns_isolated > 0`), run an exact fog-safe bounded
-    // land-supply counterfactual matching `field_supply.cpp` (active tiles, fire, river/bridge/terrain,
-    // visible hostile screening +2, visible hostile fortification +2, and land_limit=8) so we ONLY
-    // nominate a visible hostile tile whose recapture actually restores land supply to `iso_tile`.
+    // Field support is implicit. Isolation records last settlement. Recheck
+    // today's observed baseline before suggesting a visible reconnection.
     if (board.city_industry && !own_cities.empty()) {
         for (int s = 0; s < sector_count; ++s) {
             if (only_sector >= 0 && s != only_sector) continue;
@@ -322,6 +320,26 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             }
             if (iso_tile < 0 || board.tiles[static_cast<std::size_t>(iso_tile)].terrain_id == 1) continue;
 
+            // Feature extraction also calls this outside a decision scope.
+            // Never change a seat's information rights with a search switch.
+            if constexpr (CandidateDecision::built) {
+                const auto rows = supply::estimate_restorations(board, defs, country, visible, iso_tile);
+                if (rows.front().cost >= 0) continue;
+                auto rank = [&](const supply::Restoration& r) {
+                    return std::tuple{board.grid.distance(iso_tile, r.clear_tile), r.cost, r.clear_tile};
+                };
+                const supply::Restoration* best = nullptr;
+                for (const auto& r : rows)
+                    if (r.cost >= 0 && (!best || rank(r) < rank(*best))) best = &r;
+                if (best) {
+                    sec.has_interrupted_link = true;
+                    sec.interrupted_link_tile = best->clear_tile;
+                }
+                continue;
+            }
+
+            // Archived baseline only. Preserve its original first-discovery
+            // behavior for the disabled comparison.
             // Collect working own (cost 0) and allied (cost 1) supply hubs within land_limit (8) hexes of `iso_tile`.
             constexpr int kLandSupplyLimit = theater_land_supply_limit;
             std::vector<std::pair<int, int>> candidate_hubs; // (tile, init_cost)
@@ -397,7 +415,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             }
             if (candidates.empty()) continue;
 
-            // Exact fog-safe land-supply reachability counterfactual matching `field_supply.cpp`:
+            // Legacy land-only estimate:
             // returns restored supply_cost (<= kLandSupplyLimit) if recapturing `clear_tile` restores supply, else -1.
             auto restored_supply_cost = [&](int clear_tile) -> int {
                 std::unordered_set<int> screened;

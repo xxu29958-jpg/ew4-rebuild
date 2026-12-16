@@ -54,6 +54,7 @@ add_library(ew4_rules STATIC
     src/rules/commander_synergy.cpp
     src/rules/headquarters.cpp
     src/rules/field_supply.cpp
+    src/rules/supply_projection.cpp
     src/rules/ai_front.cpp
     src/rules/ai_front_economy.cpp
     src/rules/calibrated_combat_model.cpp

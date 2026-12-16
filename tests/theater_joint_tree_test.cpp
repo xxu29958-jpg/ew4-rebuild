@@ -17,6 +17,8 @@
 #include "rules/city_simulation.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
+#include "rules/supply_projection.hpp"
+#include "rules/territory.hpp"
 #include "rules/movement_action.hpp"
 #include "rules/unit_turn.hpp"
 
@@ -125,6 +127,220 @@ void place_city(runtime::GameState& s, int country, int tile, int level, int cap
     cell.objective = objective;
     auto& order = s.position.countries.at(country).territory_order;
     if (std::find(order.begin(), order.end(), tile) == order.end()) order.push_back(tile);
+}
+
+// Restoring one link is a condition, not a commitment to issue the order.
+int interruption(const runtime::GameState& state, const CombatDefinitions& defs, bool searching = true) {
+    using namespace theater_joint_detail;
+    const CandidateDecision active(0, searching);
+    const auto& b = state.position;
+    const auto vis = compute_theater_visibility(b, defs, 0);
+    const auto belief = build_theater_belief_state(b, defs, state.battle, 0, vis);
+    const auto pool = collect_reserve_pool(b, defs, 0, vis, b.countries.at(0).theater_directives);
+    theater_search::ReachabilityCache cache(b, defs, vis, JointSearchConfig{}.reserve_reach_turns);
+    const auto links = theater_connectivity(b);
+    const auto summaries = build_sector_summaries(b, defs, state.battle, 0, pool, vis, belief, cache, *links);
+    for (const auto& sec : summaries)
+        if (sec.summary.sector == 1) return sec.has_interrupted_link ? sec.interrupted_link_tile : -1;
+    throw std::logic_error("No summary for the affected sector");
+}
+
+void test_reconnection(CombatDefinitions defs) {
+    defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    // Two visible cuts at distance two. From 10 the first incoming
+    // route via 11 crosses water. The route via 34 costs one less.
+    auto s = make_multi_theater_state();
+    auto& b = s.position;
+    for (auto& t : b.tiles) t.active = false;
+    for (int i : {9, 10, 11, 34, 35, 36, 37, 38}) b.tiles[i].active = true;
+    place_city(s, 0, 9, 2);
+    place_city(s, 0, 38, 2);
+    place_unit(s, 0, 35, 0, 130, 1);
+    for (int i : {10, 37}) {
+        b.tiles[i].country = 1;
+        b.countries.at(1).territory_order.push_back(i);
+    }
+    b.tiles[11].river_edges = 1 << 1;
+    b.tiles[35].river_edges = 1 << 4;
+    settle_theater_support(b, defs, 0);
+    expect(b.tiles[35].unit->turns_isolated == 1, "Both routes must start closed");
+    for (int cut : {10, 37}) {
+        auto copy = b;
+        change_territory_owner(copy, cut, 0);
+        settle_theater_support(copy, defs, 0);
+        expect(copy.tiles[35].unit->supply_cost == 3, "Equal restoration costs did not reach settlement");
+    }
+    const int first = interruption(s, defs);
+    b.tiles[34].active = false;
+    const int second = interruption(s, defs);
+    // Working hub on the formation's own tile. Last turn's isolation
+    // marker alone cannot prove there is still a cut.
+    place_city(s, 0, 35, 2);
+    const int third = interruption(s, defs);
+    auto copy = b;
+    settle_theater_support(copy, defs, 0);
+    expect(copy.tiles[35].unit->supply_cost == 0, "Home hub must supply its own tile");
+    if (CandidateDecision::built) {
+        expect(first == 10 && second == 37, "First arrival changed the cost tie or ignored a cheaper cut");
+        expect(third < 0, "Stale isolation suppressed a live source on the target");
+    }
+
+    // A transit treaty grants passage, not sight. Keep the visible cut and
+    // public hub fixed as a hidden fire moves onto the route.
+    auto f = make_multi_theater_state();
+    auto& world = f.position;
+    for (auto& t : world.tiles) t.active = false;
+    for (int i = 27; i <= 34; ++i) world.tiles[i].active = true;
+    world.tiles[47].active = true;
+    world.countries.emplace(2, CombatCountrySnapshot{3, true, 0.0f});
+    world.diplomacy[{0, 1}].status = DiplomaticStatus::war;
+    world.diplomacy[{0, 2}].status = DiplomaticStatus::military_access;
+    world.diplomacy[{1, 2}].status = DiplomaticStatus::neutral;
+    place_city(f, 0, 47, 2);
+    place_city(f, 2, 27, 2);
+    place_unit(f, 0, 34, 0, 125, 1);
+    world.tiles[32].country = 1;
+    world.countries.at(1).territory_order.push_back(32);
+    settle_theater_support(world, defs, 0);
+    const auto sight = compute_theater_visibility(world, defs, 0);
+    expect(!sight.at(27) && !sight.at(28) && sight.at(30) && sight.at(32), "Invalid treaty sight boundary");
+    const int ordinary = interruption(f, defs);
+    world.tiles[28].fire = 2;
+    const int hidden = interruption(f, defs);
+    const int outside_search = interruption(f, defs, false);
+    world.tiles[28].fire = 0;
+    world.tiles[27].industry_disrupted = true;
+    const int hidden_hub = interruption(f, defs);
+    world.tiles[27].industry_disrupted = false;
+    world.tiles[30].fire = 2;
+    const int visible = interruption(f, defs);
+    if (CandidateDecision::built) {
+        expect(ordinary == 32 && hidden == ordinary && hidden_hub == ordinary,
+               "Unobserved events changed reconnection candidates");
+        expect(outside_search == ordinary, "Feature collection used an unauthorized field");
+        expect(visible < 0, "An observed fire must still close a route");
+    }
+}
+
+void test_joint_clearance_conditions(const CombatDefinitions& defs) {
+    // Two adjacent screeners. Removing either one does not remove the other.
+    auto s = make_multi_theater_state();
+    auto& b = s.position;
+    for (auto& tile : b.tiles) tile.active = false;
+    for (int i = 27; i <= 35; ++i) b.tiles[i].active = true;
+    b.tiles[10].active = b.tiles[58].active = true;
+    place_city(s, 0, 27, 2);
+    place_unit(s, 0, 35, 0, 125, 1);
+    place_unit(s, 1, 10, 0, 130, 0);
+    place_unit(s, 1, 58, 0, 130, 0);
+    auto compare = [&](const CombatSnapshot& board, int target, int expected, int best) {
+        const auto vis = compute_theater_visibility(board, defs, 0);
+        const auto rows = supply::estimate_restorations(board, defs, 0, vis, target);
+        expect(rows.front().clear_tile < 0 && rows.front().cost < 0, "Control route unexpectedly open");
+        expect(static_cast<int>(rows.size()) == expected + 1, "A visible alternative vanished");
+        for (auto [cut, cost] : rows) {
+            auto copy = board;
+            if (cut >= 0) {
+                copy.tiles[cut].unit.reset();
+                change_territory_owner(copy, cut, 0);
+            }
+            settle_theater_support(copy, defs, 0);
+            expect(copy.tiles[target].unit->supply_cost == cost, "Joint condition differed from settlement");
+            expect((cost >= 0) == (cut >= 0 && cut == best), "A single removal bypassed another obstacle");
+        }
+    };
+    compare(b, 35, 2, -1);
+    b.tiles[58].unit.reset();
+    compare(b, 35, 2, 10);
+
+    // Removing a hostile guest does not grant a right of passage through
+    // a neutral host. Nothing here instructs the guest to leave.
+    auto guest = make_multi_theater_state();
+    auto& neutral = guest.position;
+    for (auto& t : neutral.tiles) t.active = false;
+    for (int i = 32; i <= 35; ++i) neutral.tiles[i].active = true;
+    neutral.countries.emplace(2, CombatCountrySnapshot{3, true, 0.0f});
+    neutral.diplomacy[{0, 1}].status = DiplomaticStatus::war;
+    neutral.diplomacy[{0, 2}].status = DiplomaticStatus::neutral;
+    neutral.diplomacy[{1, 2}].status = DiplomaticStatus::allied;
+    place_city(guest, 0, 32, 2);
+    place_unit(guest, 0, 35, 0, 120, 1);
+    place_unit(guest, 2, 34, 0, 125, 0);
+    set_guest_country(neutral, 34, 1);
+    const auto sight = compute_theater_visibility(neutral, defs, 0);
+    const auto options = supply::estimate_restorations(neutral, defs, 0, sight, 35);
+    expect(options.size() == 2 && options.back().clear_tile == 34 && options.back().cost < 0,
+           "A departing guest granted passage through the host");
+    neutral.tiles[34].unit.reset();
+    set_guest_country(neutral, 34, std::nullopt);
+    settle_theater_support(neutral, defs, 0);
+    expect(neutral.tiles[35].unit->supply_cost < 0, "The host should still deny passage");
+    neutral.diplomacy[{0, 2}].status = DiplomaticStatus::military_access;
+    settle_theater_support(neutral, defs, 0);
+    expect(neutral.tiles[35].unit->supply_cost == 3, "Transit treaty failed to open the route");
+
+    // Two damaged docks still allow transit, neither is an active source.
+    auto c = make_multi_theater_state();
+    auto& coast = c.position;
+    for (auto& tile : coast.tiles) tile.active = false;
+    for (int i = 30; i <= 35; ++i) coast.tiles[i].active = true;
+    place_city(c, 0, 30, 2);
+    place_unit(c, 0, 35, 0, 125, 1);
+    for (int dock : {31, 33}) {
+        place_city(c, 0, dock, 2);
+        coast.tiles[dock].construction->type = 3;
+        coast.tiles[dock].industry_disrupted = true;
+        coast.tiles[dock].terrain_id = 1;
+    }
+    coast.tiles[32].terrain_id = 1;
+    change_territory_owner(coast, 34, 1);
+    compare(coast, 35, 1, 34);
+    coast.tiles[32].sea_blocked_edges = 1;
+    compare(coast, 35, 1, -1);
+    coast.tiles[32].sea_blocked_edges = 0;
+    coast.tiles[31].construction.reset();
+    compare(coast, 35, 1, -1);
+}
+
+void test_multiple_condition_batches(const CombatDefinitions& defs) {
+    // Exactly one way through, after more than 64 other visible, legal
+    // interventions. The centre has a unique length-eight horizontal route.
+    auto s = make_multi_theater_state();
+    auto& b = s.position;
+    b.grid = {24, 24, true};
+    b.tiles.resize(576);
+    b.geographic_sectors.resize(576, 1);
+    constexpr int target = 12 * 24 + 2;
+    int hub = target;
+    for (int k = 0; k < 8; ++k) hub = b.grid.neighbors(hub)[3];
+    const int cut = b.grid.neighbors(hub)[0];
+    for (int i = 0; i < 576; ++i) {
+        b.tiles[i].active = true;
+        if (b.grid.distance(i, target) <= 8 &&
+            (i == cut || b.grid.distance(i, hub) + b.grid.distance(i, target) != 8))
+            change_territory_owner(b, i, 1);
+    }
+    place_city(s, 0, hub, 2);
+    place_unit(s, 0, target, 0, 120, 1);
+    const std::vector<std::uint8_t> observation(b.tiles.size(), 1);
+    const auto rows = supply::estimate_restorations(b, defs, 0, observation, target);
+    expect(rows.size() == b.countries.at(1).territory_order.size() + 1, "Batched proposal count changed");
+    std::set<int> seen;
+    int hit = -1;
+    for (auto row : rows) {
+        expect(seen.insert(row.clear_tile).second, "A candidate identity was duplicated");
+        if (row.cost < 0) continue;
+        expect(row.clear_tile == cut && row.cost == 8, "A different condition unlocked the gate");
+        hit = static_cast<int>(seen.size()) - 1;
+    }
+    expect(hit >= 64, "The only opening beyond the first batch was lost");
+    change_territory_owner(b, cut, 0);
+    settle_theater_support(b, defs, 0);
+    expect(b.tiles[target].unit->supply_cost == 8, "Wrapped route did not settle");
+    bool rejected = false;
+    try { supply::estimate_restorations(b, defs, 0, {}, target); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    expect(rejected, "An incomplete observation silently closed all options");
 }
 
 void test_tied_national_lead(const CombatDefinitions& defs) {
@@ -5090,6 +5306,9 @@ void test_repair_funding_request(const CombatDefinitions& defs) {
 int main() {
     try {
         const auto defs = make_defs();
+        test_reconnection(defs);
+        test_joint_clearance_conditions(defs);
+        test_multiple_condition_batches(defs);
         test_tied_national_lead(defs);
         test_public_connectivity_reuse();
         test_transport_capable_land_formations(defs);

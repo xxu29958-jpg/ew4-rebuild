@@ -1,4 +1,5 @@
 #include "rules/field_supply.hpp"
+#include "rules/supply_travel.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/fortification_mechanics.hpp"
@@ -25,27 +26,6 @@ bool passable(const CombatSnapshot& board, int group, int from, int to, int edge
         // The map stores harbours on water hexes; friendly ownership is required for transshipment.
         const auto& dock = sea ? b : a;
         return port(dock) && group_of(board,dock) == group;
-    }
-    return true;
-}
-bool passable_country(const CombatSnapshot& board, int country, int from, int to, int edge) {
-    if (!uses_theater_diplomacy(board)) {
-        return passable(board, board.countries.at(country).relationship_group, from, to, edge);
-    }
-    const auto& a = board.tiles[from];
-    const auto& b = board.tiles[to];
-    if (!b.active || (b.country && countries_hostile(board, country, *b.country))) return false;
-    const bool sea = b.terrain_id == 1, from_sea = a.terrain_id == 1;
-    if (sea && (b.sea_blocked_edges & (1u<<((edge+3)%6)))) return false;
-    if (from_sea && (a.sea_blocked_edges & (1u<<edge))) return false;
-    if (sea != from_sea) {
-        const auto& dock = sea ? b : a;
-        // Transit includes our own docks. The foreign relay predicate excludes
-        // self to avoid counting a domestic workshop as an allied source.
-        if constexpr (CandidateDecision::built)
-            return port(dock) && dock.country && countries_can_pass(board, country, *dock.country);
-        // Keep the archived ruleset reproducible until this correction is promoted.
-        return port(dock) && dock.country && countries_share_supply_port(board, country, *dock.country);
     }
     return true;
 }
@@ -191,11 +171,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
         if (!countries_hostile(board, country, enemy)) continue;
         for (int id : formation_tiles(board, enemy)) {
             const auto& origin = board.tiles[id];
-            if (!origin.unit || origin.unit->morale == -3 || origin.unit->fort_cooldown > 0 ||
-                origin.unit->transported) continue;
-            const auto& army = defs.armies.at(origin.unit->definition_index);
-            const bool naval_blockader = origin.terrain_id == 1 && army.category == ArmyCategory::navy;
-            if (!naval_blockader && (army.minimum_range > 1 || army.maximum_range < 1)) continue;
+            if (!supply::screens(origin, defs)) continue;
             for (int neighbor : board.grid.neighbors(id))
                 if (neighbor >= 0 && (origin.terrain_id == 1) == (board.tiles[neighbor].terrain_id == 1))
                     screened[neighbor] = true;
@@ -205,10 +181,9 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
     std::array<std::vector<int>, sea_limit + 1> layers;
     for (int id : nation.territory_order) {
         const auto& tile = board.tiles[id];
-        if (!tile.construction || tile.construction->type >= 4 || tile.industry_disrupted || tile.fire > 0) continue;
+        if (!supply::working_hub(tile, board.dynamic_battlefield, true)) continue;
         int cap = tile.construction->level;
         if (board.dynamic_battlefield) {
-            if (tile.construction->durability < 30) continue; // Ruined hub cannot radiate theater supply.
             if (tile.construction->durability < 70) {
                 cap = std::max(1, (cap * 65 + 50) / 100);
             } else if (tile.construction->prosperity >= 75 && tile.construction->level >= 3) {
@@ -224,8 +199,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
         if (other_country == country || !countries_share_supply_port(board, country, other_country)) continue;
         for (int id : ally.territory_order) {
             const auto& tile = board.tiles[id];
-            if (!tile.construction || tile.construction->type >= 4 || tile.industry_disrupted || tile.fire > 0) continue;
-            if (board.dynamic_battlefield && tile.construction->durability < 30) continue;
+            if (!supply::working_hub(tile, board.dynamic_battlefield, true)) continue;
             if (costs[id] <= 1) continue;
             costs[id] = 1;
             sources[id] = -1;
@@ -238,24 +212,16 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
             const auto neighbors = board.grid.neighbors(id);
             for (int edge = 0; edge < 6; ++edge) {
                 const int to = neighbors[edge];
-                if (to < 0 || !passable_country(board, country, id, to, edge)) continue;
+                if (to < 0) continue;
                 const auto& tile = board.tiles[to];
-                if (tile.fire > 0 || (tile.country && !countries_can_pass(board, country, *tile.country))) continue;
-                int next = cost + 1;
-                int limit = sea_limit;
-                if (tile.terrain_id == 1) {
-                    next += screened[to] ? 3 : 0;
-                } else {
-                    limit = land_limit;
-                    const int crossing = board.tiles[id].river_edges & (1u << edge);
-                    const auto& bridges = board.tiles[id].bridge_edges;
-                    const bool bridged = (bridges[0] | bridges[1] | bridges[2]) & (1u << edge);
-                    const bool hostile_fort = board.dynamic_battlefield &&
-                        is_trench_or_bunker(tile.installation) && tile.installation_durability >= 30 &&
-                        tile.country && countries_hostile(board, country, *tile.country);
-                    next += (crossing && !bridged) + (tile.terrain_id >= 2 && tile.terrain_id <= 6) +
-                        (screened[to] ? 2 : 0) + (hostile_fort ? 2 : 0);
-                }
+                // Passage already excludes hostile ownership.
+                if (tile.fire > 0 || (tile.country && !countries_can_pass(board, country, *tile.country)) ||
+                    !supply::permits_crossing(board, country, board.tiles[id], tile, edge)) continue;
+                const bool hostile_fort = tile.terrain_id != 1 && board.dynamic_battlefield &&
+                    is_trench_or_bunker(tile.installation) && tile.installation_durability >= 30 &&
+                    tile.country && countries_hostile(board, country, *tile.country);
+                const int next = cost + supply::step(board.tiles[id], tile, edge, screened[to], hostile_fort);
+                const int limit = tile.terrain_id == 1 ? sea_limit : land_limit;
                 const bool prefer_own = next == costs[to] && sources[to] < 0 && sources[id] >= 0;
                 if (next > limit || (!prefer_own && next >= costs[to])) continue;
                 if (prefer_own) {

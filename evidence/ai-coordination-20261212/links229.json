@@ -1,0 +1,935 @@
+{
+  "suites": {
+    "development": {
+      "inputs": 401,
+      "isolated": 173,
+      "targets": 34,
+      "inputs_with_targets": 30,
+      "nominated": 1,
+      "old_queries": 498,
+      "conditions": 650,
+      "predicted_connected": 201,
+      "different_from_full": 0,
+      "discovery_vs_minimum": 0,
+      "differing_costs": 67,
+      "changed_controls": 3,
+      "max_conditions": 99,
+      "multiword": 3,
+      "diagnostics_sha": "23e13d9550df332844eee78beef216cc23e1a0bd6dd63645f239eff292715e83"
+    },
+    "hold": {
+      "inputs": 36,
+      "isolated": 56,
+      "targets": 15,
+      "inputs_with_targets": 14,
+      "nominated": 2,
+      "old_queries": 188,
+      "conditions": 273,
+      "predicted_connected": 84,
+      "different_from_full": 0,
+      "discovery_vs_minimum": 0,
+      "differing_costs": 1,
+      "changed_controls": 1,
+      "max_conditions": 66,
+      "multiword": 1,
+      "diagnostics_sha": "6a70128079d133d825e1fde94035a2466714d7938eaad74594f3dce7a31616ac"
+    },
+    "prior": {
+      "inputs": 51,
+      "isolated": 43,
+      "targets": 11,
+      "inputs_with_targets": 10,
+      "nominated": 1,
+      "old_queries": 190,
+      "conditions": 445,
+      "predicted_connected": 179,
+      "different_from_full": 0,
+      "discovery_vs_minimum": 0,
+      "differing_costs": 1,
+      "changed_controls": 1,
+      "max_conditions": 99,
+      "multiword": 2,
+      "diagnostics_sha": "76bc88e56f19f4c79ba1055f78f85cd49b320008dc506d7245e33f68d6b3e9b0"
+    }
+  },
+  "root": {
+    "pairs": 98,
+    "submitted": 79,
+    "nodes": 96,
+    "events": {
+      "root": 47,
+      "sector": 238,
+      "option": 499
+    },
+    "decisions_sha": "3c01392bd9a60543f7410dbf6a5dcf881de36cdebcb6b530f86f379c71af2fc1",
+    "menu_sha": "66f5652d43a53331968318bf458281d1d874f313708d89e044be7573480220b4"
+  },
+  "studies": {
+    "open": {
+      "graphs": {
+        "graphs": 512,
+        "labels": 142228,
+        "reached": 70188,
+        "absent": 72040,
+        "arc_lanes": 429215,
+        "witnesses": 101834,
+        "ties": 23102,
+        "joint": 9805,
+        "marginal_only": 138,
+        "bad_sentinel": 3517,
+        "roads": 0,
+        "accessible": 0,
+        "longer": 0,
+        "missed": 0,
+        "choices": 0,
+        "changed_top": 0,
+        "oracle_ms": 7.728,
+        "events_ms": 10.041,
+        "ring_ms": 7.469,
+        "combined_ms": 10.181
+      },
+      "traffic": {
+        "graphs": 640,
+        "labels": 204800,
+        "reached": 174636,
+        "absent": 30164,
+        "arc_lanes": 563200,
+        "witnesses": 182294,
+        "ties": 7413,
+        "joint": 28800,
+        "marginal_only": 0,
+        "bad_sentinel": 3438,
+        "roads": 6400,
+        "accessible": 168236,
+        "longer": 39177,
+        "missed": 30164,
+        "choices": 19840,
+        "changed_top": 1662,
+        "oracle_ms": 102.156,
+        "events_ms": 17.253,
+        "ring_ms": 13.018,
+        "combined_ms": 12.69
+      }
+    },
+    "withheld": {
+      "graphs": {
+        "graphs": 8192,
+        "labels": 2465953,
+        "reached": 1167329,
+        "absent": 1298624,
+        "arc_lanes": 7294749,
+        "witnesses": 1699601,
+        "ties": 386578,
+        "joint": 151379,
+        "marginal_only": 2140,
+        "bad_sentinel": 58293,
+        "roads": 0,
+        "accessible": 0,
+        "longer": 0,
+        "missed": 0,
+        "choices": 0,
+        "changed_top": 0,
+        "oracle_ms": 124.757,
+        "events_ms": 164.534,
+        "ring_ms": 122.728,
+        "combined_ms": 163.127
+      },
+      "traffic": {
+        "graphs": 10240,
+        "labels": 3276800,
+        "reached": 2796780,
+        "absent": 480020,
+        "arc_lanes": 9011200,
+        "witnesses": 2918215,
+        "ties": 117621,
+        "joint": 460800,
+        "marginal_only": 0,
+        "bad_sentinel": 54841,
+        "roads": 102400,
+        "accessible": 2694380,
+        "longer": 632379,
+        "missed": 480020,
+        "choices": 317440,
+        "changed_top": 26956,
+        "oracle_ms": 1666.687,
+        "events_ms": 280.08,
+        "ring_ms": 215.938,
+        "combined_ms": 214.403
+      }
+    },
+    "hashes": [
+      "75a3a3692e91f26c7a681f239ff923b78989edd080341d5a3c2a1ac9e10dc346",
+      "c64c212f792d037604609c19fecfbb7e7a0aff632df8c15a84eec38055b9bb7a",
+      "6c9cb27a721ee201e031d0e04af871155077c96b6dfdce916f316b7d13eaa062",
+      "633295e37807f303a16bc190399d9268a3971ba470cc20fe392c3b1d7ec7ab47"
+    ],
+    "faults": [
+      "forget_equal_cost",
+      "one_label_for_everyone",
+      "cut_budget_edge",
+      "never_expire",
+      "last_requires_progress",
+      "treat_unknown_as_open",
+      "drop_cost_zero",
+      "merge_edge_ids",
+      "cross_condition",
+      "publish_partial"
+    ]
+  },
+  "continuations": {
+    "key": "tick seat unit src dst command card accepted target sector mission before after assigned legal closer opp_id self_loss other_loss claims",
+    "records": [
+      {
+        "home": "rus",
+        "start": 26,
+        "sector": 8,
+        "site": 4860,
+        "unit": 260,
+        "chosen": 9,
+        "alternatives": 12,
+        "with_link": [
+          3
+        ],
+        "ticks": 1477,
+        "commands": 429,
+        "reviews": 27,
+        "peak": 96,
+        "directives": {
+          "initial": [
+            0,
+            5510,
+            24,
+            25
+          ],
+          "first": [
+            1,
+            2074,
+            26,
+            26
+          ],
+          "leave": [
+            1,
+            2074,
+            26,
+            26
+          ],
+          "stop": [
+            1,
+            2074,
+            26,
+            26
+          ]
+        },
+        "subject": {
+          "initial": [
+            5076,
+            4,
+            4,
+            260,
+            11,
+            1,
+            -1,
+            6,
+            8,
+            1
+          ],
+          "first": [
+            5076,
+            4,
+            4,
+            260,
+            11,
+            1,
+            -1,
+            6,
+            8,
+            1
+          ],
+          "leave": [
+            5076,
+            4,
+            4,
+            260,
+            11,
+            0,
+            7,
+            0,
+            8,
+            1
+          ],
+          "stop": null
+        },
+        "destination": {
+          "initial": [
+            4860,
+            0,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "first": [
+            4860,
+            0,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "leave": [
+            4860,
+            0,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "stop": [
+            4860,
+            0,
+            5,
+            783,
+            81,
+            0
+          ]
+        },
+        "related": [
+          [
+            12,
+            4,
+            260,
+            5076,
+            5076,
+            4,
+            42,
+            1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            0,
+            0,
+            0,
+            260,
+            0,
+            0,
+            0
+          ],
+          [
+            211,
+            5,
+            783,
+            5075,
+            4860,
+            1,
+            -1,
+            1,
+            5076,
+            6,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            213,
+            5,
+            783,
+            4860,
+            4644,
+            3,
+            -1,
+            1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            0,
+            0,
+            0,
+            744,
+            12,
+            11,
+            0
+          ],
+          [
+            224,
+            5,
+            824,
+            5293,
+            5076,
+            3,
+            -1,
+            1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            0,
+            0,
+            0,
+            260,
+            1,
+            11,
+            0
+          ]
+        ],
+        "sha": "e4c0e95299b95fce9a291717eb2748c486eb2f5d08c4572210c1dee0a02b7caf",
+        "actions_sha": "f5812c5d590dd54c91e72df5376936349a3c12787a5358061f6c2269e2333a18"
+      },
+      {
+        "home": "gbr",
+        "start": 36,
+        "sector": 6,
+        "site": 6563,
+        "unit": 702,
+        "chosen": 5,
+        "alternatives": 11,
+        "with_link": [
+          0,
+          1,
+          3,
+          4,
+          7,
+          8,
+          9
+        ],
+        "ticks": 1942,
+        "commands": 557,
+        "reviews": 30,
+        "peak": 96,
+        "directives": {
+          "initial": [
+            0,
+            7208,
+            35,
+            35,
+            203
+          ],
+          "first": [
+            0,
+            7208,
+            35,
+            36,
+            203
+          ],
+          "leave": [
+            0,
+            7208,
+            35,
+            36,
+            203
+          ],
+          "stop": [
+            0,
+            7208,
+            35,
+            36,
+            203
+          ]
+        },
+        "subject": {
+          "initial": [
+            6564,
+            1,
+            1,
+            702,
+            61,
+            1,
+            -1,
+            10,
+            6,
+            1
+          ],
+          "first": [
+            6564,
+            1,
+            1,
+            702,
+            61,
+            1,
+            -1,
+            10,
+            6,
+            1
+          ],
+          "leave": [
+            6779,
+            1,
+            1,
+            702,
+            66,
+            0,
+            2,
+            0,
+            6,
+            1
+          ],
+          "stop": [
+            6779,
+            1,
+            1,
+            702,
+            66,
+            0,
+            2,
+            0,
+            6,
+            1
+          ]
+        },
+        "destination": {
+          "initial": [
+            6563,
+            0,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "first": [
+            6563,
+            0,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "leave": [
+            6563,
+            0,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "stop": [
+            6563,
+            0,
+            -1,
+            0,
+            0,
+            -1
+          ]
+        },
+        "related": [
+          [
+            40,
+            1,
+            702,
+            6564,
+            6779,
+            1,
+            -1,
+            1,
+            7208,
+            6,
+            0,
+            5,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            112,
+            1,
+            702,
+            6779,
+            6779,
+            0,
+            -1,
+            -1,
+            7208,
+            6,
+            0,
+            4,
+            4,
+            0,
+            0,
+            0,
+            702,
+            0,
+            0,
+            0
+          ]
+        ],
+        "sha": "7d57e2a60a0d97c35e0ea022f960492e9830bad30f9b84f7d758c6c7fbb560d6",
+        "actions_sha": "2d169de1ea91ae09760b80a9d88901539fdc098d45252eae84166c15e1fe267e"
+      },
+      {
+        "home": "por",
+        "start": 116,
+        "sector": 2,
+        "site": 28356,
+        "unit": 222,
+        "chosen": 8,
+        "alternatives": 11,
+        "with_link": [
+          1,
+          3,
+          5,
+          7,
+          8
+        ],
+        "ticks": 970,
+        "commands": 224,
+        "reviews": 21,
+        "peak": 96,
+        "directives": {
+          "initial": [
+            3,
+            28356,
+            115,
+            115,
+            72,
+            222
+          ],
+          "first": [
+            3,
+            28356,
+            115,
+            116,
+            72,
+            222
+          ],
+          "leave": [
+            3,
+            28356,
+            115,
+            116,
+            72,
+            222
+          ],
+          "stop": [
+            3,
+            28356,
+            115,
+            116,
+            72,
+            222
+          ]
+        },
+        "subject": {
+          "initial": [
+            28354,
+            9,
+            9,
+            222,
+            60,
+            2,
+            -1,
+            5,
+            2,
+            2
+          ],
+          "first": [
+            28354,
+            9,
+            9,
+            222,
+            60,
+            2,
+            -1,
+            5,
+            2,
+            2
+          ],
+          "leave": [
+            28354,
+            9,
+            9,
+            222,
+            60,
+            3,
+            -1,
+            0,
+            2,
+            2
+          ],
+          "stop": [
+            28354,
+            9,
+            9,
+            222,
+            60,
+            3,
+            -1,
+            0,
+            2,
+            2
+          ]
+        },
+        "destination": {
+          "initial": [
+            28356,
+            8,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "first": [
+            28356,
+            8,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "leave": [
+            28356,
+            8,
+            -1,
+            0,
+            0,
+            -1
+          ],
+          "stop": [
+            28356,
+            8,
+            -1,
+            0,
+            0,
+            -1
+          ]
+        },
+        "related": [
+          [
+            2,
+            9,
+            1302,
+            29434,
+            29218,
+            1,
+            -1,
+            1,
+            28356,
+            2,
+            3,
+            5,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            9,
+            222,
+            28354,
+            28354,
+            0,
+            -1,
+            -1,
+            28356,
+            2,
+            3,
+            2,
+            2,
+            1,
+            6,
+            1,
+            222,
+            0,
+            0,
+            0
+          ],
+          [
+            6,
+            9,
+            72,
+            29002,
+            29002,
+            0,
+            -1,
+            -1,
+            28356,
+            2,
+            3,
+            4,
+            4,
+            1,
+            5,
+            2,
+            72,
+            0,
+            0,
+            0
+          ]
+        ],
+        "sha": "2b300000c1d0afe6e93fe3af64a7255ddee90c4e03d7a8777737f33ca6f1845d",
+        "actions_sha": "f80714e42b88d09dc994181ee4060096ee830d31c4c3907c38f082bd49ac1830"
+      },
+      {
+        "home": "pap",
+        "start": 61,
+        "sector": 6,
+        "site": 6364,
+        "unit": 1201,
+        "chosen": null,
+        "alternatives": 0,
+        "with_link": [],
+        "ticks": 97,
+        "commands": 21,
+        "reviews": 2,
+        "peak": 95,
+        "directives": {
+          "initial": [
+            3,
+            6364,
+            61,
+            61,
+            1201
+          ],
+          "first": [
+            3,
+            6364,
+            61,
+            61,
+            1201
+          ],
+          "leave": [
+            3,
+            6364,
+            61,
+            61,
+            1201
+          ],
+          "stop": [
+            3,
+            6364,
+            61,
+            61,
+            1201
+          ]
+        },
+        "subject": {
+          "initial": [
+            6580,
+            29,
+            29,
+            1201,
+            60,
+            2,
+            -1,
+            0,
+            6,
+            1
+          ],
+          "first": [
+            6580,
+            29,
+            29,
+            1201,
+            60,
+            2,
+            -1,
+            0,
+            6,
+            1
+          ],
+          "leave": [
+            6580,
+            29,
+            29,
+            1201,
+            60,
+            3,
+            -1,
+            0,
+            6,
+            1
+          ],
+          "stop": [
+            6580,
+            29,
+            29,
+            1201,
+            60,
+            3,
+            -1,
+            0,
+            6,
+            1
+          ]
+        },
+        "destination": {
+          "initial": [
+            6364,
+            0,
+            14,
+            888,
+            60,
+            0
+          ],
+          "first": [
+            6364,
+            0,
+            14,
+            888,
+            60,
+            0
+          ],
+          "leave": [
+            6364,
+            0,
+            14,
+            888,
+            60,
+            0
+          ],
+          "stop": [
+            6364,
+            0,
+            14,
+            888,
+            60,
+            0
+          ]
+        },
+        "related": [],
+        "sha": "336cb171aeaa09d5f363cc3003f120b2b202822d2eb8e86cc906b0fe1f60903f",
+        "actions_sha": "97b4bd0dfd5109d2615dd467b2925bd781bdaa01a94268fd71043d907ebb0dc5"
+      }
+    ]
+  },
+  "timings": {
+    "before": [
+      540,
+      10.6543,
+      17.6748,
+      55.1875
+    ],
+    "after": [
+      540,
+      10.100249999999999,
+      17.3173,
+      54.3671875
+    ],
+    "paired": [
+      54,
+      1.0031600794875462,
+      0.7899017548141885,
+      1.2071012617275962,
+      6
+    ]
+  }
+}
