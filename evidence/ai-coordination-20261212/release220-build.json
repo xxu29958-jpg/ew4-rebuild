@@ -1,0 +1,132 @@
+{
+  "head": "06f202a5b85ffab17127996f8f6e138e96d8801d",
+  "config": {
+    "enhanced_GU": "11",
+    "comparison_nodes": 96,
+    "save_version": 29
+  },
+  "android": {
+    "package": "org.ew4.rebuild.art.candidate1805",
+    "abi_tested": "arm64-v8a translated on x86_64 emulator API 36",
+    "signed_apk_on_device": "3d5c383ace3b858a9f66fbab2ea173a30d367be004a1181b98d82af6a336394b",
+    "loaded_arm64": "0e607c52074c5777180e3690002f70abd880f85dc9bd47cd820698dcfa42f64a",
+    "libraries": {
+      "lib/x86_64/libew4_android.so": "2c2d3c1397c389e50eb0d4e3c6d41b433f6ffdeeeb167d5132ffbcc91c625fce",
+      "lib/arm64-v8a/libew4_android.so": "0e607c52074c5777180e3690002f70abd880f85dc9bd47cd820698dcfa42f64a"
+    },
+    "unchanged_payloads": 2012
+  },
+  "windows": {
+    "target": "TheaterDesk.exe",
+    "process_image": "0b0780eaec9d6ed42dc5e3bd6a9f5bc946898c17ab98e6d5ecb361a00956332a"
+  },
+  "paired_modes": {
+    "normal": 43,
+    "fast": 44
+  },
+  "sha256": {
+    "1805-Windows/TheaterDesk.exe": "0b0780eaec9d6ed42dc5e3bd6a9f5bc946898c17ab98e6d5ecb361a00956332a",
+    "1805-Windows/challenge.ew4save": "990a2b4295c2a9cedd39563068d44c2e6cd3abe053e5b386b252516dc7600a27",
+    "1805-Windows/assets/content-id.txt": "35aba83f934b23de15c1318948634d3c79499bf9b775bdb443f013cc8fdaa8c2",
+    "1805-Windows/assets/combat-catalog.txt": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+    "1805-Windows.zip": "874ebe5bb3e4011c916df718f1407d402a244929da30ae063f053c7bb6a89949",
+    "1805-Android.apk": "3d5c383ace3b858a9f66fbab2ea173a30d367be004a1181b98d82af6a336394b"
+  },
+  "android_processes": [
+    2887,
+    4415
+  ],
+  "windows_processes": [
+    35856,
+    29172
+  ],
+  "physical_phone_verified": false,
+  "old_release": "7fefbbf",
+  "requires_owner_acceptance": true,
+  "long_run_includes_this_revision": false,
+  "previous_engine": "7fefbbf5f763ec4dce3c5336d6ca4b7a33c68ba7",
+  "dex_reused_from": "ef528eeabf972d61c73f395046fadc4b4d18ce66",
+  "previous_apk": "3c0166e0221df749b4c14d0ef77ffe00b31caf56fa67abf184bc971fe5d7985a",
+  "windows_return_s": [
+    1.937,
+    1.969
+  ],
+  "android_fast_waited_for_controls": true,
+  "android_launcher_command": [
+    "ok",
+    "ok"
+  ],
+  "android_launcher_wait_ms": [
+    4527,
+    2000
+  ],
+  "android_displayed_ms": [
+    4494,
+    1986
+  ],
+  "android_start_to_displayed_log_ms": [
+    4435,
+    1970
+  ],
+  "java_from": "ef528eeabf972d61c73f395046fadc4b4d18ce66",
+  "source_hashes": 663,
+  "native_dependencies_per_abi": 227,
+  "calibrated_model_source_sha256": "3addc430e3217b5f875cc95c56a1988b7664a71e422981fcbfac1bcdc2ef35bb",
+  "unsigned_duplicate_bytes_verified": 940585256,
+  "android_start_to_challenge_ready_ms": [
+    14367,
+    6623
+  ],
+  "android_end_turn_to_player_log_ms": [
+    42555,
+    11338
+  ],
+  "android_frames_sampled": [
+    1617,
+    1050
+  ],
+  "android_janky_frames": [
+    1060,
+    784
+  ],
+  "android_translated_process_p95_ms": [
+    89,
+    77
+  ],
+  "android_process_p99_ms": [
+    200,
+    150
+  ],
+  "old_release_state_equal": [
+    true,
+    true
+  ],
+  "old_release_input_equal": [
+    true,
+    true
+  ],
+  "old_release_input_bytes_equal": [
+    true,
+    false
+  ],
+  "old_release_endpoint_bytes_equal": [
+    true,
+    false
+  ],
+  "viewport_reconstructed": true,
+  "android_frame_medians_ms": [
+    46,
+    38
+  ],
+  "android_process_pss_kib": [
+    342006,
+    365885
+  ],
+  "resume_needed_map_pan": true,
+  "challenge_sha256": "990a2b4295c2a9cedd39563068d44c2e6cd3abe053e5b386b252516dc7600a27",
+  "load_events": {
+    "u_considered": 64,
+    "g_field": 23
+  },
+  "signed_package_verified": true
+}

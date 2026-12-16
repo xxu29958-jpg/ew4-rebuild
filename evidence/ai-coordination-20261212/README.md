@@ -214,7 +214,9 @@
 
 [独立包和候选复盘](portable219.md)提供本版摘要及单页生成器，缺号按原始身份保留。
 
-当前试玩见 [7fefbbf 双端、埃及调度与两段损耗](release206.md)及[核验程序](verify-release206.py)。
+[06f202a 实装证据核验](verify-release220.py)可另带本地交付目录，核两端文件与运行记录。
+
+当前试玩见 [06f202a](release220.md)。上一版见 [7fefbbf 双端、埃及调度与两段损耗](release206.md)及[核验程序](verify-release206.py)。
 
 前版 [d24a490 双端、同分裁决与局部压力](release123.md)和[公开复核](verify-release123.py)。
 
