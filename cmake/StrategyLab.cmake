@@ -15,6 +15,8 @@ function(strategy_lab_add_tests)
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_modules.py")
         add_test(NAME portable-recourse COMMAND "${Python3_EXECUTABLE}" -B -I -S
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_recourse.py")
+        add_test(NAME portable-contingent COMMAND "${Python3_EXECUTABLE}" -B -I -S
+                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_contingent.py")
         add_test(NAME portable-coupling COMMAND "${Python3_EXECUTABLE}" -B -I -S
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_coupling.py")
         add_test(NAME portable-paired-bounds COMMAND "${Python3_EXECUTABLE}" -B -I -S
@@ -25,7 +27,7 @@ function(strategy_lab_add_tests)
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_stopping.py")
     endif()
     # The search fixtures cannot even see the math headers. The others use both.
-    set(search_only bounded-search continuation conditional-changes group-selection evolution portfolio paired-replies risk-bounds paired-bounds)
+    set(search_only bounded-search recourse continuation conditional-changes group-selection evolution portfolio paired-replies risk-bounds paired-bounds)
     foreach(test IN ITEMS ${search_only} shared-draw risk-random probability spatial distance-snapshot conditional-paths connection allocation forecast methods itinerary cover mixture)
         string(REPLACE "-" "_" source "${test}")
         add_executable(${test}-test "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/${source}_test.cpp")

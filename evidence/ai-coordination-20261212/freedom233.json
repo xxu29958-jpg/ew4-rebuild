@@ -1,0 +1,312 @@
+{
+  "frozen": "9457c2a01dd09a3031bc818d600825ada0df421e55207a631a55865e79cda87a",
+  "inputs": {
+    "cmake/StrategyLab.cmake": "93e1c9852050c5294cd03f7eb16aa11011f330655036c3db306ab3bcd56e5525",
+    "examples/dispatch/CMakeLists.txt": "bcee4569ee992ddea43204399d1e0a8d655baba649c6edba1bfd801c16225ba9",
+    "examples/dispatch/recourse.py": "325cb74934264820c44ce823dc4b2bb9bb416d5576316f04f473c4c805180bb7",
+    "examples/dispatch/recourse_test.cpp": "954ee54c0cab6ccde9c1a1f047b6994c77b2aa3c1490841c1d94e056d6ce31fc",
+    "oracle233.py": "2276743e7c76662285ed9e8015dab264212611702f3de3921a67e34c8a0cecdc",
+    "relay/recourse-test.exe": "36360ef59f73b0f337f651b4fa388e6d444607f4665803aa1cdad5165c63fab8",
+    "relay/relay_recourse.exe": "c0d3b87f2102d4c6f4fe5ce5460bd0d7ae4c9a853fb2d01b548f41d444b52d21",
+    "split": "8027d83a66ac6788402ef333aa96db5ce87a8cd4e40ecf5a5c6dfa617cd407a2",
+    "src/search/recourse.hpp": "ef041204e4c994e9545073e40c40df8e7c3664674c6e0ccc836c911bdd8a2fa2",
+    "supplement": "70fd6aaa0c2e309994dc20f686450debfc37cc7b44cc30b30ecb0a80a39b463a",
+    "tests/portable_contingent.py": "8cfc4e2c78e080e5f7b29c6636614b389ca01700d11dc4f7dea9fd3707365b35",
+    "tests/recourse_test.cpp": "eaf648a842a924a53cee3447863d19c2e2fcdcfa68ef37d21beedc0362aea69c",
+    "tools/export_strategy_lab.py": "77912e05a33f1cdb8bdd4065374c119f63739b1ac51a557e7674b3767f5cb7a7",
+    "tools/strategy_lab/contingent.py": "6a7519121c3d110f6a5ec6e4efc7c37d61511a9e5bae2d58ff2c94f169756308"
+  },
+  "time": "975c330ee3a9827f5a6972d28455a141a34829bea4a3163c8b065dc62617352d",
+  "study": {
+    "split": {
+      "math": {
+        "sha256": "dbf7f4f479ceaf29210a415974acebe77aea906109b2f582b3dd12e1b0b0d701",
+        "peak_bytes": 19308544,
+        "results": {
+          "exact": {
+            "bounded": 0,
+            "conflicts": 160708,
+            "continuous": 8192,
+            "direct_ns": 470338400,
+            "direct_ops": 19240,
+            "dual_ns": 750400500,
+            "dual_ops": 55293,
+            "earlier": 3125,
+            "equal": 227,
+            "failed": 20874,
+            "frontiers": 0,
+            "grid_loose": 3263,
+            "grid_ops": 96200,
+            "grid_over": 3731,
+            "infeasible": 3788,
+            "instances": 4096,
+            "integer": 8192,
+            "integer_ns": 482220800,
+            "integer_ops": 19240,
+            "joins": 260112,
+            "later": 1946,
+            "no_witness": 3856,
+            "optimal": 12596,
+            "paid": 159710,
+            "policies": 38480,
+            "positive": 3108,
+            "ties": 770,
+            "zero": 9420
+          },
+          "interruption": {
+            "bounded": 758,
+            "conflicts": 11190,
+            "continuous": 2048,
+            "direct_ns": 81637300,
+            "direct_ops": 5126,
+            "dual_ns": 126760700,
+            "dual_ops": 10662,
+            "earlier": 152,
+            "equal": 9,
+            "failed": 2847,
+            "feasible": 756,
+            "frontiers": 7044,
+            "infeasible": 406,
+            "instances": 1024,
+            "integer": 2048,
+            "integer_ns": 83296900,
+            "integer_ops": 5126,
+            "joins": 19556,
+            "later": 124,
+            "no_witness": 2490,
+            "optimal": 845,
+            "paid": 24890,
+            "policies": 3208,
+            "positive": 172,
+            "ties": 67,
+            "unresolved": 2078,
+            "value": 11,
+            "zero": 687
+          }
+        }
+      },
+      "sim": {
+        "sha256": "7760fbc67edfd13de65ffba402b059cd0aad77b98eb6a2c2cab915e87f901a6d",
+        "peak_bytes": 6340608,
+        "results": {
+          "cases": 256,
+          "paid": 13124,
+          "peak": 72,
+          "predictors": 42888,
+          "catalogs": 6946,
+          "profiles": 8622,
+          "programs": 1676,
+          "observed": 959,
+          "premium": 239,
+          "higher": 36,
+          "changes": 5,
+          "larger": 2,
+          "smaller": 3,
+          "saved_spent": 2,
+          "paid_gain": 1,
+          "unobserved": 106,
+          "ends": 271,
+          "earlier": 276650,
+          "opponents": 21302,
+          "plan_us": 52666,
+          "first": {
+            "switches": 5,
+            "gains": 3,
+            "losses": 2,
+            "chooser": [
+              -23,
+              -1,
+              1,
+              0
+            ],
+            "other": [
+              -28,
+              -2,
+              0,
+              1
+            ]
+          },
+          "exercise": {
+            "switches": 9,
+            "gains": 6,
+            "losses": 3,
+            "chooser": [
+              -10,
+              -1,
+              0,
+              -3
+            ],
+            "other": [
+              -15,
+              -1,
+              0,
+              1
+            ]
+          },
+          "total": {
+            "switches": 12,
+            "gains": 8,
+            "losses": 4,
+            "chooser": [
+              -33,
+              -2,
+              1,
+              -3
+            ],
+            "other": [
+              -43,
+              -3,
+              0,
+              2
+            ]
+          }
+        }
+      }
+    },
+    "supplement": {
+      "math": {
+        "sha256": "97d6d28513ff0d844b885eeef0e906ae301748ef1c3bd72000397d9b2ee419f1",
+        "peak_bytes": 19271680,
+        "results": {
+          "exact": {
+            "bounded": 0,
+            "conflicts": 19062,
+            "continuous": 1024,
+            "direct_ns": 60229500,
+            "direct_ops": 2409,
+            "dual_ns": 95404200,
+            "dual_ops": 6908,
+            "earlier": 370,
+            "equal": 29,
+            "failed": 2805,
+            "frontiers": 0,
+            "grid_loose": 410,
+            "grid_ops": 12045,
+            "grid_over": 454,
+            "infeasible": 524,
+            "instances": 512,
+            "integer": 1024,
+            "integer_ns": 60677900,
+            "integer_ops": 2409,
+            "joins": 31230,
+            "later": 229,
+            "no_witness": 530,
+            "optimal": 1524,
+            "paid": 19872,
+            "policies": 4818,
+            "positive": 402,
+            "ties": 79,
+            "zero": 1116
+          },
+          "interruption": {
+            "bounded": 211,
+            "conflicts": 2876,
+            "continuous": 512,
+            "direct_ns": 22356800,
+            "direct_ops": 1301,
+            "dual_ns": 33326700,
+            "dual_ops": 2707,
+            "earlier": 52,
+            "equal": 2,
+            "failed": 643,
+            "feasible": 207,
+            "frontiers": 1730,
+            "infeasible": 90,
+            "instances": 256,
+            "integer": 512,
+            "integer_ns": 21899100,
+            "integer_ops": 1301,
+            "joins": 5070,
+            "later": 38,
+            "no_witness": 578,
+            "optimal": 231,
+            "paid": 6282,
+            "policies": 872,
+            "positive": 61,
+            "ties": 21,
+            "unresolved": 488,
+            "value": 8,
+            "zero": 177
+          }
+        }
+      },
+      "sim": {
+        "sha256": "685c7d6f789d9f1ed8c6d1049906e4c13ef1db06d770711f2a71dd2731bdc90a",
+        "peak_bytes": 5685248,
+        "results": {
+          "cases": 64,
+          "paid": 3451,
+          "peak": 72,
+          "predictors": 10862,
+          "catalogs": 1840,
+          "profiles": 2266,
+          "programs": 444,
+          "observed": 245,
+          "premium": 68,
+          "higher": 10,
+          "changes": 3,
+          "larger": 2,
+          "smaller": 1,
+          "saved_spent": 0,
+          "paid_gain": 2,
+          "unobserved": 28,
+          "ends": 68,
+          "earlier": 68411,
+          "opponents": 5223,
+          "plan_us": 13558,
+          "first": {
+            "switches": 3,
+            "gains": 3,
+            "losses": 0,
+            "chooser": [
+              63,
+              3,
+              0,
+              -1
+            ],
+            "other": [
+              -68,
+              -3,
+              0,
+              2
+            ]
+          },
+          "exercise": {
+            "switches": 1,
+            "gains": 1,
+            "losses": 0,
+            "chooser": [
+              20,
+              1,
+              0,
+              0
+            ],
+            "other": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "total": {
+            "switches": 3,
+            "gains": 3,
+            "losses": 0,
+            "chooser": [
+              83,
+              4,
+              0,
+              -1
+            ],
+            "other": [
+              -68,
+              -3,
+              0,
+              2
+            ]
+          }
+        }
+      }
+    }
+  }
+}
