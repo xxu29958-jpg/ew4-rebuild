@@ -44,6 +44,46 @@ void examples() {
 }
 
 
+void independent_interests() {
+    // Two mutually exclusive service requests. The principal can refrain.
+    // A worker can keep the original commission or take one extra job.
+    // Even legally granted information or a larger menu need not benefit
+    // the principal when the worker optimizes its own utility.
+    constexpr RiskAdjustment mean{0., 0, 0, 0};
+    const auto study = [&](bool informed, bool expanded) {
+        std::vector<RecourseRow> outcomes{{0, 0, {2, 4, -4}}, {1, informed ? 1u : 0u, {2, -4, 4}}};
+        if (!expanded) {
+            for (auto& row : outcomes) row.payoff.resize(1);
+        }
+        const auto plan = recourse(outcomes, mean, 9);
+        check(plan.complete && plan.winners.size() == 1);
+        const auto& chosen = plan.winners.front();
+        std::vector<int> sponsor;
+        for (const auto& row : outcomes) {
+            // The worker receives the same complete menu on either history.
+            // The sponsor only values the original work. Extra filings cost 1.
+            sponsor.push_back(chosen.at(row.signal) == 0 ? 2 : -1);
+        }
+        return std::tuple{plan.value.value(), summarize_risk(sponsor, mean).total_score};
+    };
+    const auto [locked_private, locked_sponsor] = study(false, true);
+    const auto [base_private, base_sponsor] = study(true, false);
+    const auto [free_private, free_sponsor] = study(true, true);
+    check(locked_private == base_private && locked_sponsor == base_sponsor);
+    check(free_private > base_private && free_sponsor < base_sponsor);
+    check(base_sponsor > 0 && free_sponsor < 0);
+
+    // A tie in the recipient's private return does not identify the
+    // sponsor's return. A hidden tie-break cannot be chosen by the sponsor.
+    const auto tie = recourse({{0, 0, {0, 0}}}, mean, 2);
+    check(tie.complete && tie.winners.size() == 2);
+    std::vector<int> public_values;
+    for (const auto& winner : tie.winners)
+        public_values.push_back(winner.front() == 0 ? -1 : 3);
+    std::sort(public_values.begin(), public_values.end());
+    check(public_values == std::vector<int>({-1, 3}));
+}
+
 void receipts() {
     using R = RecourseReceipt;
     const auto off = std::nullopt;
@@ -169,6 +209,7 @@ void enumerated() {
 
 int main() try {
     examples();
+    independent_interests();
     receipts();
     enumerated();
     return 0;
