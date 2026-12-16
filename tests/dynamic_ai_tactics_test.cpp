@@ -3,6 +3,7 @@
 #include "rules/ai_combat_forecast.hpp"
 #include "rules/ai_execution.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/ai_food_renewal.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_plan.hpp"
@@ -369,6 +370,77 @@ void test_reviewed_turn_handoff(const CombatDefinitions& definitions) {
     }
     check(rejected && broken == before && !CandidateDecision::active(0), "Failed handoff leaked state");
     if constexpr (CandidateDecision::built) check(seeds == 1, "Handoff failure triggered another decision");
+}
+
+void test_replacement_purchase(CombatDefinitions cfg) {
+    auto game = make_board();
+    auto& b = game.position;
+    auto& owner = b.countries.at(1);
+    owner.army_technology.fill(0);
+    owner.resources = {500, 100, 250};
+    owner.sector_budgets[0] = {340, 50, 0};
+    owner.sector_budgets[1] = {160, 50, 0};
+    b.tiles[10].construction = ConstructionSnapshot{0, 2, -1, false, 1};
+    b.tiles[11].unit = make_unit(b, 1, 100);
+    b.tiles[11].unit->command_sector = 1;
+    b.tiles[11].unit->movement = 0;
+    cfg.armies[0].consumption = 4;
+    cfg.armies[1].consumption = 184;
+    cfg.cards[0] = {CardKind::recruit, 0, 0, 40, 10, 0};
+    for (int id : {37, 38, 39, 40, 44, 46}) cfg.cards[id] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    cfg.construction_income[0][1] = {150, 0, 0};
+    initialize_dynamic_battlefield(b, cfg);
+    owner.front.sector = 1;
+    owner.front.target = 10;
+    owner.front.mission = FrontMission::defend;
+    const auto income = country_income(b, cfg, 1);
+    const int use = country_food_consumption(b, cfg, 1);
+    const auto regular = [&](unsigned seed) {
+        PlatformRandom dice(seed);
+        const auto plan = plan_ai_production_category(b, cfg, 1, game.bounds, ai_production_availability(b, cfg, 1),
+                                                      AiProductionCategory::land, dice);
+        return std::pair{plan, dice.state()};
+    };
+    check(use == 184 && income.money == 150 && income.food == 0, "Import case setup");
+    const auto legacy = regular(1);
+    check(!legacy.first && !front_recruitment(b, cfg, 1, owner.front), "Reproduce nominal rejection");
+    const CandidateDecision scope(1, true);
+    auto renewal = [&] { return FoodRenewal(b, 1, income, use); };
+    if constexpr (!CandidateDecision::built) {
+        check(!renewal().assess(1, 40, 4).funded() && regular(1) == legacy, "Inactive extension");
+        return;
+    }
+    const auto before = b;
+    const auto joint = renewal().assess(1, 40, 4);
+    check(joint.funded() && joint.bill.cost == 120 && joint.bill.operations == 4 && joint.closed.paid == 1,
+          "Exact closing balance must be admitted");
+    check(b == before, "Read-only projection changed source");
+    auto paid = b;
+    check(execute_card_purchase(paid, cfg, 1, 0, 10).purchased, "Purchase must settle");
+    for (int need = 188; need > 0; need -= 50) {
+        const auto item = FoodRenewal(paid, 1, income, 188).first_purchase(need);
+        check(item && item->first == 10 && item->second == 2 && execute_trade(paid, 1, 10, 2, item->second),
+              "Each part of the receipt must actually clear");
+    }
+    check(sector_funds(paid, 1, 1).money == 0 && paid.countries.at(1).resources == ResourceAmounts{340, 90, 450} &&
+          !FoodRenewal(paid, 1, income, 188).first_purchase(1), "No repeated spending or borrowed funds");
+    check(country_food_consumption(paid, cfg, 1) == 188 && b == before, "Wrong post-purchase burden");
+    owner.sector_budgets[1].money = 159;
+    check(!renewal().assess(1, 40, 4).funded(), "One coin short after the hire");
+    owner.sector_budgets[1].money = 160;
+    owner.theater_directives[1].budget_floor.money = 1;
+    check(!renewal().assess(1, 40, 4).funded(), "Spent a protected claim");
+    owner.theater_directives.clear();
+    owner.resources.food = 187;
+    check(!renewal().assess(1, 40, 4).funded(), "Immediate closure lost one unit before settlement");
+    owner.resources.food = 250;
+    check(!FoodRenewal(b, 1, {119, 0, 0}, use).assess(1, 40, 4).funded(), "Gross receipts cannot renew");
+    owner.ai_controlled = false;
+    check(!renewal().assess(1, 40, 4).funded(), "Read a market outside the decision's jurisdiction");
+    b.delegated_turn = true;
+    check(renewal().assess(1, 40, 4).funded(), "Lost a delegated market");
+    b.tiles[10].construction->facility = 0;
+    check(!renewal().assess(1, 40, 4).funded() && !execute_trade(b, 1, 10, 2, 2), "Stale market quote survived");
 }
 
 void test_regular_recruit_upkeep(const CombatDefinitions& defs) {
@@ -1160,6 +1232,8 @@ int main() {
         test_recruitment_site_eligibility(defs);
         stage = "test_regular_recruit_upkeep";
         test_regular_recruit_upkeep(defs);
+        stage = "test_replacement_purchase";
+        test_replacement_purchase(defs);
         stage = "test_sector_purchase_without_national_target";
         test_sector_purchase_without_national_target(defs);
         stage = "test_settled_followup";
