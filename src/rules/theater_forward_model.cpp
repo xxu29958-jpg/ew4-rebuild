@@ -1,5 +1,6 @@
 #include "search/adversary.hpp"
 #include "algorithms/allocation.hpp"
+#include "algorithms/forecast.hpp"
 #include "rules/theater_forward_internal.hpp"
 #include "rules/ai_candidate.hpp"
 #include "rules/theater_reachability.hpp"
@@ -882,6 +883,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return best;
         AbstractTheaterWorld w = reaction.world;
         bool exploited = false;
+        bool kept = false;
         std::uint64_t push_unit = 0;
         int push_from = -1;
         int push_to = -1;
@@ -898,8 +900,29 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                         const int opri = std::clamp(other.primary_subfront, 0,
                                                     std::clamp(other.subfront_count, 1, 2) - 1);
                         auto& ossf = other.sim_subfronts[static_cast<std::size_t>(opri)];
-                        ossf.mission = FrontMission::advance;
-                        refresh_sector_bayes(other, opri);
+                        // The route is the witness for THIS local proposal. A
+                        // different site needs its own paid projection. The
+                        // same mission changes no resources or elapsed time:
+                        // feeding already attrited forces back into the same
+                        // forecast would manufacture a different outcome.
+                        const auto effect = algorithms::revision(ossf.state.target_tile, push_to,
+                                                                 ossf.mission, FrontMission::advance);
+                        if (active && effect != algorithms::Revision::changed) {
+                            kept = true;
+                        } else {
+                            ossf.mission = FrontMission::advance;
+                            if (active) {
+                                // A new local mission has a measured route,
+                                // not the previous directive's speed or age.
+                                const int count = std::clamp(other.subfront_count, 1, 2);
+                                const bool blocked = other.land_own_strength <= 0 && inland_target(board, push_to);
+                                update_subfront_bayesian(ossf, count, opening_peer_pressure(other, opri, false),
+                                                         std::max(1, push_eta), blocked, false, false);
+                                sync_sector_totals_from_subfronts(other);
+                            } else {
+                                refresh_sector_bayes(other, opri);
+                            }
+                        }
                     } else {
                         other.target_captured = true;
                     }
@@ -909,9 +932,11 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             }
         }
         if (exploited) {
-            const int eval = evaluate_abstract_world(w, defs, country, nation);
+            // Keep the proposed route, the original charge and the list of
+            // choices. Unsupported local gains never replace a paid baseline.
+            const int eval = kept ? reaction.post_reaction_eval : evaluate_abstract_world(w, defs, country, nation);
             if (alternatives || eval > best.post_counter_eval) {
-                consider(CounteractionOutcome{"counter_push", std::move(w), eval, push_unit, push_from, push_to, push_eta});
+                consider(CounteractionOutcome{"counter_push", std::move(w), eval, push_unit, push_from, push_to, push_eta, kept});
             }
         }
     }

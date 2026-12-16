@@ -1870,6 +1870,93 @@ void test_leaders_after_departures(const CombatDefinitions& defs) {
     }
 }
 
+void test_reprice_only_the_routed_change(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(10, 6, {20, 26});
+    auto& board = game.position;
+    place_city(game, 0, 20, 0, 3, 0, 0);
+    const auto uid = place_unit(game, 0, 24, 0, 100, 1);
+    const auto visible = compute_theater_visibility(board, defs, 0);
+    ReachabilityCache routes(board, defs, visible, 4);
+    const int close = 25;
+    std::vector<SectorData> sectors(2);
+    sectors[0].summary.sector = 0;
+    sectors[1].summary.sector = 1;
+    const auto test = [&](int seat, int target, int priced, FrontMission current, int index, int cursor) {
+        CandidateDecision mode(seat, true);
+        SimulatedReaction rx;
+        rx.response = OpponentResponse{};
+        rx.response.target_sector = 0;
+        rx.response.kind = "reinforce_defense";
+        rx.world = build_initial_world(board, defs, 0, sectors);
+        auto& wing = rx.world.sectors[1];
+        wing.lead_own_tile = 24;
+        wing.lead_own_unit_id = uid;
+        wing.subfront_count = 2;
+        wing.primary_subfront = index;
+        wing.land_own_strength = 96;
+        wing.target_tile = target;
+        wing.mission = current;
+        wing.order_march_turns = 7;
+        wing.order_stalled = true;
+        auto& primary = wing.sim_subfronts[index];
+        primary.state.target_tile = priced;
+        primary.state.own_strength = primary.initial_own_strength = 96;
+        primary.state.enemy_strength = primary.initial_enemy_strength = 24;
+        primary.state.best_target_distance = 15;
+        primary.mission = current;
+        // A paid estimate from the preceding time slice. The current
+        // strength after settlement is not a fresh attack or new evidence.
+        primary.p_siege_capture = current == FrontMission::advance ? .125f : 0.f;
+        primary.advance_momentum_f = current == FrontMission::advance ? 1.5f : 0.f;
+        sync_sector_totals_from_subfronts(wing);
+        const auto before = wing;
+        rx.post_reaction_eval = evaluate_abstract_world(rx.world, defs, 0, board.countries.at(0));
+        std::vector<CounteractionOutcome> options;
+        JointSearchConfig config;
+        config.max_node_budget = 96;
+        int paid = cursor;
+        bool cut = false;
+        const auto best = simulate_best_friendly_counteraction(board, defs, 0, routes, rx, board.countries.at(0),
+                                                               config, paid, &options, &cut);
+        expect(wing == before, "Candidate wrote into its reference");
+        if (cursor == 96) {
+            expect(cut && options.size() == 1 && paid == cursor, "Missing reply budget cannot be bypassed");
+            return;
+        }
+        expect(!cut && paid == cursor+1 && options.size() == 2, "Keep the attempted option and its cost");
+        const auto& p = options[1];
+        expect(p.kind == "counter_push" && p.bound_unit_id == uid && p.from_tile == 24 &&
+                   p.to_tile == target && p.eta_rounds == routes.route(24, target).turns, "Route changed");
+        const auto& resulting = p.world.sectors[1];
+        if (CandidateDecision::active(0)) {
+            if (target != priced || current == FrontMission::advance) {
+                expect(p.kept_world && resulting == before && p.post_counter_eval == rx.post_reaction_eval &&
+                           best.kind == "hold_line", "Relabeling or wrong destination changed the paid state");
+            } else {
+                auto expected = primary;
+                expected.mission = FrontMission::advance;
+                update_subfront_bayesian(expected, 2, opening_peer_pressure(wing, index, false),
+                                         std::max(1, p.eta_rounds), false, false, false);
+                expect(!p.kept_world && resulting.sim_subfronts[index] == expected && expected.p_siege_capture > 0 &&
+                           resulting.sim_subfronts[1-index] == before.sim_subfronts[1-index],
+                       "A fresh, bound local order must use its own measured time");
+            }
+        } else {
+            expect(!p.kept_world && resulting.sim_subfronts[index].mission == FrontMission::advance &&
+                       resulting != before, "Retain the old refresh for comparison");
+        }
+    };
+    for (int k : {0, 1}) {
+        test(0, close, close, FrontMission::advance, k, 95);
+        test(0, 24, -1, FrontMission::defend, k, 0);
+        test(0, 24, close, FrontMission::defend, k, 95);
+        test(0, close, close, FrontMission::defend, k, 95);
+        test(0, close, close, FrontMission::defend, k, 96);
+        test(1, 24, close, FrontMission::defend, k, 95);
+    }
+}
+
 void test_empty_response_and_prior_withdrawal(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(10, 6, {20, 26});
@@ -4039,6 +4126,7 @@ int main(int argc, char** argv) {
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
         run("test_restore_supply_probe_budget", test_restore_supply_probe_budget);
         run("test_leaders_after_departures", test_leaders_after_departures);
+        run("test_reprice_only_the_routed_change", test_reprice_only_the_routed_change);
         run("test_empty_response_and_prior_withdrawal", test_empty_response_and_prior_withdrawal);
         run("test_restore_supply_local_strength", test_restore_supply_local_strength);
         run("test_order_time_threat", test_order_time_threat);

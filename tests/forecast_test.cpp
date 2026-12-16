@@ -460,6 +460,18 @@ void wide_returns() {
 } // namespace
 
 int main() {
+    // A courier can change schedules on a priced corridor. An alias
+    // cannot collect new credit. Arriving elsewhere proves no such result.
+    using algorithms::revision;
+    using algorithms::Revision;
+    using Job = std::array<int, 3>; // Driver, delivery day, units.
+    constexpr Job paid{7, 2, 3};
+    static_assert(revision(12, 12, paid, paid) == Revision::unchanged);
+    static_assert(revision(12, 13, paid, paid) == Revision::unbound);
+    static_assert(revision(12, 13, paid, Job{8, 1, 5}) == Revision::unbound);
+    static_assert(revision(12, 12, paid, Job{8, 2, 3}) == Revision::changed);
+    static_assert(revision(12, 12, paid, Job{7, 3, 3}) == Revision::changed);
+    static_assert(revision(12, 12, paid, Job{7, 2, 2}) == Revision::changed);
     single_payments();
     component_replay();
     paid_blocks();

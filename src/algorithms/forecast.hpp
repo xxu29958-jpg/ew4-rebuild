@@ -8,6 +8,18 @@
 
 namespace ew4::algorithms {
 
+// A local forecast belongs to one already priced transition at a common
+// date and information set. The caller must include all changed inputs
+// (actor, quantity, timing, etc.) in Effect. Route names are not effects.
+// No binding is different from proof that repeating the effect is free.
+enum class Revision { unbound, unchanged, changed };
+
+template<class Key, class Effect>
+constexpr Revision revision(const Key& priced, const Key& reached, const Effect& current, const Effect& proposed) {
+    if (!(priced == reached)) return Revision::unbound;
+    return current == proposed ? Revision::unchanged : Revision::changed;
+}
+
 // The population and feature definitions live with the adapter.
 inline float normalized_ratio(double amount, double scale, double low = 0., double high = 1.) noexcept {
     return static_cast<float>(std::clamp(amount / scale, low, high));
