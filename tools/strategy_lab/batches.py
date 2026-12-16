@@ -87,7 +87,8 @@ def integer_risk(values: Iterable[int]) -> tuple[int, int]:
 
 def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
            projections: Mapping[Hashable, Hashable] | None = None, finish_started: bool = False,
-           terminal_counts: Mapping[tuple[Hashable, int], int] | None = None) -> Support:
+           terminal_counts: Mapping[tuple[Hashable, int], int] | None = None,
+           extend_final_draws: bool = False) -> Support:
     """Check screens, nested cohorts, contiguous billing and fixed-stage fallback.
 
     For shared rows the caller must independently certify equal raw projections
@@ -99,9 +100,11 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     Paid work on a failed batch includes its completed members. A full fourth
     step can also be unused if it did not upgrade every third-step draw.
     Both remain in total charges. Neither enters the returned values.
-    If declared, every fourth-step charge uses the decision cap. Support.limit
-    always denotes the earlier admission limit. Never infer the release
-    policy from a late change in a recorded cap.
+    finish_started releases vacant slots for the final panel. Support.limit
+    is the earlier admission cap. extend_final_draws declares a fixed
+    projection roster and the fresh suffix policy. Its payment caps hold
+    room for later producers. Never infer these policies from the trace.
+    A recorded prefix cannot prove why an unattempted draw was skipped.
     """
     _ints(d.budget, d.finalists, d.shared_draws, *d.spent)
     n = len(d.entries)
@@ -112,7 +115,8 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     items = list(charges)
     _check(len(items) >= n, "missing screens")
     available = {e.key for e in d.entries}
-    _check(type(finish_started) is bool, "invalid final-stage policy")
+    _check(type(finish_started) is bool and type(extend_final_draws) is bool,
+           "invalid final-stage policy")
     limit = items[0].limit
     cursor = 0
     paid, visits, stages = Counter(), Counter(), Counter()
@@ -128,8 +132,10 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
                    "unproven terminal effect")
         _check(type(t.complete) is bool and t.root in available and t.stage in (0, 3, 4), "unknown charge")
         cap = d.budget if t.stage == 4 and finish_started else limit
-        _check(cursor == t.before <= t.after <= t.limit == cap <= d.budget, "invalid cursor")
-        _check(t.complete or t.after == cap, "unexplained truncation")
+        _check(cursor == t.before <= t.after <= t.limit <= cap <= d.budget, "invalid cursor")
+        if not (extend_final_draws and t.stage == 4):
+            _check(t.limit == cap, "unexpected local limit")
+        _check(t.complete or t.after == t.limit, "unexplained truncation")
         paid[t.root] += t.after - cursor
         stages[t.stage] += t.after - cursor
         visits[t.root] += t.complete
@@ -148,6 +154,8 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     positions = {k: i for i, k in enumerate(order)}
     attempt, series, done, rejected = {}, {}, Counter(), set()
     unused = lost = lost_rows = 0
+    final_cap = d.budget if finish_started else limit
+    final_sources = ()
     last, index = 3, n
     for g in batches:
         _ints(g.stage, g.draw, g.size)
@@ -160,7 +168,18 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
         start = index
         keys = []
         producers = {}
-        for _ in range(g.size):
+        unseen = 0
+        if extend_final_draws and p == 4:
+            _check(done[3] > 0 and index < len(items), "missing prior comparison")
+            if g.draw >= done[3]:
+                _check(len(final_sources) == g.size, "missing producer roster")
+                width = final_sources.count(None)
+                before = items[index].before
+                if limit - before < 9 * width:
+                    _check(3 not in rejected and final_cap - before > width,
+                           "unaffordable or previously attempted extension")
+                    unseen = width
+        for slot in range(g.size):
             _check(index < len(items), "missing member")
             t = items[index]
             index += 1
@@ -169,6 +188,16 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
             keys.append(t.root)
             expected = 3 if p == 4 and t.draw < done[3] else 1 if t.draw == 0 else 0
             source = t.shared_from
+            if extend_final_draws and p == 4:
+                if final_sources:
+                    _check(slot < len(final_sources) and source == final_sources[slot],
+                           "producer changed across draws")
+                ceiling = final_cap
+                if unseen and source is None:
+                    unseen -= 1
+                    if unseen:
+                        ceiling -= unseen + 1
+                _check(t.limit == ceiling, "wrong producer reservation")
             if source is None:
                 _check(t.reused == expected and (expected or t.after > t.before or not t.complete),
                        "invalid cached prefix")
@@ -187,6 +216,8 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
             _check(g.size == len(attempt[p]) and tuple(keys) == attempt[p][:len(keys)], "changed batch")
         if g.complete:
             attempt[p] = tuple(keys)
+            if extend_final_draws and p == 4 and not final_sources:
+                final_sources = tuple(t.shared_from for t in items[start:index])
             dest = series.setdefault(p, {k: [] for k in keys})
             done[p] += 1
             for t in items[start:index]:
@@ -233,10 +264,12 @@ class PanelRun:
     projections: Mapping | None = None
     finish_started: bool = False
     terminal_counts: Mapping | None = None
+    extend_final_draws: bool = False
 
     def support(self) -> Support:
         return ledger(self.decision, self.charges, self.batches, projections=self.projections,
-                      finish_started=self.finish_started, terminal_counts=self.terminal_counts)
+                      finish_started=self.finish_started, terminal_counts=self.terminal_counts,
+                      extend_final_draws=self.extend_final_draws)
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -39,6 +40,7 @@ struct Fleet {
     bool share;
     int readings = 0;
     bool early = false;
+    bool quote = false;
     using Key = int;
     using Signature = int;
     using Notes = int;
@@ -89,6 +91,24 @@ struct Fleet {
                           3 + int((x >> 13) % 7), i != 0 && ((x >> 18) % 11 == 0), (x >> 24) % 5 == 0};
         }
         return s;
+    }
+    int minimum_panel_cost(const State& s, int count) const {
+        if (!quote || count < 1 || count > 3) return 0;
+        // Each contract pays for dispatch, a recovery decision and all
+        // open depots in the final pass. The initial pass pays at least
+        // once for each open depot and separately for every insured one.
+        int open = 0, insured = 0;
+        for (const auto& depot : s.depot) if (!depot.closed) {
+            ++open;
+            insured += depot.insured;
+        }
+        if (!open) return 0;
+        // The three distinct contracts deposit at different depots.
+        // A changed uninsured open depot has two distinct initial states
+        // whenever there is also another contract in the panel.
+        const int exempt = int(s.depot.size()) - open + insured;
+        const int changed = count > 1 ? std::max(0, count - exempt) : 0;
+        return count * (open + 2) + open + (count - 1) * insured + changed;
     }
     static int evaluate(const State& s, Terms* tape = nullptr) {
         Terms::Sum sum(s.credits * 3, tape, 4);
@@ -239,10 +259,12 @@ bool compare(std::uint32_t seed, bool print) {
 
 // Three contracts, two views of the same budget. Only one may
 // assemble paid sub-transitions while comparing all three offers.
-Log contracts(std::uint32_t seed, bool early, bool print) {
+Log contracts(std::uint32_t seed, bool early, bool print, bool extend = false, bool quote = false) {
     Fleet fleet{seed, true};
     fleet.early = early;
+    fleet.quote = quote;
     Limits limits{96, 4, 3, 0, 25, 0, false, true, true, false};
+    limits.extend_final_draws = extend;
     Log log;
     log.candidates = {Contract(0), Contract(1), Contract(2)};
     halving(fleet, limits, {0, 1, 2}, log);
@@ -291,6 +313,45 @@ bool admission(std::uint32_t seed, bool print) {
     return a.adjudication_panel_draws < b.adjudication_panel_draws;
 }
 
+// Compare the same fixed admission prefix on fresh scenarios. The previous
+// failed attempt, if any, also stays paid and cannot be replayed.
+bool residual(std::uint32_t seed, bool print) {
+    const auto a = contracts(seed, true, print);
+    const auto b = contracts(seed, true, print, true);
+    const auto guarded = contracts(seed, true, print, true, true);
+    check(b.adjudication_panel_draws == guarded.adjudication_panel_draws &&
+          b.chosen_candidate_id == guarded.chosen_candidate_id &&
+          b.nodes_evaluated >= guarded.nodes_evaluated);
+    for (std::size_t i = 0; i < b.candidates.size(); ++i) {
+        const auto& x = b.candidates[i];
+        const auto& y = guarded.candidates[i];
+        check(x.total_score == y.total_score && x.allocator_stage_reached == y.allocator_stage_reached &&
+              x.effective_visits == y.effective_visits && x.risk_support == y.risk_support);
+    }
+    check(a.adjudication_finalists == b.adjudication_finalists);
+    check(a.adjudication_panel_draws <= b.adjudication_panel_draws);
+    for (std::size_t i = 0; i < a.trials.size(); ++i) {
+        const auto& x = a.trials[i];
+        const auto& y = b.trials.at(i);
+        check(x.candidate == y.candidate && x.draw == y.draw && x.phase == y.phase &&
+              x.before == y.before && x.after == y.after && x.limit == y.limit &&
+              x.reused_depth == y.reused_depth && x.complete == y.complete && x.value == y.value &&
+              x.shared_from == y.shared_from && x.composed_leaves == y.composed_leaves &&
+              x.reused_steps == y.reused_steps);
+    }
+    if (!a.panels.back().complete) check(a.trials.size() == b.trials.size());
+    for (int i = 0; i < 3; ++i) {
+        const auto& x = a.candidates[i];
+        const auto& y = b.candidates[i];
+        check(x.allocator_stage_reached == y.allocator_stage_reached);
+        check(x.risk_support <= y.risk_support && x.root_visits <= y.root_visits);
+        if (y.allocator_stage_reached == 3) check(y.risk_support == b.adjudication_panel_draws);
+    }
+    if (a.adjudication_panel_draws == b.adjudication_panel_draws)
+        check(a.chosen_candidate_id == b.chosen_candidate_id);
+    return a.adjudication_panel_draws < b.adjudication_panel_draws;
+}
+
 // Public witnesses. Hold evaluation days out of both searches. A common
 // prefix and more completed draws do not order the eventual losses.
 int later(std::uint32_t seed, int id) {
@@ -326,6 +387,64 @@ void admission_witnesses() {
     check(difference(4030) == 1);
     check(difference(4040) == 0);
     check(difference(4048) == -1);
+}
+
+// Independent enumeration of the three depot statuses at four sites,
+// all nonempty networks and every set of distinct deposit destinations.
+void quoted_starts() {
+    Fleet fleet{0, true};
+    fleet.quote = true;
+    int cases = 0;
+    for (int code = 1; code < 81; ++code) {
+        Fleet::State s;
+        int config = code;
+        for (auto& site : s.depot) {
+            site.closed = config % 3 == 0;
+            site.insured = config % 3 == 2;
+            config /= 3;
+        }
+        for (int k = 1; k <= 3; ++k) {
+            int least = 96;
+            for (unsigned mask = 1; mask < 16; ++mask) {
+                if (std::popcount(mask) != k) continue;
+                int fees = 2 * k;
+                for (unsigned i = 0; i < 4; ++i) {
+                    if (s.depot[i].closed) continue;
+                    unsigned charged = 0;
+                    for (unsigned j = 0; j < 4; ++j) {
+                        if ((mask & (1u << j)) == 0) continue;
+                        charged |= 1u << (s.depot[i].insured ? j : unsigned(i == j));
+                        ++fees;
+                    }
+                    fees += std::popcount(charged);
+                }
+                least = std::min(least, fees);
+            }
+            check(fleet.minimum_panel_cost(s, k) == least);
+            ++cases;
+        }
+    }
+    check(cases == 240);
+    check(fleet.minimum_panel_cost({}, 0) == 0 && fleet.minimum_panel_cost({}, 4) == 0);
+    fleet.quote = false;
+    check(fleet.minimum_panel_cost({}, 2) == 0);
+}
+
+void residual_witnesses() {
+    auto difference = [](std::uint32_t seed) {
+        const auto a = contracts(seed, true, false);
+        const auto b = contracts(seed, true, false, true, true);
+        check(a.chosen_candidate_id != b.chosen_candidate_id);
+        check(a.adjudication_panel_draws == 4 && b.adjudication_panel_draws == 5);
+        return later(seed, b.chosen_candidate_id) - later(seed, a.chosen_candidate_id);
+    };
+    check(difference(60052) == 10);
+    check(difference(60072) == -1);
+    check(difference(60310) == 0);
+    const auto unguarded = contracts(60000, true, false, true);
+    const auto guarded = contracts(60000, true, false, true, true);
+    check(unguarded.nodes_evaluated == 96 && guarded.nodes_evaluated == 79);
+    check(unguarded.adjudication_panel_draws == 4 && guarded.adjudication_panel_draws == 4);
 }
 
 void evidence_limits() {
@@ -364,15 +483,25 @@ int main(int argc, char** argv) try {
         while (std::cin >> seed) admission(seed, true);
         return std::cin.eof() && std::cout ? 0 : 1;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--residual") {
+        std::uint32_t seed;
+        while (std::cin >> seed) residual(seed, true);
+        return std::cin.eof() && std::cout ? 0 : 1;
+    }
     if (argc != 1) return 2;
     evidence_limits();
     admission_witnesses();
+    residual_witnesses();
+    quoted_starts();
     int longer = 0;
     for (std::uint32_t seed = 0; seed < 256; ++seed) longer += compare(seed, false);
     check(longer > 0 && longer < 256);
     int additional = 0;
     for (std::uint32_t seed = 0; seed < 256; ++seed) additional += admission(seed, false);
     check(additional > 0 && additional < 256);
+    int extended = 0;
+    for (std::uint32_t seed = 0; seed < 256; ++seed) extended += residual(seed, false);
+    check(extended > 0 && extended < 256);
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

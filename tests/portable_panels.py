@@ -157,6 +157,42 @@ class StagedEvidence(unittest.TestCase):
         self.jobs = trial
         self.marks = [Batch(3, 0, 2, True), Batch(3, 1, 2, True), Batch(4, 0, 2, True), Batch(4, 1, 2, False)]
 
+    def test_extra_panel_reserves_cover_checks_and_aliases(self):
+        # Two distinct forecasts plus an independent commitment using B.
+        # The last opening costs 1 and requires a further free confirmation.
+        roots = ("A", "B", "C")
+        projections = {"A": 0, "B": 1, "C": 1}
+        costs = (3, 3, 1)
+        entries = tuple(Entry(i, 3, 4, c, i == "A") for i, c in zip(roots, costs))
+        decision = Decision("suffix", 8, (3, 2, 2), 3, 2, entries)
+        events = [Charge(0, key, 0, j, j+1, 8, 0, 8, True) for j, key in enumerate(roots)]
+        for phase, draw, price, reuse in ((3, 0, 1, 1), (4, 0, 0, 3), (4, 1, 1, 0)):
+            for key in roots:
+                before = events[-1].after
+                cost = 0 if key == "C" else price
+                local = 6 if key == "A" and draw == 1 else 8
+                events.append(Charge(phase, key, draw, before, before+cost, local,
+                                     phase if key == "C" else reuse, 8, True,
+                                     "B" if key == "C" else None))
+        batches = (Batch(3, 0, 3, True), Batch(4, 0, 3, True), Batch(4, 1, 3, True))
+        run = PanelRun(decision, tuple(events), batches, projections, extend_final_draws=True)
+        self.assertEqual(run.support().values, {i: (8, 8) for i in roots})
+        with self.assertRaises(ValueError):
+            replace(run, extend_final_draws=False).support()
+        for index, cap in ((-3, 7), (-3, 8), (-2, 7), (-1, 7), (4, 6)):
+            changed = events[:]
+            changed[index] = replace(events[index], limit=cap)
+            with self.assertRaises(ValueError):
+                replace(run, charges=tuple(changed)).support()
+
+        # A fails while holding the final producer's charge and check.
+        failed = replace(run, decision=Decision("suffix", 8, (3, 2, 1), 3, 1, (
+            Entry("A", 3, 3, 3, True), Entry("B", 3, 3, 2, False), Entry("C", 3, 3, 1, False))),
+            charges=tuple(events[:-3]) + (replace(events[-3], complete=False),),
+            batches=batches[:2] + (replace(batches[2], complete=False),))
+        self.assertEqual(failed.support().incomplete_cost, 1)
+        self.assertEqual(failed.support().values["A"], (8,))
+
     def test_release_is_confined_to_the_entire_final_stage(self):
         a, b = self.d.entries
         plan = replace(self.d, spent=(2, 8, 6), entries=(

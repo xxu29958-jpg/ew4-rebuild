@@ -29,6 +29,9 @@ struct Limits {
     bool stable_roots = false; // Respect the prefix boundary, then order by the adapter's semantic key.
     bool reject_unresolved = true; // Legacy reproductions can opt out of the incomplete-response guard.
     bool finish_started = false; // Release unused screen slots inside a fixed final draw.
+    // Opt in only if the supplied cap limits payments, never the policy.
+    // Confirmation of available balance is independent of a payment cap.
+    bool extend_final_draws = false;
 };
 
 // The optional root competes under the same cut as everyone else. If it
@@ -564,9 +567,10 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         }
         // Vacant screen slots keep admission comparable. Once a final
         // draw has started its cohort is fixed, so it can use those slots
-        // to finish. Additional draws still require the original budget.
+        // to finish. The old start gate governs the original prefix.
         const int final_limit = mode == 1 && config.finish_started ? limit : budget;
-        auto run_ply4_draw_for_finalists = [&](int draw_idx) -> bool {
+        auto run_ply4_draw_for_finalists = [&](int draw_idx, bool extension = false) -> bool {
+            int unseen = final_width;
             const auto &det = get_det(draw_idx);
             auto round = final_round(model, final_width);
             std::vector<int> trial_vals(finalists.size(), 0);
@@ -586,12 +590,18 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                                               ce.final_value, true, ce.final_source});
                     continue;
                 }
+                // A fresh producer pays one forward step, then needs a
+                // nonempty balance to check for replies. For q later
+                // producers hold q+1 payments back when q>0. A free
+                // check still sees the real balance. Aliases bypass this.
+                --unseen;
+                const int charge_limit = extension && unseen > 0 ? final_limit - unseen - 1 : final_limit;
                 bool trunc = false;
 
                 const int reused = ce.has_ply3 ? 3 : ce.has_ply1 ? 1 : 0;
                 if (!ce.has_ply3) {
                     if (!ce.has_ply1) {
-                        if (cursor >= final_limit) {
+                        if (cursor >= charge_limit) {
                             trunc = true;
                         } else {
                             ++cursor;
@@ -605,14 +615,14 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     }
                     if (!trunc) {
                         const auto responses = [&] {
-                            if (reused) return ce.path.responses(model, ce.after, ce.base, final_limit, cursor, &trunc);
-                            return round.responses(ce.path, model, ce.after, ce.base, final_limit, cursor, &trunc);
+                            if (reused) return ce.path.responses(model, ce.after, ce.base, charge_limit, cursor, &trunc);
+                            return round.responses(ce.path, model, ce.after, ce.base, charge_limit, cursor, &trunc);
                         };
                         auto rxs = cursor < final_limit ? responses() : (trunc = true, std::vector<Response>{});
                         const int rc2 = static_cast<int>(rxs.size());
                         if (!trunc) {
                             if (const auto *wrx = pick_worst_rx(rxs)) {
-                                auto best_c = model.best(*wrx, final_limit, cursor, &trunc);
+                                auto best_c = model.best(*wrx, charge_limit, cursor, &trunc);
                                 if (!trunc) {
                                     ce.has_ply3 = true;
                                     ce.has_rx = true;
@@ -633,11 +643,11 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
 
                 int val = ce.ply3_val;
                 int rep_tot = ce.ply3_replies;
-                TerminalCost terminal;
+                TerminalCost terminal(false, charge_limit < final_limit);
                 if (!trunc && ce.has_rx) {
                     auto next = cursor < final_limit
                         ? terminal_responses(ce.path, model, ce.after, ce.worst_rx, ce.best_counter,
-                                             final_limit, cursor, &trunc, terminal)
+                                             charge_limit, cursor, &trunc, terminal)
                         : (trunc = true, std::vector<Response>{});
                     rep_tot += static_cast<int>(next.size());
                     if (!trunc) {
@@ -653,7 +663,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     c.nodes_evaluated += spent;
                 }
                 record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor - spent, cursor,
-                                          final_limit, reused, val, !trunc, -1, terminal.hits()});
+                                          charge_limit, reused, val, !trunc, -1, terminal.hits()});
                 if (!reused) round.finish(!trunc);
                 if (trunc) {
                     all_ok = false;
@@ -703,8 +713,14 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 ++stage3_draws;
             }
             int next_draw = stage2_draws;
-            while (upgraded_all_s2 && next_draw < 64 &&
-                   (budget - trace.nodes_evaluated) >= final_width * 9) {
+            while (upgraded_all_s2 && next_draw < 64) {
+                const bool extension = budget - trace.nodes_evaluated < final_width * 9;
+                // Only previously unstarted draws have exactly one paid
+                // opening per distinct projection. Do not resume a partial
+                // contender draw or change the allowance of the old prefix.
+                if (extension && (!config.extend_final_draws || !config.reject_unresolved ||
+                                  next_draw != static_cast<int>(dets.size()) ||
+                                  final_limit - trace.nodes_evaluated <= final_width)) break;
                 // Preserve the first two complete comparisons when affordable.
                 // The adapter must prove that all remaining trials are constant,
                 // including bindings, tie order and score under repetition.
@@ -716,7 +732,14 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                             return values[0] == values[1];
                         })) break;
                 }
-                if (!run_ply4_draw_for_finalists(next_draw)) break;
+                // A rule may certify a stronger lower bound from the
+                // sampled view alone. Never ask for a transition or a score
+                // to calculate it. Keep the original prefix unconditionally.
+                if constexpr (requires(const Model& m) { m.minimum_panel_cost(observed, final_width); }) {
+                    if (extension && std::as_const(model).minimum_panel_cost(get_det(next_draw), final_width) >
+                                         final_limit - trace.nodes_evaluated) break;
+                }
+                if (!run_ply4_draw_for_finalists(next_draw, extension)) break;
                 ++stage3_draws;
                 ++next_draw;
             }

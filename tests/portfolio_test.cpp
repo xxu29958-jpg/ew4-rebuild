@@ -540,6 +540,166 @@ void constant_schedules() {
     std::cout << "fixed timetable savings " << shorter << " delayed reversals " << delayed << '\n';
 }
 
+// Each manifest starts with one paid dispatch. It can close after a free
+// check or require additional paid route probes. Rejected probes are real
+// work. A stopped panel may change the bill, never the prior obligation.
+struct Manifests : Network {
+    int remaining, first, second;
+    bool duplicate;
+    int risk = 0;
+    std::array<int, 3> last{};
+    int producer(int id) const { return duplicate && id == 2 ? 1 : id; }
+    bool same_projection(const Job& a, const Job& b) const {
+        return producer(a.id) == producer(b.id);
+    }
+    auto checkpoint(Job& j) {
+        return [this, i = j.id, previous = last[j.id]] { last[i] = previous; };
+    }
+    auto play(State s, Job& j, Notes&) {
+        last[j.id] = s.draw;
+        s.job = producer(j.id);
+        const int a = s.draw < 4 ? (s.draw ? 4 : 0) : risk;
+        return std::pair{s, risk ? (s.job ? 3 : a) : j.benefit};
+    }
+    std::vector<Response> responses(State s, int, int cap, int& cursor, bool* cut) const {
+        // Two independent producers. An optional third contract has a
+        // separate screening cost, then reuses only a proved projection.
+        const int prefix = s.draw < 2 ? 8 : s.draw == 2 ? 40 : 96 - 56 - remaining - int(duplicate);
+        const int amount = s.draw < 4 ? (s.job ? prefix / 2 : prefix - prefix / 2)
+                                     : s.draw >= 8 ? 8 : s.job ? second : first;
+        for (int used = 1; used < amount; ++used)
+            if (!charge_node(cursor, cap, cut)) break;
+        return {};
+    }
+};
+
+Report manifests(int balance, int a, int b, bool extend, bool duplicate = false, int risk = 0) {
+    Manifests m{{Load::costless}, balance, a, b, duplicate, risk};
+    Limits lim{96, 4, 3, 0, 25, 0, false, true, true, false};
+    lim.extend_final_draws = extend;
+    Report r;
+    r.candidates = {Job(0, 10), Job(1, 10)};
+    if (duplicate) r.candidates.emplace_back(2, 10);
+    halving(m, lim, duplicate ? std::vector<int>{0, 1, 2} : std::vector<int>{0, 1}, r);
+    reconcile(r, 96);
+    const int n = r.adjudication_panel_draws;
+    require(r.adjudication_finalists == 2 + duplicate && n >= 4, "changed manifest admission");
+    for (const auto& c : r.candidates) {
+        require(c.risk_support == n && c.effective_visits == n, "partial manifest vote");
+        if (c.id < 2) require(m.last[c.id] == n - 1, "retained an abandoned reservation");
+    }
+    return r;
+}
+
+void residual_draws() {
+    const auto prior = manifests(15, 8, 5, false);
+    const auto next = manifests(15, 8, 5, true);
+    require(prior.nodes_evaluated == 81 && prior.adjudication_panel_draws == 4 &&
+            next.nodes_evaluated == 94 && next.adjudication_panel_draws == 5, "missed affordable draw");
+    int accepted = 0, rejected = 0;
+    for (bool duplicate : {false, true}) {
+        for (int remaining = 1; remaining < 18; ++remaining) {
+            for (int a = 1; a <= 12; ++a) for (int b = 1; b <= 12; ++b) {
+                // The second dispatch requires one credit after its opening,
+                // even if no other route exists. The first one can use
+                // that same credit to confirm its own empty result.
+                auto r = manifests(remaining, a, b, true, duplicate);
+                int n = 4, cash = remaining;
+                while (cash >= 3) {
+                    const int first = n < 8 ? a : 8, last = n < 8 ? b : 8;
+                    if (first > cash - 2) { cash = 2; break; }
+                    cash -= first;
+                    if (last > cash) { cash = 0; break; }
+                    cash -= last;
+                    ++n;
+                }
+                require(r.nodes_evaluated == 96 - cash && r.adjudication_panel_draws == n,
+                        "wrong paid suffix or admission");
+                require((n == 4) == (remaining < a + std::max(b, 2)), "guard treated as a payment");
+                if (n == 4) ++rejected;
+                else ++accepted;
+            }
+        }
+    }
+    require(accepted && rejected, "no residual boundary");
+    // Identical prefix. Cheap high outcomes enter the statistic; expensive
+    // bad outcomes fail. The policy preserves evidence, not its distribution.
+    auto base = manifests(12, 1, 1, false, false, 8);
+    auto cheap = manifests(12, 1, 1, true, false, 8);
+    auto costly = manifests(12, 11, 1, true, false, -8);
+    require(base.winner() == 1 && cheap.winner() == 0 && costly.winner() == 1 &&
+            cheap.adjudication_panel_draws == 8 && costly.adjudication_panel_draws == 4 &&
+            costly.nodes_evaluated == 94 && costly.find(0).total_score == base.find(0).total_score,
+            "unreported selection effect");
+}
+
+// At 94/96 a paid quote is still readable when the two remaining
+// credits are held for the last dispatch. An unpaid quote must stop.
+struct TerminalQuotes : Manifests {
+    bool can_read;
+    Counter best(Response r, int, int&, bool*) const { return {r.state, r.score, 0}; }
+    struct ReplyPath {
+        std::vector<Response> responses(TerminalQuotes& m, State s, int base, int cap,
+                                        int& cursor, bool* cut) {
+            auto out = m.Manifests::responses(s, base, cap, cursor, cut);
+            if (s.draw == 4 && s.job == 0 && !*cut) out.push_back({s, base, 0});
+            return out;
+        }
+        std::vector<Response> leaves(TerminalQuotes& m, State s, Response quote, Counter,
+                                     int cap, int& cursor, bool* cut, TerminalCost& cost) {
+            require(s.draw == 4 && s.job == 0 && cap == 94 && cursor == cap, "wrong quote limit");
+            if (m.can_read && cost.reuse(cursor, cap)) return {quote};
+            (void)charge_node(cursor, cap, cut);
+            return {};
+        }
+    };
+};
+
+void last_paid_quote() {
+    for (bool reuse : {false, true}) {
+        TerminalQuotes model{{{Load::costless}, 4, 2, 1, false}, reuse};
+        Limits lim{96, 4, 2, 0, 25, 0, false, true, true, false};
+        lim.extend_final_draws = true;
+        Report r;
+        r.candidates = {Job(0, 10), Job(1, 10)};
+        halving(model, lim, {0, 1}, r);
+        reconcile(r, 96);
+        require(r.adjudication_panel_draws == 4 + reuse && r.nodes_evaluated == 94 + reuse &&
+                r.trials[r.trials.size() - 1 - reuse].composed_leaves == int(reuse) &&
+                r.panels.back().complete == reuse, "lost paid quote or funded an unpaid one");
+    }
+}
+
+// An adapter can fail without exhausting every credit. Such a draw
+// already has a partial cache. It cannot be used as a fresh opening.
+struct Interrupted : Network {
+    std::vector<Response> responses(State s, int base, int, int&, bool* cut) const {
+        if (s.draw == 1) {
+            require(cut != nullptr, "missing incomplete flag");
+            *cut = true;
+            return {};
+        }
+        return {{s, base, 0}};
+    }
+    Counter best(Response r, int, int&, bool*) const { return {r.state, r.score, 0}; }
+    std::vector<Response> follow(Counter, int cap, int& cursor, bool* cut) const {
+        for (int i = 0; i < 39; ++i) require(charge_node(cursor, cap, cut), "lost upgrade");
+        return {};
+    }
+};
+
+void interrupted_draw() {
+    Interrupted model{{Load::partial}};
+    Limits lim{96, 4, 2, 0, 25, 0, false, true, true, false};
+    lim.extend_final_draws = true;
+    Report r;
+    r.candidates = {Job(0, 9), Job(1, 11)};
+    halving(model, lim, {0, 1}, r);
+    reconcile(r, 96);
+    require(r.nodes_evaluated == 81 && r.panels.size() == 3 && !r.panels[1].complete &&
+            r.panels[2].complete && r.adjudication_panel_draws == 1, "resumed interrupted draw");
+}
+
 void incomplete_panel() {
     for (bool fail_upgrade : {false, true}) {
         Report r;
@@ -1059,6 +1219,9 @@ int main(int argc, char**) {
         ordering(argc > 1);
         incomplete_reply();
         incomplete_panel();
+        residual_draws();
+        interrupted_draw();
+        last_paid_quote();
         constant_schedules();
         path_ownership();
         local_pricing();
