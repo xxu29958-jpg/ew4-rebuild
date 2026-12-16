@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace ew4::rules::belief_detail {
@@ -105,6 +106,8 @@ struct VanishedCandidate {
     TheaterContact contact{};
     int age = 1;
     int priority = 0;
+    // Valid only for one call with a fixed observer, map, clock and budget.
+    std::vector<std::pair<int, int>> reach{};
 };
 
 void run_belief_propagation_and_recon(
@@ -116,8 +119,8 @@ void run_belief_propagation_and_recon(
     const std::vector<std::vector<int>>& own_anchors_by_sector,
     const std::vector<SectorObsAccum>& obs,
     const std::vector<int>& unobserved_site_tiles,
-    const std::vector<VanishedCandidate>& vanished,
-    const std::vector<double>& national_variance,
+    std::vector<VanishedCandidate>& vanished,
+    const std::vector<double>& national_variance, bool refit,
     TheaterBeliefState& out);
 
 } // namespace ew4::rules::belief_detail

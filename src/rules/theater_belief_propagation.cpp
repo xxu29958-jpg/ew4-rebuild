@@ -18,8 +18,8 @@ void run_belief_propagation_and_recon(
     const std::vector<std::vector<int>>& own_anchors_by_sector,
     const std::vector<SectorObsAccum>& obs,
     const std::vector<int>& unobserved_site_tiles,
-    const std::vector<VanishedCandidate>& vanished,
-    const std::vector<double>& national_variance,
+    std::vector<VanishedCandidate>& vanished,
+    const std::vector<double>& national_variance, bool refit,
     TheaterBeliefState& out) {
     auto is_hostile = [&](int cid) -> bool {
         return cid >= 0 && static_cast<std::size_t>(cid) < hostile_lut.size() &&
@@ -67,7 +67,7 @@ void run_belief_propagation_and_recon(
     std::unordered_map<int, double> tile_absent_prod; // prod_c (1 - p_{c,tile})
     std::unordered_map<int, std::int64_t> tile_best_sig; // full 64-bit dominance score (prob_permille * disc_str)
 
-    for (const auto& vc : vanished) {
+    for (auto& vc : vanished) {
         const auto& c = vc.contact;
         const int x0 = c.last_tile;
         const int age = vc.age;
@@ -150,7 +150,7 @@ void run_belief_propagation_and_recon(
             (!fixed && theater_dip && c.owner >= 0 && c.owner <= max_cid) ? &get_owner_enter_lut(c.owner) : nullptr;
         const int total_budget = fixed ? 0 : std::min(is_sea ? 10 : 24, age * move_budget);
         const int max_hex_dist = is_sea ? 10 : 8;
-        const auto expanded = distances.calculate(tile_count, x0, total_budget, 180,
+        const auto expand =
             [&](int cur, auto offer) {
                 const bool cur_sea = board.tiles[static_cast<std::size_t>(cur)].terrain_id == 1;
                 const auto nbrs = board.grid.neighbors(cur);
@@ -202,7 +202,12 @@ void run_belief_propagation_and_recon(
                     }
                     offer(next, std::max(1, step_cost));
                 }
-            });
+            };
+        std::span<const std::pair<int, int>> expanded = vc.reach;
+        if (expanded.empty()) {
+            expanded = distances.calculate(tile_count, x0, total_budget, 180, expand);
+            if (refit) vc.reach.assign(expanded.begin(), expanded.end());
+        }
 
         // Transition kernel weights w(y) + exact negative-observation Bayes update.
         const double sigma = 0.65 * static_cast<double>(age);
@@ -350,6 +355,9 @@ void run_belief_propagation_and_recon(
 
         out.vanished_contacts.push_back(std::move(pc));
     }
+
+    // No provisional contact or reconnaissance value escapes a refit.
+    if (refit && out.vanished_contacts.size() != vanished.size()) return;
 
     // Finalize tile_beliefs presence probability and binary Shannon entropy via LUT.
     for (auto& [tile, tb] : out.tile_beliefs) {

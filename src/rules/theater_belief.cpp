@@ -1,6 +1,7 @@
 #include "rules/theater_belief_internal.hpp"
 #include "algorithms/mixture.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/ai_tactics.hpp"
 
 #include <algorithm>
@@ -104,6 +105,145 @@ NationalStrategyBelief infer_strategy(int owner, const std::map<int, FrontierObs
     for (std::size_t h = 0; h < result.hypotheses.size(); ++h)
         result.hypotheses[h].probability = (*posterior)[h];
     return result;
+}
+
+std::vector<double> condition_fronts(
+    const CombatSnapshot& board, const CombatCountrySnapshot& nation, int sector_count, bool use_dbn,
+    const std::vector<int>& own_key_cities, const std::vector<int>& own_units_or_cities,
+    const std::vector<VanishedCandidate>& vanished, std::vector<SectorObsAccum>& obs,
+    FrontierEvidence& evidence, TheaterBeliefState& out) {
+    // Feed remembered contacts into Stage 2 sector observation features (strictly from contact memory, never live board!).
+    for (const auto& vc : vanished) {
+        const int sec = site_sector(board, vc.contact.last_tile);
+        if (sec < 0 || sec >= sector_count) continue;
+        auto& acc = obs[static_cast<std::size_t>(sec)];
+        const double w = static_cast<double>(vc.contact.strength) * gentle_age_decay(vc.age);
+        acc.contact_enemy_str += w;
+        if (use_dbn) evidence[vc.contact.owner][sec].remembered += w;
+        const auto& anchors = !own_key_cities.empty() ? own_key_cities : own_units_or_cities;
+        int min_own_dist = 999;
+        for (int a : anchors) min_own_dist = std::min(min_own_dist, board.grid.distance(vc.contact.last_tile, a));
+        if (min_own_dist <= 4 && vc.contact.category != static_cast<std::int8_t>(ArmyCategory::fort)) {
+            acc.fwd_str += w * 0.8;
+        }
+        const auto& lt = board.tiles[static_cast<std::size_t>(vc.contact.last_tile)];
+        if (vc.contact.transported ||
+            vc.contact.category == static_cast<std::int8_t>(ArmyCategory::navy) ||
+            (lt.construction && lt.construction->type == 3)) {
+            acc.amphib_str += w * 0.8;
+        }
+        if (vc.contact.prev_tile >= 0 && vc.contact.prev_strength > 0) {
+            acc.resight_total += w;
+            int prev_dist = 999;
+            for (int a : anchors) prev_dist = std::min(prev_dist, board.grid.distance(vc.contact.prev_tile, a));
+            if (min_own_dist > prev_dist ||
+                (static_cast<std::int64_t>(vc.contact.strength) * 4 <=
+                     static_cast<std::int64_t>(vc.contact.prev_strength) * 3 &&
+                 min_own_dist >= prev_dist)) {
+                acc.retreat_str += w;
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Stage 2: 5-State Sector Strategic Posture DBN P(Intent_s | O_{1:t})
+    // -------------------------------------------------------------------------
+    std::vector<std::array<double, 5>> national_postures(sector_count);
+    std::vector<double> national_variance(sector_count);
+    for (auto& [owner, fronts] : evidence) {
+        for (auto& [sector, front] : fronts) {
+            const auto saved = nation.sector_posture_prior.find(sector);
+            if (saved != nation.sector_posture_prior.end()) front.prior = saved->second;
+            front.contested = obs[sector].has_friendly_land || obs[sector].has_own_presence || front.seen > 0 || front.remembered > 0 ||
+                              front.inspected > 0;
+        }
+        auto national = infer_strategy(owner, fronts);
+        for (const auto& [sec, f] : national.fronts) {
+            algorithms::MixtureMoments moments;
+            for (size_t h = 0; h < national.hypotheses.size(); ++h) {
+                const auto& hypothesis = national.hypotheses[h];
+                const int posture = hypothesis.strategy == NationalStrategy::main_push ?
+                    (hypothesis.push_sector == sec ? 0 : 4) : static_cast<int>(hypothesis.strategy);
+                national_postures[sec][posture] += hypothesis.probability;
+                moments.add(hypothesis.probability, f.hidden_strength[h]);
+            }
+            auto& sector = out.sector_beliefs[sec];
+            sector.untracked_mobile_strength += static_cast<int>(std::lround(moments.mean));
+            sector.expected_hidden_strength = sector.untracked_mobile_strength;
+            national_variance[sec] += moments.variance();
+        }
+        out.hostile_strategies.emplace(owner, std::move(national));
+    }
+
+    static constexpr std::array<std::array<double, 5>, 5> kPostureTransition{{
+        {0.70, 0.14, 0.06, 0.08, 0.02}, // MassingOffense
+        {0.14, 0.70, 0.05, 0.06, 0.05}, // DefensiveConsolidation
+        {0.16, 0.10, 0.66, 0.05, 0.03}, // AmphibiousStaging
+        {0.06, 0.22, 0.04, 0.60, 0.08}, // Withdrawal
+        {0.10, 0.14, 0.06, 0.02, 0.68}, // Dormant
+    }};
+    static constexpr double kLog2Of5 = 2.321928094887362;
+
+    for (int s = 0; s < sector_count; ++s) {
+        auto& sb = out.sector_beliefs[static_cast<std::size_t>(s)];
+        const auto& acc = obs[static_cast<std::size_t>(s)];
+        if (!use_dbn) {
+            sb.posture.prob_permille = {200, 200, 100, 100, 400};
+            sb.posture.map_posture = EnemyPosture::dormant;
+            sb.posture.entropy_milli = 900;
+            continue;
+        }
+
+        std::array<double, 5> pred{0.20, 0.20, 0.18, 0.17, 0.25};
+        if (const auto prior_it = nation.sector_posture_prior.find(s);
+            prior_it != nation.sector_posture_prior.end()) {
+            pred = algorithms::predict_markov(prior_it->second, kPostureTransition, 1000.0);
+        } else if (acc.has_hostile_port) {
+            pred = {0.19, 0.19, 0.24, 0.15, 0.23};
+        } else if (!acc.has_hostile_settlement && !acc.has_own_presence) {
+            pred = {0.14, 0.16, 0.10, 0.10, 0.50};
+        }
+
+        const double total_enemy = acc.visible_enemy_str + acc.contact_enemy_str;
+        const double phi_fwd = total_enemy > 1e-6 ? std::clamp(acc.fwd_str / total_enemy, 0.0, 1.0) : 0.0;
+        const double phi_entrench =
+            acc.visible_enemy_str > 1e-6 ? std::clamp(acc.entrench_str / acc.visible_enemy_str, 0.0, 1.0) : 0.0;
+        const double phi_amphib = total_enemy > 1e-6 ? std::clamp(acc.amphib_str / total_enemy, 0.0, 1.0) : 0.0;
+        const double phi_retreat =
+            acc.resight_total > 1e-6 ? std::clamp(acc.retreat_str / acc.resight_total, 0.0, 1.0) : 0.0;
+        const double recon_cov =
+            acc.active_tiles > 0 ? static_cast<double>(acc.visible_tiles) / static_cast<double>(acc.active_tiles) : 0.0;
+        const double phi_quiet =
+            (total_enemy <= 1e-6 && (recon_cov >= 0.25 || acc.has_own_presence)) ? 1.0 : 0.0;
+        const double phi_growth =
+            acc.growth_denom > 1e-6
+                ? std::clamp(acc.growth_delta / std::max(100.0, acc.growth_denom), -1.0, 1.0)
+                : 0.0;
+
+        auto safe_log = [](double p) { return std::log(std::max(1e-4, p)); };
+        std::array<double, 5> log_post{};
+        log_post[0] = safe_log(pred[0]) + 1.6 * phi_fwd + 0.9 * std::max(0.0, phi_growth) - 0.8 * phi_entrench -
+                      1.2 * phi_quiet;
+        log_post[1] = safe_log(pred[1]) + 1.5 * phi_entrench + 0.5 * (1.0 - phi_fwd) - 0.9 * phi_quiet;
+        log_post[2] = safe_log(pred[2]) + 2.2 * phi_amphib - 1.0 * phi_quiet;
+        log_post[3] = safe_log(pred[3]) + 1.8 * phi_retreat + 0.7 * std::max(0.0, -phi_growth) - 1.0 * phi_fwd;
+        log_post[4] = safe_log(pred[4]) + 1.8 * phi_quiet - 1.5 * phi_fwd - 1.2 * phi_amphib;
+
+        algorithms::add_marginal_evidence(log_post, national_postures[s], 0.8);
+        const auto posterior = algorithms::discrete_posterior(log_post, kLog2Of5);
+        sb.posture.prob_permille = posterior.permille;
+        sb.posture.map_posture = static_cast<EnemyPosture>(posterior.mode);
+        sb.posture.entropy_milli = posterior.entropy_milli;
+
+        std::array<std::int16_t, 5> persisted{};
+        for (int k = 0; k < 5; ++k) {
+            persisted[static_cast<std::size_t>(k)] =
+                static_cast<std::int16_t>(std::clamp(sb.posture.prob_permille[static_cast<std::size_t>(k)], 0, 1000));
+        }
+        out.updated_sector_posture_priors[s] = persisted;
+    }
+
+    return national_variance;
 }
 
 } // namespace
@@ -341,141 +481,32 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         vanished.resize(48);
     }
 
-    // Feed remembered contacts into Stage 2 sector observation features (strictly from contact memory, never live board!).
-    for (const auto& vc : vanished) {
-        const int sec = site_sector(board, vc.contact.last_tile);
-        if (sec < 0 || sec >= sector_count) continue;
-        auto& acc = obs[static_cast<std::size_t>(sec)];
-        const double w = static_cast<double>(vc.contact.strength) * gentle_age_decay(vc.age);
-        acc.contact_enemy_str += w;
-        if (use_dbn) evidence[vc.contact.owner][sec].remembered += w;
-        const auto& anchors = !own_key_cities.empty() ? own_key_cities : own_units_or_cities;
-        int min_own_dist = 999;
-        for (int a : anchors) min_own_dist = std::min(min_own_dist, board.grid.distance(vc.contact.last_tile, a));
-        if (min_own_dist <= 4 && vc.contact.category != static_cast<std::int8_t>(ArmyCategory::fort)) {
-            acc.fwd_str += w * 0.8;
-        }
-        const auto& lt = board.tiles[static_cast<std::size_t>(vc.contact.last_tile)];
-        if (vc.contact.transported ||
-            vc.contact.category == static_cast<std::int8_t>(ArmyCategory::navy) ||
-            (lt.construction && lt.construction->type == 3)) {
-            acc.amphib_str += w * 0.8;
-        }
-        if (vc.contact.prev_tile >= 0 && vc.contact.prev_strength > 0) {
-            acc.resight_total += w;
-            int prev_dist = 999;
-            for (int a : anchors) prev_dist = std::min(prev_dist, board.grid.distance(vc.contact.prev_tile, a));
-            if (min_own_dist > prev_dist ||
-                (static_cast<std::int64_t>(vc.contact.strength) * 4 <=
-                     static_cast<std::int64_t>(vc.contact.prev_strength) * 3 &&
-                 min_own_dist >= prev_dist)) {
-                acc.retreat_str += w;
-            }
-        }
+    // A contact erased by the visibility update cannot still set the
+    // strategic prior used for all the surviving contacts. Refit the
+    // retained subset from the same direct evidence and incoming prior.
+    // Each retry removes at least one of the at most 48 candidates.
+    const bool refit = CandidateDecision::active(country) && use_dbn && !vanished.empty();
+    const auto direct = refit ? obs : std::vector<SectorObsAccum>{};
+    const auto fronts = refit ? evidence : FrontierEvidence{};
+    for (;;) {
+        const auto variance = condition_fronts(board, nation, sector_count, use_dbn, own_key_cities,
+                                               own_units_or_cities, vanished, obs, evidence, out);
+        run_belief_propagation_and_recon(
+            board, defs, country, nation, visible, tile_count, sector_count, use_dbn, max_cid, theater_dip,
+            hostile_lut, own_units_or_cities, own_anchors_by_sector, obs, unobserved_site_tiles,
+            vanished, variance, refit, out);
+        if (!refit || !std::erase_if(vanished, [&](const auto& c) { return !out.updated_contacts.contains(c.id); }))
+            break;
+        auto remaining = std::move(out.updated_contacts);
+        out = {};
+        out.country = country;
+        out.round = battle.round;
+        out.updated_contacts = std::move(remaining);
+        out.sector_beliefs.resize(static_cast<std::size_t>(sector_count));
+        for (int s = 0; s < sector_count; ++s) out.sector_beliefs[static_cast<std::size_t>(s)].sector = s;
+        obs = direct;
+        evidence = fronts;
     }
-
-    // -------------------------------------------------------------------------
-    // Stage 2: 5-State Sector Strategic Posture DBN P(Intent_s | O_{1:t})
-    // -------------------------------------------------------------------------
-    std::vector<std::array<double, 5>> national_postures(sector_count);
-    std::vector<double> national_variance(sector_count);
-    for (auto& [owner, fronts] : evidence) {
-        for (auto& [sector, front] : fronts) {
-            const auto saved = nation.sector_posture_prior.find(sector);
-            if (saved != nation.sector_posture_prior.end()) front.prior = saved->second;
-            front.contested = obs[sector].has_friendly_land || obs[sector].has_own_presence || front.seen > 0 || front.remembered > 0 ||
-                              front.inspected > 0;
-        }
-        auto national = infer_strategy(owner, fronts);
-        for (const auto& [sec, f] : national.fronts) {
-            algorithms::MixtureMoments moments;
-            for (size_t h = 0; h < national.hypotheses.size(); ++h) {
-                const auto& hypothesis = national.hypotheses[h];
-                const int posture = hypothesis.strategy == NationalStrategy::main_push ?
-                    (hypothesis.push_sector == sec ? 0 : 4) : static_cast<int>(hypothesis.strategy);
-                national_postures[sec][posture] += hypothesis.probability;
-                moments.add(hypothesis.probability, f.hidden_strength[h]);
-            }
-            auto& sector = out.sector_beliefs[sec];
-            sector.untracked_mobile_strength += static_cast<int>(std::lround(moments.mean));
-            sector.expected_hidden_strength = sector.untracked_mobile_strength;
-            national_variance[sec] += moments.variance();
-        }
-        out.hostile_strategies.emplace(owner, std::move(national));
-    }
-
-    static constexpr std::array<std::array<double, 5>, 5> kPostureTransition{{
-        {0.70, 0.14, 0.06, 0.08, 0.02}, // MassingOffense
-        {0.14, 0.70, 0.05, 0.06, 0.05}, // DefensiveConsolidation
-        {0.16, 0.10, 0.66, 0.05, 0.03}, // AmphibiousStaging
-        {0.06, 0.22, 0.04, 0.60, 0.08}, // Withdrawal
-        {0.10, 0.14, 0.06, 0.02, 0.68}, // Dormant
-    }};
-    static constexpr double kLog2Of5 = 2.321928094887362;
-
-    for (int s = 0; s < sector_count; ++s) {
-        auto& sb = out.sector_beliefs[static_cast<std::size_t>(s)];
-        const auto& acc = obs[static_cast<std::size_t>(s)];
-        if (!use_dbn) {
-            sb.posture.prob_permille = {200, 200, 100, 100, 400};
-            sb.posture.map_posture = EnemyPosture::dormant;
-            sb.posture.entropy_milli = 900;
-            continue;
-        }
-
-        std::array<double, 5> pred{0.20, 0.20, 0.18, 0.17, 0.25};
-        if (const auto prior_it = nation.sector_posture_prior.find(s);
-            prior_it != nation.sector_posture_prior.end()) {
-            pred = algorithms::predict_markov(prior_it->second, kPostureTransition, 1000.0);
-        } else if (acc.has_hostile_port) {
-            pred = {0.19, 0.19, 0.24, 0.15, 0.23};
-        } else if (!acc.has_hostile_settlement && !acc.has_own_presence) {
-            pred = {0.14, 0.16, 0.10, 0.10, 0.50};
-        }
-
-        const double total_enemy = acc.visible_enemy_str + acc.contact_enemy_str;
-        const double phi_fwd = total_enemy > 1e-6 ? std::clamp(acc.fwd_str / total_enemy, 0.0, 1.0) : 0.0;
-        const double phi_entrench =
-            acc.visible_enemy_str > 1e-6 ? std::clamp(acc.entrench_str / acc.visible_enemy_str, 0.0, 1.0) : 0.0;
-        const double phi_amphib = total_enemy > 1e-6 ? std::clamp(acc.amphib_str / total_enemy, 0.0, 1.0) : 0.0;
-        const double phi_retreat =
-            acc.resight_total > 1e-6 ? std::clamp(acc.retreat_str / acc.resight_total, 0.0, 1.0) : 0.0;
-        const double recon_cov =
-            acc.active_tiles > 0 ? static_cast<double>(acc.visible_tiles) / static_cast<double>(acc.active_tiles) : 0.0;
-        const double phi_quiet =
-            (total_enemy <= 1e-6 && (recon_cov >= 0.25 || acc.has_own_presence)) ? 1.0 : 0.0;
-        const double phi_growth =
-            acc.growth_denom > 1e-6
-                ? std::clamp(acc.growth_delta / std::max(100.0, acc.growth_denom), -1.0, 1.0)
-                : 0.0;
-
-        auto safe_log = [](double p) { return std::log(std::max(1e-4, p)); };
-        std::array<double, 5> log_post{};
-        log_post[0] = safe_log(pred[0]) + 1.6 * phi_fwd + 0.9 * std::max(0.0, phi_growth) - 0.8 * phi_entrench -
-                      1.2 * phi_quiet;
-        log_post[1] = safe_log(pred[1]) + 1.5 * phi_entrench + 0.5 * (1.0 - phi_fwd) - 0.9 * phi_quiet;
-        log_post[2] = safe_log(pred[2]) + 2.2 * phi_amphib - 1.0 * phi_quiet;
-        log_post[3] = safe_log(pred[3]) + 1.8 * phi_retreat + 0.7 * std::max(0.0, -phi_growth) - 1.0 * phi_fwd;
-        log_post[4] = safe_log(pred[4]) + 1.8 * phi_quiet - 1.5 * phi_fwd - 1.2 * phi_amphib;
-
-        algorithms::add_marginal_evidence(log_post, national_postures[s], 0.8);
-        const auto posterior = algorithms::discrete_posterior(log_post, kLog2Of5);
-        sb.posture.prob_permille = posterior.permille;
-        sb.posture.map_posture = static_cast<EnemyPosture>(posterior.mode);
-        sb.posture.entropy_milli = posterior.entropy_milli;
-
-        std::array<std::int16_t, 5> persisted{};
-        for (int k = 0; k < 5; ++k) {
-            persisted[static_cast<std::size_t>(k)] =
-                static_cast<std::int16_t>(std::clamp(sb.posture.prob_permille[static_cast<std::size_t>(k)], 0, 1000));
-        }
-        out.updated_sector_posture_priors[s] = persisted;
-    }
-
-    run_belief_propagation_and_recon(
-        board, defs, country, nation, visible, tile_count, sector_count, use_dbn, max_cid, theater_dip,
-        hostile_lut, own_units_or_cities, own_anchors_by_sector, obs, unobserved_site_tiles,
-        vanished, national_variance, out);
 
     // Deterministic info-set hash strictly over public + observed + updated_contacts.
     const auto hashes = observation_hashes(board, country, battle.round, visible, out.updated_contacts, omit_ids);

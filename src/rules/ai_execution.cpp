@@ -216,7 +216,31 @@ AiTickResult advance_country(CombatSnapshot& position, const CombatDefinitions& 
                              BattleRulesContext& battle, BattleTurnCursor& cursor,
                              BattleRandom& random, StrategyRandom* strategy) {
     AiTickResult result;
-    result.turn = advance_battle_turn(position, definitions, battle, cursor, random, strategy);
+    const int seat = cursor.current_country;
+    // A planning call and a command settlement can both be repeated or
+    // interrupted. Only the actual handover closes the observation period.
+    // Project before turn effects, on this observer's last authorized view.
+    // The next activation (even this same seat after wraparound) must
+    // see the new memory. Roll back if the staged transition fails.
+    std::optional<TheaterBeliefState> closing;
+    if (CandidateDecision::active(seat) && !definitions.ai_ablation.dbn_disabled(seat) &&
+        !theater_review_due(position.countries.at(seat), battle.round)) {
+        const auto sight = compute_theater_visibility(position, definitions, seat);
+        closing = build_theater_belief_state(position, definitions, battle, seat, sight);
+    }
+    const auto exchange_memory = [&]() {
+        if (!closing) return;
+        auto& previous = position.countries.at(seat);
+        previous.sector_posture_prior.swap(closing->updated_sector_posture_priors);
+        previous.observed_contacts.swap(closing->updated_contacts);
+    };
+    exchange_memory();
+    try {
+        result.turn = advance_battle_turn(position, definitions, battle, cursor, random, strategy);
+    } catch (...) {
+        exchange_memory();
+        throw;
+    }
     result.status = AiTickStatus::country_advanced;
     result.continue_ai = !position.countries.contains(cursor.current_country) ||
                          computer_turn(position, cursor.current_country);

@@ -243,6 +243,9 @@ std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
                       (std::uint64_t{definitions.ai_ablation.operator_trial.effective(country)} << 4));
     if (definitions.ai_ablation.operator_trial.plan_without_unit_ids(country))
         mix_cache_hash(h, UINT64_C(0xdf1697f7c1002a81));
+    // Explicit G/U and unit-ID overrides need not imply a retained-contact refit.
+    if (CandidateDecision::active(country))
+        mix_cache_hash(h, UINT64_C(0x7d3601020715f41a));
     mix_cache_hash(h, u32(position.player_sector));
 
     // Relevant rule definition fields read by build_theater_belief_state (army categories/movement/range & terrain costs).

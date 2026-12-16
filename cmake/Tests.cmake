@@ -201,6 +201,10 @@ if(BUILD_TESTING)
     add_test(NAME harvest-observations COMMAND "${Python3_EXECUTABLE}" -I -S -B
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/harvest_observations.py")
     add_test(NAME calibrated-combat-model COMMAND calibrated-combat-model-test)
+    add_executable(theater-memory-test tests/theater_memory_test.cpp)
+    target_link_libraries(theater-memory-test PRIVATE ew4_runtime ew4_persistence)
+    add_test(NAME theater-memory COMMAND theater-memory-test)
+
     add_executable(theater-joint-tree-test tests/theater_joint_tree_test.cpp)
     target_link_libraries(theater-joint-tree-test PRIVATE ew4_persistence)
     add_test(NAME theater-joint-tree COMMAND theater-joint-tree-test)

@@ -546,6 +546,8 @@ struct CombatCountrySnapshot {
     std::int32_t doctrine_committed_round = 0;
     std::int32_t strategic_bias_sector = -1;
     // V3.4 schema v26 additive DBN 5-state sector posture priors (permille summing to 1000).
+    // On the enhanced candidate path these are from the last completed
+    // activation, also in a mid-turn or pending-command save.
     std::map<std::int32_t, std::array<std::int16_t, 5>> sector_posture_prior{};
     int reform_level(ReformTrack track) const { return reforms.at(static_cast<std::size_t>(track)); }
 };

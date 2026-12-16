@@ -18,6 +18,7 @@
 #include "rules/fortification_mechanics.hpp"
 #include "rules/territory.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_belief.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -347,6 +348,14 @@ void test_reviewed_turn_handoff(const CombatDefinitions& definitions) {
         initial.position.delegated_turn = delegated;
         auto expected = initial;
         expected.ai.followup.reset();
+        if constexpr (CandidateDecision::built) {
+            const CandidateDecision scope(0, true);
+            const auto vis = compute_theater_visibility(initial.position, cfg, 0);
+            const auto closing = build_theater_belief_state(initial.position, cfg, initial.battle, 0, vis);
+            auto& stored = expected.position.countries.at(0);
+            stored.sector_posture_prior = closing.updated_sector_posture_priors;
+            stored.observed_contacts = closing.updated_contacts;
+        }
         const auto turn = advance_battle_turn(expected.position, cfg, expected.battle, expected.turn,
                                               expected.battle_random, &expected.strategy_random);
         for (bool instant : {false, true}) {

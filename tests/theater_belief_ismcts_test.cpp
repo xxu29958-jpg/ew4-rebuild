@@ -2502,6 +2502,29 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
             expect(live && live->info_set_hash == fresh.info_set_hash && rng.state() == prior,
                    "Warm belief mode disagrees with fresh computation or consumed platform random");
         }
+        // Same nominal G/U and ID settings, different retention semantics.
+        // A stale immobile contact cannot survive an inspection. An old
+        // control cache can still let it influence the sector posterior.
+        auto overlap = base;
+        overlap.position.countries.at(0).observed_contacts[9002] =
+            TheaterContact{1, 11 + 10 * W, 300, 299, static_cast<std::int8_t>(ArmyCategory::fort), 0};
+        mode.ai_ablation.operator_trial.omit_plan_unit_ids = true;
+        mode.ai_ablation.operator_trial.mask = 3;
+        const auto covered = compute_theater_visibility(overlap.position, mode, 0);
+        expect(covered[11 + 10 * W], "expected swept location");
+        std::vector<SectorBelief> reference;
+        for (auto policy : {AiPolicy::local, AiPolicy::enhanced, AiPolicy::local}) {
+            PlatformRandom rng(1805);
+            (void)plan_ai_action(overlap.position, mode, overlap.battle, 0, bounds, rng, policy);
+            const auto* live = last_ai_plan_cached_belief();
+            const CandidateDecision scope(0, policy == AiPolicy::enhanced);
+            const auto fresh = build_theater_belief_state(overlap.position, mode, overlap.battle, 0, covered);
+            expect(live && live->sector_beliefs == fresh.sector_beliefs &&
+                   live->updated_contacts == fresh.updated_contacts && !fresh.updated_contacts.contains(9002),
+                   "mixed contact retention in a warm cache");
+            if (policy == AiPolicy::local) reference = fresh.sector_beliefs;
+            if (CandidateDecision::active(0)) expect(reference != fresh.sector_beliefs, "insensitive retention control");
+        }
         // Verify belief state distinguishes both advancing vs retreating prev_tile and R299 vs R43 contact expiry.
         const auto vis = compute_theater_visibility(base.position, defs, 0);
         const auto b_adv = build_theater_belief_state(base.position, defs, base.battle, 0, vis);

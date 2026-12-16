@@ -949,7 +949,11 @@ static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs
     }
     auto& nation = board.countries.at(country);
     nation.observed_contacts = trace.contacts;
-    nation.sector_posture_prior = trace.sector_posture_priors;
+    // All queries in one active turn have the same incoming distribution.
+    // The new posture belongs to the next turn. Saving it here would
+    // advance the Markov clock once more at the first tactical lookup.
+    if (!CandidateDecision::active(country) || defs.ai_ablation.dbn_disabled(country))
+        nation.sector_posture_prior = trace.sector_posture_priors;
     const auto fresh = prepared ? std::vector<std::uint8_t>{} : compute_theater_visibility(board, defs, country);
     const auto& visible = prepared ? prepared->visible : fresh;
     const auto* chosen = chosen_override ? chosen_override : trace.chosen();

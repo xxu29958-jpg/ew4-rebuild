@@ -1,0 +1,650 @@
+{
+  "bills": {
+    "cold": {
+      "code": 0,
+      "ns": 11203000000,
+      "peak": 105472000,
+      "sha": "33636a586f4f2f20c2773fd9e34d9ed3982cc0320a03f65bdbff7edc040468dd",
+      "stderr": 0
+    },
+    "current": {
+      "code": 0,
+      "ns": 7562000000,
+      "peak": 56270848,
+      "sha": "0d83cdd77c52946482dfbefef902c0a5f7ad45a5353c8776c1644a5dd1ad7e50",
+      "stderr": 0
+    },
+    "early": {
+      "code": 0,
+      "ns": 9687000000,
+      "peak": 56516608,
+      "sha": "65f8a9c5ce96465454171722f4a318b9cec9451294076e8fbee41876d50391f3",
+      "stderr": 0
+    }
+  },
+  "cold": {
+    "complete": 8,
+    "faces": 17,
+    "identical_except_flag": 3,
+    "pending": 83,
+    "reads": 182,
+    "roots": 8,
+    "ticks": 208
+  },
+  "samples": [
+    {
+      "arms": [
+        {
+          "commands": 910,
+          "exchanges": 165,
+          "first": 2,
+          "last": 6,
+          "meter": {
+            "code": 0,
+            "ns": 9328000000,
+            "peak": 62242816,
+            "sha": "e65359bba345377214bff8c9901b2887b733b207363529b9db578e9b1eeb6e5f",
+            "stderr": 17582
+          },
+          "paid": 10106,
+          "peak": 96,
+          "reviews": 106,
+          "seat": 2,
+          "steps": 2597
+        },
+        {
+          "added": 8,
+          "belief": 1372,
+          "close": 106,
+          "closure_ns": 89275100,
+          "commands": 910,
+          "deepest": 1,
+          "delegated": 3,
+          "exchanges": 165,
+          "first": 2,
+          "last": 6,
+          "maps": 12504,
+          "maximum_ns": 1701000,
+          "meter": {
+            "code": 0,
+            "ns": 9297000000,
+            "peak": 62349312,
+            "sha": "e65359bba345377214bff8c9901b2887b733b207363529b9db578e9b1eeb6e5f",
+            "stderr": 24479
+          },
+          "paid": 10106,
+          "peak": 96,
+          "places": 399698,
+          "reentered": 74,
+          "refit": 304,
+          "refreshed": 103,
+          "removed": 29,
+          "reused": 2343,
+          "reviews": 106,
+          "seat": 2,
+          "sectors": 316,
+          "steps": 2597
+        }
+      ],
+      "common": 910,
+      "fork": [
+        null,
+        null
+      ],
+      "same": [
+        "commands",
+        "exchanges",
+        "cities",
+        "unit-lineage"
+      ]
+    },
+    {
+      "arms": [
+        {
+          "commands": 1027,
+          "exchanges": 204,
+          "first": 2,
+          "focal_actor": {
+            "cities": 4,
+            "country": "sia",
+            "food": 400,
+            "gold": 45,
+            "involved": 19,
+            "loss": 352,
+            "peer_loss": 145,
+            "strength": 248,
+            "units": 5
+          },
+          "last": 6,
+          "meter": {
+            "code": 0,
+            "ns": 10438000000,
+            "peak": 61980672,
+            "sha": "81dba35ba70a9716b36c42557ca8da665c541125b1fed4147423d86a147e82ec",
+            "stderr": 20395
+          },
+          "paid": 11429,
+          "peak": 96,
+          "reviews": 120,
+          "seat": 2,
+          "steps": 2883
+        },
+        {
+          "added": 8,
+          "belief": 1534,
+          "close": 120,
+          "closure_ns": 103944500,
+          "commands": 1036,
+          "deepest": 1,
+          "delegated": 3,
+          "exchanges": 210,
+          "first": 2,
+          "focal_actor": {
+            "cities": 5,
+            "country": "sia",
+            "food": 392,
+            "gold": 11,
+            "involved": 20,
+            "loss": 319,
+            "peer_loss": 226,
+            "strength": 334,
+            "units": 7
+          },
+          "last": 6,
+          "maps": 18318,
+          "maximum_ns": 1404200,
+          "meter": {
+            "code": 0,
+            "ns": 10375000000,
+            "peak": 62668800,
+            "sha": "e0b856877f7efcd1a2db8283a4ca405ef88c8c25aceb1fbc924cde30718eea32",
+            "stderr": 28311
+          },
+          "paid": 11424,
+          "peak": 96,
+          "places": 588564,
+          "reentered": 88,
+          "refit": 361,
+          "refreshed": 130,
+          "removed": 36,
+          "reused": 4131,
+          "reviews": 120,
+          "seat": 2,
+          "sectors": 436,
+          "steps": 2894
+        }
+      ],
+      "common": 360,
+      "fork": [
+        [
+          3,
+          22,
+          "1",
+          21772,
+          21771,
+          -1,
+          0,
+          1
+        ],
+        [
+          3,
+          22,
+          "1",
+          21556,
+          21771,
+          -1,
+          0,
+          1
+        ]
+      ],
+      "same": []
+    },
+    {
+      "arms": [
+        {
+          "commands": 3923,
+          "exchanges": 421,
+          "first": 41,
+          "focal_actor": {
+            "cities": 35,
+            "country": "gbr",
+            "food": 1080,
+            "gold": 8989,
+            "involved": 62,
+            "loss": 348,
+            "peer_loss": 1058,
+            "strength": 5482,
+            "units": 63
+          },
+          "last": 49,
+          "meter": {
+            "code": 0,
+            "ns": 43578000000,
+            "peak": 63959040,
+            "sha": "87999d18b9e7709b91a4585f6901446d014f39c749922434390277eae7109a1b",
+            "stderr": 56649
+          },
+          "paid": 22001,
+          "peak": 96,
+          "reviews": 256,
+          "seat": 0,
+          "steps": 14479
+        },
+        {
+          "added": 13,
+          "belief": 8783,
+          "close": 256,
+          "closure_ns": 204071900,
+          "commands": 3916,
+          "deepest": 1,
+          "delegated": 8,
+          "exchanges": 430,
+          "first": 41,
+          "focal_actor": {
+            "cities": 34,
+            "country": "gbr",
+            "food": 1080,
+            "gold": 8820,
+            "involved": 64,
+            "loss": 384,
+            "peer_loss": 1080,
+            "strength": 5416,
+            "units": 63
+          },
+          "last": 49,
+          "maps": 63871,
+          "maximum_ns": 1993900,
+          "meter": {
+            "code": 0,
+            "ns": 38734000000,
+            "peak": 63844352,
+            "sha": "504fe483997741e25a0e3c6d733587787f328dfde96d6699b52195928652cd97",
+            "stderr": 74134
+          },
+          "paid": 21761,
+          "peak": 96,
+          "places": 4364040,
+          "reentered": 224,
+          "refit": 1908,
+          "refreshed": 178,
+          "removed": 61,
+          "reused": 22050,
+          "reviews": 256,
+          "seat": 0,
+          "sectors": 227,
+          "steps": 14461
+        }
+      ],
+      "common": 2937,
+      "fork": [
+        [
+          47,
+          1,
+          "1",
+          5921,
+          5922,
+          -1,
+          0,
+          1
+        ],
+        [
+          47,
+          1,
+          "1",
+          7217,
+          7003,
+          -1,
+          0,
+          1
+        ]
+      ],
+      "same": []
+    },
+    {
+      "arms": [
+        {
+          "commands": 4348,
+          "exchanges": 332,
+          "first": 41,
+          "last": 49,
+          "meter": {
+            "code": 0,
+            "ns": 61187000000,
+            "peak": 51507200,
+            "sha": "78e5606756f47bb37bdab78e2b91a0bd10563e7b5c9521c328fd5564b2e80225",
+            "stderr": 56359
+          },
+          "paid": 22536,
+          "peak": 96,
+          "reviews": 254,
+          "seat": 1,
+          "steps": 15924
+        },
+        {
+          "added": 19,
+          "belief": 8521,
+          "close": 254,
+          "closure_ns": 217068000,
+          "commands": 4348,
+          "deepest": 1,
+          "delegated": 8,
+          "exchanges": 332,
+          "first": 41,
+          "last": 49,
+          "maps": 77777,
+          "maximum_ns": 2389600,
+          "meter": {
+            "code": 0,
+            "ns": 37829000000,
+            "peak": 52195328,
+            "sha": "78e5606756f47bb37bdab78e2b91a0bd10563e7b5c9521c328fd5564b2e80225",
+            "stderr": 74452
+          },
+          "paid": 22537,
+          "peak": 96,
+          "places": 5115128,
+          "reentered": 222,
+          "refit": 1092,
+          "refreshed": 181,
+          "removed": 59,
+          "reused": 7147,
+          "reviews": 254,
+          "seat": 1,
+          "sectors": 280,
+          "steps": 15924
+        }
+      ],
+      "common": 4348,
+      "fork": [
+        null,
+        null
+      ],
+      "same": [
+        "commands",
+        "exchanges",
+        "cities",
+        "unit-lineage",
+        "rounds"
+      ]
+    },
+    {
+      "arms": [
+        {
+          "commands": 4405,
+          "exchanges": 385,
+          "first": 41,
+          "focal_actor": {
+            "cities": 14,
+            "country": "ned",
+            "food": 1630,
+            "gold": 595,
+            "involved": 21,
+            "loss": 190,
+            "peer_loss": 508,
+            "strength": 4690,
+            "units": 59
+          },
+          "last": 49,
+          "meter": {
+            "code": 0,
+            "ns": 63422000000,
+            "peak": 64135168,
+            "sha": "6bc2592bc47e4d3ff1761c6272a1fa7f67a9c4bf7b0ba1f746d93767720691a4",
+            "stderr": 56932
+          },
+          "paid": 20885,
+          "peak": 96,
+          "reviews": 248,
+          "seat": 2,
+          "steps": 16492
+        },
+        {
+          "added": 24,
+          "belief": 8897,
+          "close": 248,
+          "closure_ns": 204306200,
+          "commands": 4407,
+          "deepest": 1,
+          "delegated": 8,
+          "exchanges": 385,
+          "first": 41,
+          "focal_actor": {
+            "cities": 14,
+            "country": "ned",
+            "food": 1630,
+            "gold": 455,
+            "involved": 21,
+            "loss": 190,
+            "peer_loss": 508,
+            "strength": 4690,
+            "units": 59
+          },
+          "last": 49,
+          "maps": 49688,
+          "maximum_ns": 3184900,
+          "meter": {
+            "code": 0,
+            "ns": 39515000000,
+            "peak": 64331776,
+            "sha": "161183d1cc8b3fd8a1bdb8a329f37a71662dc198277c797ca55197e930d6fe34",
+            "stderr": 74606
+          },
+          "paid": 20885,
+          "peak": 96,
+          "places": 1941090,
+          "reentered": 217,
+          "refit": 1294,
+          "refreshed": 231,
+          "removed": 85,
+          "reused": 10278,
+          "reviews": 248,
+          "seat": 2,
+          "sectors": 279,
+          "steps": 16496
+        }
+      ],
+      "common": 4048,
+      "fork": [
+        [
+          48,
+          5,
+          "1",
+          3572,
+          3570,
+          -1,
+          0,
+          1
+        ],
+        [
+          48,
+          5,
+          "1",
+          3572,
+          3355,
+          -1,
+          0,
+          1
+        ]
+      ],
+      "same": [
+        "cities",
+        "unit-lineage"
+      ]
+    },
+    {
+      "arms": [
+        {
+          "commands": 3236,
+          "exchanges": 401,
+          "first": 121,
+          "last": 129,
+          "meter": {
+            "code": 0,
+            "ns": 40937000000,
+            "peak": 65355776,
+            "sha": "85fcb63919635437c7294aa20494239e03547843742d3dbaa0eda6c1226e8922",
+            "stderr": 38032
+          },
+          "paid": 17151,
+          "peak": 96,
+          "reviews": 248,
+          "seat": 0,
+          "steps": 14376
+        },
+        {
+          "added": 15,
+          "belief": 9005,
+          "close": 248,
+          "closure_ns": 176579200,
+          "commands": 3236,
+          "deepest": 1,
+          "delegated": 8,
+          "exchanges": 401,
+          "first": 121,
+          "last": 129,
+          "maps": 27948,
+          "maximum_ns": 1800600,
+          "meter": {
+            "code": 0,
+            "ns": 36218000000,
+            "peak": 64819200,
+            "sha": "85fcb63919635437c7294aa20494239e03547843742d3dbaa0eda6c1226e8922",
+            "stderr": 55794
+          },
+          "paid": 17237,
+          "peak": 96,
+          "places": 1335836,
+          "reentered": 217,
+          "refit": 894,
+          "refreshed": 198,
+          "removed": 55,
+          "reused": 4626,
+          "reviews": 248,
+          "seat": 0,
+          "sectors": 252,
+          "steps": 14376
+        }
+      ],
+      "common": 3236,
+      "fork": [
+        null,
+        null
+      ],
+      "same": [
+        "commands",
+        "exchanges",
+        "cities",
+        "unit-lineage",
+        "rounds"
+      ]
+    },
+    {
+      "arms": [
+        {
+          "commands": 4325,
+          "exchanges": 539,
+          "first": 121,
+          "last": 129,
+          "meter": {
+            "code": 0,
+            "ns": 53437000000,
+            "peak": 65044480,
+            "sha": "dcab5a883f53c65db489709cdf7e91b4a2a86c1fae64e3164bf644efa7cc6bb1",
+            "stderr": 41803
+          },
+          "paid": 18346,
+          "peak": 96,
+          "reviews": 240,
+          "seat": 2,
+          "steps": 16376
+        },
+        {
+          "added": 8,
+          "belief": 8883,
+          "close": 240,
+          "closure_ns": 140960000,
+          "commands": 4325,
+          "deepest": 1,
+          "delegated": 8,
+          "exchanges": 539,
+          "first": 121,
+          "last": 129,
+          "maps": 25437,
+          "maximum_ns": 2363900,
+          "meter": {
+            "code": 0,
+            "ns": 32843000000,
+            "peak": 65572864,
+            "sha": "dcab5a883f53c65db489709cdf7e91b4a2a86c1fae64e3164bf644efa7cc6bb1",
+            "stderr": 59230
+          },
+          "paid": 18191,
+          "peak": 96,
+          "places": 1634208,
+          "reentered": 210,
+          "refit": 1395,
+          "refreshed": 312,
+          "removed": 76,
+          "reused": 3100,
+          "reviews": 240,
+          "seat": 2,
+          "sectors": 286,
+          "steps": 16376
+        }
+      ],
+      "common": 4325,
+      "fork": [
+        null,
+        null
+      ],
+      "same": [
+        "commands",
+        "exchanges",
+        "cities",
+        "unit-lineage",
+        "rounds"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "actual": 56,
+      "drift": 1634,
+      "entropy": 1678,
+      "memory": 130,
+      "mode": 116,
+      "moved": 145,
+      "paid": 12284,
+      "roots": 148,
+      "sectors": 2812,
+      "strength": 1138,
+      "uncertainty": 1582
+    },
+    {
+      "actual": 56,
+      "drift": 95,
+      "entropy": 95,
+      "memory": 130,
+      "mode": 2,
+      "moved": 68,
+      "paid": 12284,
+      "roots": 148,
+      "sectors": 2812,
+      "strength": 296,
+      "uncertainty": 173
+    },
+    {
+      "actual": 41,
+      "drift": 0,
+      "entropy": 0,
+      "memory": 130,
+      "mode": 0,
+      "moved": 0,
+      "paid": 10846,
+      "roots": 132,
+      "sectors": 2508,
+      "strength": 0,
+      "uncertainty": 0
+    }
+  ]
+}
