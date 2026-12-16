@@ -28,6 +28,8 @@ INCLUDE = {"cmake/StrategyLab.cmake", "tools/export_strategy_lab.py", "tests/por
            *(f"tests/{test}_test.cpp" for test in FIXTURES),
            *(RECORDS + "relay90-" + name for name in ("tune.tsv", "held.tsv", "fit.json",
                                                       "results.json", "selection.json"))}
+# Later suites extend the original manifest. Older verified kits remain readable.
+ADDITIONAL_TESTS = {"tests/shared_draw_test.cpp"}
 FAIR = {"examples/fair/" + filename for filename in
         ("CMakeLists.txt", "README.md", "audit.py", "changes.cpp", "days.tsv", "fair.html.in",
          "illustrate.py", "market.py", "planner.py", "sample.py")}
@@ -37,7 +39,7 @@ MODULES = (r"src/(?:search|algorithms)/[a-z0-9_]+\.hpp",
 
 
 def accepts(name):
-    return name in INCLUDE or name in FAIR or name == "examples/dispatch/priority.relay" or any(
+    return name in INCLUDE or name in ADDITIONAL_TESTS or name in FAIR or name == "examples/dispatch/priority.relay" or any(
         re.fullmatch(pattern, name) for pattern in MODULES)
 
 
@@ -79,7 +81,30 @@ def collect(revision, *, library=False):
         body.decode("utf8")
         files[name] = body.replace(b"\r\n", b"\n")
     check_fair(files)
+    if not library:
+        check_test_inputs(files)
     return commit, files
+
+
+def check_test_inputs(files):
+    """Check the portable suite's literal input lists without running CMake.
+
+    Keep authorization separate. A new test named by CMake is not itself
+    permission to include arbitrary files in a public kit.
+    """
+    text = files["cmake/StrategyLab.cmake"].decode("utf8")
+    search = re.findall(r"\bset\(\s*search_only\s+([^)]+)\)", text)
+    suite = re.findall(r"\bforeach\(\s*test\s+IN\s+ITEMS\s+\$\{search_only\}\s+([^)]+)\)", text)
+    check(len(search) == len(suite) == 1, "unrecognized StrategyLab test list")
+    names = search[0].split() + suite[0].split()
+    check(len(names) == len(set(names)) and all(re.fullmatch(r"[a-z0-9-]+", n) for n in names),
+          "invalid portable test name")
+    required = {"tests/" + n.replace("-", "_") + "_test.cpp" for n in names}
+    required.update(re.findall(r'/(tests/[a-z0-9_]+\.(?:py|cpp))"', text))
+    unknown = required - INCLUDE - ADDITIONAL_TESTS
+    check(not unknown, f"unapproved portable tests {sorted(unknown)}")
+    check(required <= files.keys(), f"missing portable tests {sorted(required - files.keys())}")
+    check(not ((ADDITIONAL_TESTS & files.keys()) - required), "orphaned portable test")
 
 
 def check_fair(files):
@@ -101,6 +126,8 @@ def verify(folder):
         files[name] = path.read_bytes()
         check(sha256(files[name]).hexdigest() == digest, "changed source " + name)
     check_fair(files)
+    if doc["format"] == 1:
+        check_test_inputs(files)
     if doc["format"] == 2:
         components, expected = select(files, doc["components"])
         check(components == doc["components"] and expected == files, "invalid library contents")

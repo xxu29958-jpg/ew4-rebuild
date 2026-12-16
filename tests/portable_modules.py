@@ -13,6 +13,29 @@ sys.path.insert(0, str(ROOT / "tools"))
 from strategy_modules import closure, local_cpp, local_py, select  # noqa: E402
 
 
+def suite_cases():
+    from export_strategy_lab import ADDITIONAL_TESTS, INCLUDE, check_test_inputs
+    cmake = "cmake/StrategyLab.cmake"
+    files = {name: b"" for name in INCLUDE | ADDITIONAL_TESTS if (ROOT / name).is_file()}
+    files[cmake] = (ROOT / cmake).read_bytes()
+    check_test_inputs(files)
+    stripped = dict(files)
+    del stripped["tests/shared_draw_test.cpp"]
+    old = dict(stripped)
+    old[cmake] = old[cmake].replace(b" shared-draw ", b" ")
+    check_test_inputs(old)  # A previously issued kit has no such registration.
+    for broken in (stripped,
+                   {**files, cmake: old[cmake]},
+                   {**files, cmake: files[cmake].replace(b"shared-draw", b"undisclosed-test")},
+                   {**files, cmake: files[cmake].replace(b"shared-draw", b"${variable}")},
+                   {**files, cmake: files[cmake].replace(b"portable_computation.py", b"unapproved.py")}):
+        try:
+            check_test_inputs(broken)
+        except ValueError:
+            continue
+        raise AssertionError("unsafe or incomplete portable test list accepted")
+
+
 def cases():
     for parse, bad in (
             (local_cpp, ['#include "../rules/private.hpp"', '# include <rules/types.hpp>',
@@ -110,6 +133,7 @@ def main():
     args = parser.parse_args()
     cases()
     subset_cases()
+    suite_cases()
     with tempfile.TemporaryDirectory(prefix="strategy modules ") as temp:
         directory = Path(temp)
         report = {name: check(ROOT / "src" / name, args, directory) for name in ("algorithms", "search")}
