@@ -9,6 +9,7 @@
 #include "rules/battle_turn.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/combat_inputs.hpp"
+#include "rules/country_turn.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/headquarters.hpp"
 #include "rules/morale.hpp"
@@ -17,6 +18,7 @@
 #include "rules/platform_random.hpp"
 #include "rules/strategy_random.hpp"
 #include "rules/territory.hpp"
+#include "rules/unit_turn.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_reachability.hpp"
@@ -1630,6 +1632,153 @@ void test_blitz_entry(const CombatDefinitions& defs) {
         }
     }
     check(!mismatches, "Simulated blitz entered an unreachable site or missed a legal occupation");
+}
+
+// Opponents reset before their next theater settlement. Friendly continuations
+// use the supplied branch until the intervening settlement can be modeled.
+void test_conditional_turn_refresh(const CombatDefinitions& base) {
+    using namespace oep_detail;
+    struct Case {
+        int type;
+        OrdnanceId gear;
+        int isolation;
+        int budget;
+    };
+    constexpr Case cases[]{
+        {3, OrdnanceId::none, 0, 3},
+        {3, OrdnanceId::gribeauval_carriage, 0, 4},
+        {3, OrdnanceId::gribeauval_carriage, 2, 3},
+        {3, OrdnanceId::none, 3, 1},
+        {3, OrdnanceId::none, 4, 1},
+        {4, OrdnanceId::copper_sheathing, 1, 4},
+        {4, OrdnanceId::copper_sheathing, 4, 1},
+    };
+    for (const auto& c : cases) {
+        auto defs = base;
+        defs.armies[c.type].movement = 3;
+        auto tb = make_board(9, 5, true);
+        auto& b = tb.pos;
+        const bool ship = defs.armies[c.type].category == ArmyCategory::navy;
+        for (int i = 0; i < 45; ++i)
+            b.tiles[i].terrain_id = ((i >= 12 && i <= 15) == ship) ? 1 : 0;
+        b.tiles[12].unit = make_unit(b, defs, c.type, 100);
+        b.tiles[15].unit = make_unit(b, defs, c.type, 100);
+        auto& mover = *b.tiles[12].unit;
+        mover.equipment = c.gear;
+        mover.turns_isolated = c.isolation;
+        mover.movement = 1;
+        const std::vector<std::uint8_t> vis(b.tiles.size(), 1);
+        const auto original = b;
+        auto refreshed = mover;
+        begin_unit_turn(refreshed, defs, b.countries.at(0), tb.battle.round + 1);
+        check(refreshed.movement == c.budget, "Conditional refresh disagrees with the unit contract");
+        auto destinations = [&](const auto& unit) {
+            auto v = query_movement(b, defs, 12, unit, {0, true, -1, vis}).destinations;
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        auto supplied = mover;
+        supplied.turns_isolated = 0;
+        begin_unit_turn(supplied, defs, b.countries.at(0), tb.battle.round + 1);
+        auto current = destinations(mover);
+        auto future = destinations(refreshed);
+        check(!current.empty() && !future.empty(), "Real corridor must afford a first step");
+        if (!ship) {
+            check((std::find(future.begin(), future.end(), 14) != future.end()) == (c.budget == 4),
+                  "Equipment and isolation decide the far stop");
+        }
+        for (int dst : {13, 14}) {
+            auto actual = tb;
+            actual.pos.tiles[12].unit = refreshed;
+            const auto moved = execute_movement(actual.pos, defs, 0, 12, dst, actual.battle,
+                                                actual.battle_rng, actual.platform_rng);
+            const bool reachable = std::find(future.begin(), future.end(), dst) != future.end();
+            check(reachable == (moved.status == MovementStatus::applied), "Unit reset and settlement disagree");
+        }
+        for (int observer : {0, 1}) {
+            for (bool active : {false, true}) {
+                const CandidateDecision scope(observer, active);
+                const auto scan = scan_board_tactically(b, defs, observer, tb.bounds, vis, nullptr);
+                const auto tiers = classify_unit_tiers_with_scan(b, defs, observer, tb.bounds, nullptr, vis, scan);
+                ClusterContext ctx{};
+                check(build_cluster_context(b, defs, observer, tb.bounds, nullptr, vis, scan, tiers,
+                                            observer ? 15 : 12, false, {}, ctx), "Expected a visible corridor");
+                const auto& st = ctx.initial_state;
+                check(st.friendly_count == 1 && st.enemy_count == 1, "Expected both parties to be represented");
+                auto u = observer ? st.enemies[0] : st.friendlies[0];
+                check(u.movement == mover.movement, "Never refresh the current turn in advance");
+                const auto& next = observer ? refreshed : supplied;
+                check(u.max_movement == (active && CandidateDecision::built ? next.movement : 3),
+                      "Projected next-turn allowance disagrees with the observed unit reset");
+                if (!ctx.theater_rollout) continue;
+                auto projected = [&] {
+                    std::array<std::int8_t, kMaxClusterTiles> vacant{};
+                    int n = sim_reachable_vacant_tiles(ctx, st, u, observer ? 2 : 1, vacant);
+                    std::vector<int> result;
+                    for (int i = 0; i < n; ++i) result.push_back(st.tiles[vacant[i]].world_tile);
+                    std::sort(result.begin(), result.end());
+                    return result;
+                };
+                check(projected() == current, "Upcoming reset changed a current legal stop");
+                u.movement = u.max_movement;
+                check(projected() == destinations(next), "Projection after reset disagrees with legal stops");
+            }
+        }
+        check(b == original, "Conditional projection changed a live formation");
+    }
+}
+
+// A visible formation two turns out of supply has not settled a third time
+// when it next becomes active. Affordability changes before the first shot.
+void test_theater_reset_phase(const CombatDefinitions& base) {
+    using namespace oep_detail;
+    if (!CandidateDecision::built) return;
+    auto defs = base;
+    defs.armies[4].movement = 3;
+    auto tb = make_board(11, 5, true);
+    auto& b = tb.pos;
+    for (int t = 24; t <= 28; ++t) b.tiles[t].terrain_id = 1;
+    constexpr int source = 28, other = 24, farther = 25, nearer = 26;
+    b.tiles[source].unit = make_unit(b, defs, 4, 100);
+    b.tiles[other].unit = make_unit(b, defs, 4, 100);
+    b.tiles[source].unit->turns_isolated = 2;
+    b.tiles[source].unit->movement = 0;
+    auto later = b;
+    const CandidateDecision active(0, true);
+    begin_country_turn(later, defs, 1, tb.battle.round);
+    const auto& reset = later.tiles[source].unit.value();
+    check(reset.turns_isolated == 2 && reset.movement == 2, "An opponent must not settle twice at turn start");
+    std::vector<std::uint8_t> vis(b.tiles.size(), 1);
+    const auto actual = query_movement(later, defs, source, {1, true, -1, vis});
+    check(actual.path_to(farther).empty() && !actual.path_to(nearer).empty(), "Ship cannot afford a third step");
+    auto project = [&](const CombatSnapshot& root) {
+        const auto scan = scan_board_tactically(root, defs, 0, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(root, defs, 0, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(root, defs, 0, tb.bounds, nullptr, vis, scan, tiers,
+                                    other, false, {}, ctx), "Ship should have an opponent");
+        return ctx;
+    };
+    auto ctx = project(b);
+    auto& st = ctx.initial_state;
+    check(st.enemy_count == 1 && st.enemies[0].max_movement == reset.movement, "Expired movement in a reply");
+    check(ply2_has_active_threat(ctx, st), "Potentially relevant reply was filtered out");
+    LocalClusterState reply{};
+    (void)simulate_ply2_opponent_turn(ctx, st, reply);
+    check(reply.enemies[0].tile_idx != ctx.tile_map.find(farther), "Forecast used an unaffordable stop");
+    // Hidden outsiders do not contribute a fresh isolation reading.
+    auto hidden = b;
+    vis[29] = 0;
+    hidden.tiles[29].terrain_id = 1;
+    b.tiles[29].terrain_id = 1;
+    hidden.tiles[29].unit = make_unit(hidden, defs, 4, 100);
+    hidden.tiles[29].unit->equipment = OrdnanceId::copper_sheathing;
+    hidden.tiles[29].unit->turns_isolated = 4;
+    check(project(b).initial_state == project(hidden).initial_state, "Hidden ship influenced the projected reset");
+    finish_country_turn(later, defs, 1, tb.battle_rng);
+    check(later.tiles[source].unit->turns_isolated == 3, "Unavailable supply must settle at turn end");
+    begin_country_turn(later, defs, 1, tb.battle.round + 1);
+    check(later.tiles[source].unit->movement == 1, "A later observation must reflect the new isolation");
 }
 
 // A short, fully observed corridor. Both projections of the same actor must
@@ -3577,6 +3726,8 @@ int main() {
     if (CandidateDecision::built) run("test_clear_then_blitz", [&] { test_clear_then_blitz(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
+    run("test_theater_reset_phase", [&] { test_theater_reset_phase(defs); });
+    run("test_conditional_turn_refresh", [&] { test_conditional_turn_refresh(defs); });
     run("test_rebuild_local_view", [&] { test_rebuild_local_view(defs); });
     if (CandidateDecision::built) run("test_local_arrival", [&] { test_local_arrival(defs); });
     if (CandidateDecision::built) run("test_local_affiliations", [&] { test_local_affiliations(defs); });

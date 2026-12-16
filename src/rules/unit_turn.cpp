@@ -104,11 +104,16 @@ void restore_unit_strength(CombatUnitSnapshot& unit, std::int32_t amount) {
     unit.strength = std::min(add_word(unit.strength,amount),unit.maximum_strength);
 }
 
-std::int32_t refreshed_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions) {
+std::int32_t supplied_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions) {
     auto movement = definitions.armies.at(unit.definition_index).movement;
     if (movement > 0 && (unit.equipment == OrdnanceId::gribeauval_carriage ||
                          unit.equipment == OrdnanceId::copper_sheathing)) ++movement;
     if (movement > 0) movement = add_word(movement, commander_movement_bonus(unit, definitions));
+    return movement;
+}
+
+std::int32_t refreshed_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions) {
+    auto movement = supplied_movement(unit, definitions);
     if (unit.turns_isolated >= 2 && movement > 1)
         movement = std::max(1, movement - std::min(unit.turns_isolated - 1, 3));
     return movement;

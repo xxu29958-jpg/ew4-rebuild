@@ -13,6 +13,9 @@ std::int32_t station_supply(const CombatSnapshot& position, const CombatTileSnap
                             const CombatDefinitions& definitions);
 std::int32_t commander_nobility_recovery(std::int32_t rank);
 std::int32_t commander_movement_bonus(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
+// Unit allowance before isolation. A conditional forecast only: a formation
+// ending its own theater turn may still lose supply before its next reset.
+std::int32_t supplied_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
 std::int32_t refreshed_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
 void restore_unit_strength(CombatUnitSnapshot& unit, std::int32_t amount);
 

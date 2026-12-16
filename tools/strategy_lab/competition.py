@@ -176,3 +176,74 @@ def compare_versions(prior_control: Decision, prior_treatment: Decision,
         (a.winner.key != c.winner.key, b.winner.key != d.winner.key),
         old != new, (bool(old), bool(new)),
     )
+
+
+@dataclass(frozen=True)
+class ScoredPool:
+    """Finite support for evaluation at one root, in the caller's tie order.
+
+    The scope must bind state, actor, observation, rule version, common units,
+    random input and budget. The two score columns may use different forecasts
+    of the same objective. Include complete policies, not partial actions.
+    """
+    scope: Hashable
+    keys: Tuple[Hashable, ...]
+    chosen: Hashable
+
+
+@dataclass(frozen=True)
+class CrossedValues:
+    """Maxima are indexed by pool then evaluator. Costs are in score units."""
+    maxima: Tuple[Tuple[int, int], Tuple[int, int]]
+    winners: tuple
+    selected: Tuple[int, int]
+    regrets: Tuple[int, int]
+
+    @property
+    def revaluation(self) -> int:
+        return self.maxima[0][1] - self.maxima[0][0]
+
+    @property
+    def support_change(self) -> int:
+        return self.maxima[1][1] - self.maxima[0][1]
+
+    @property
+    def interaction(self) -> int:
+        # Difference between the two orders of attribution.
+        return self.support_change - (self.maxima[1][0] - self.maxima[0][0])
+
+    @property
+    def selected_change(self) -> int:
+        return self.revaluation + self.support_change + self.regrets[0] - self.regrets[1]
+
+
+def crossed_values(before: ScoredPool, after: ScoredPool,
+                   scores: Iterable[Tuple[Hashable, int, int]]) -> CrossedValues:
+    """Cross two recorded pools with both scores of every identity in their union.
+
+    This is a retrospective audit. Charge any missing evaluations separately.
+    No implicit zero or imputed value is valid for a missing counterfactual.
+    A maximum here refers only to a measured set, never all feasible actions.
+    """
+    if before.scope is None or before.scope != after.scope:
+        raise ValueError("different comparison scopes")
+    union = set()
+    for pool in (before, after):
+        if (type(pool.keys) is not tuple or pool.chosen is None or pool.chosen not in pool.keys
+                or None in pool.keys or len(set(pool.keys)) != len(pool.keys)):
+            raise ValueError("missing decision or ambiguous support")
+        union.update(pool.keys)
+    values = {}
+    for key, old, new in scores:
+        if key not in union or key in values or type(old) is not int or type(new) is not int:
+            raise ValueError("unexpected, duplicate or non-integer measurement")
+        values[key] = (old, new)
+    if len(values) != len(union):
+        raise ValueError("incomplete comparison")
+    pools = (before, after)
+    best = tuple(tuple(max(values[k][j] for k in pool.keys) for j in range(2)) for pool in pools)
+    ties = tuple(tuple(tuple(k for k in pool.keys if values[k][j] == best[i][j])
+                       for j in range(2)) for i, pool in enumerate(pools))
+    selected = (values[before.chosen][0], values[after.chosen][1])
+    gaps = (best[0][0] - selected[0], best[1][1] - selected[1])
+    return CrossedValues(best, ties, selected, gaps)

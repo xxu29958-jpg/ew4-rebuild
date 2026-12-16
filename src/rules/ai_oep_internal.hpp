@@ -155,7 +155,7 @@ struct SimUnit {
     std::int16_t strength = 0;
     std::int16_t max_strength = 100;
     std::int16_t movement = 0;
-    std::int16_t max_movement = 0;
+    std::int16_t max_movement = 0; // Projected reset, conditional on supply for our own continuation.
     std::int8_t morale = 0;
     std::int8_t base_morale = 0;
     std::int8_t morale_duration = 0;
@@ -197,6 +197,7 @@ struct SimUnit {
     float country_defense_bonus = 0.0f;
     std::int8_t turns_isolated = 0;
     std::int8_t behavior = 0;
+    std::int16_t reference_movement = 0; // Nominal range used to build the original action menu.
 };
 
 struct StaticAlly {
@@ -663,6 +664,7 @@ int estimate_move_hex_radius(const CombatSnapshot& board, const CombatDefinition
                              int tile, const CombatUnitSnapshot& unit) noexcept;
 int equipment_bonus_safe(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
                          int function, std::optional<ArmyCategory> target);
+// Nominal profile for geometric heuristics (including G). Not a turn settlement.
 int unit_max_movement_value(const CombatDefinitions& defs, const CombatUnitSnapshot& unit);
 BoardTacticalScan scan_board_tactically(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                         int country, AiSearchBounds bounds, std::span<const std::uint8_t> vis,
@@ -734,7 +736,7 @@ void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g, const Lo
 // --- ai_oep_cluster.cpp ---
 SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs, int world_tile,
                       std::int8_t local_idx, const CombatUnitSnapshot& u, int owner_country,
-                      bool is_friendly_side, bool garrison_reserved);
+                      bool is_friendly_side, bool garrison_reserved, bool theater_rollout = false);
 void build_unit_portfolio(ClusterContext& ctx, int u_slot, const CombatSnapshot& position,
                           const CombatDefinitions& definitions, int country,
                           std::span<const std::uint8_t> vis, int max_actions,

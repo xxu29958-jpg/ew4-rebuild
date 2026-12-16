@@ -555,7 +555,8 @@ bool build_cluster_context(const CombatSnapshot& position,
             ctx.mission_weight = std::min(1.8f, ctx.mission_weight + 0.4f);
         }
         st.friendlies[static_cast<std::size_t>(slot)] =
-            make_sim_unit(position, definitions, cls.tile, li, u, country, true, cls.is_garrison_reserved);
+            make_sim_unit(position, definitions, cls.tile, li, u, country, true, cls.is_garrison_reserved,
+                          ctx.theater_rollout);
         const auto category = st.friendlies[static_cast<std::size_t>(slot)].category;
         if (category != ArmyCategory::navy && category != ArmyCategory::fort && cls.can_move) ctx.has_assault_corps = true;
         st.tiles[static_cast<std::size_t>(li)].occupant_side = 1;
@@ -589,7 +590,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         ctx.enemy_turn[slot] = ctx.theater_rollout
             ? (offset > 0 ? offset : offset + static_cast<int>(position.countries.size())) : 0;
         st.enemies[static_cast<std::size_t>(slot)] =
-            make_sim_unit(position, definitions, ew, li, *cell.unit, mover, false, false);
+            make_sim_unit(position, definitions, ew, li, *cell.unit, mover, false, false, ctx.theater_rollout);
         st.tiles[static_cast<std::size_t>(li)].occupant_side = 2;
         st.tiles[static_cast<std::size_t>(li)].occupant_slot = static_cast<std::int8_t>(slot);
     }
@@ -619,7 +620,8 @@ bool build_cluster_context(const CombatSnapshot& position,
             if (fc == country && commands_unit(position, country, t.world_tile) &&
                 st.spent_friendly_count < kMaxClusterSpentFriendly && u.strength > 0) {
                 st.spent_friendlies[static_cast<std::size_t>(st.spent_friendly_count++)] =
-                    make_sim_unit(position, definitions, t.world_tile, static_cast<std::int8_t>(i), u, country, true, false);
+                    make_sim_unit(position, definitions, t.world_tile, static_cast<std::int8_t>(i), u, country,
+                                  true, false, ctx.theater_rollout);
             }
         } else if (definitions.ai_ablation.operator_trial.static_foes(country) &&
                    countries_hostile(position, country, fc)) {

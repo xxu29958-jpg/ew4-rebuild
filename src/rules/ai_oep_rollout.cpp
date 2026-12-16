@@ -341,7 +341,9 @@ bool ply2_has_active_threat(const ClusterContext& ctx, const LocalClusterState& 
         const auto& eu = s1.enemies[static_cast<std::size_t>(e)];
         if (!eu.alive || eu.tile_idx < 0 || eu.morale == -3) continue;
         const int e_world = s1.tiles[static_cast<std::size_t>(eu.tile_idx)].world_tile;
-        const int reach = (eu.max_movement > 0 ? std::max(1, (static_cast<int>(eu.max_movement) + 1) / 2) : 0) +
+        // A temporary slowdown must not suppress an existing reply review.
+        const int budget = std::max(eu.reference_movement, eu.max_movement);
+        const int reach = (budget > 0 ? std::max(1, (budget + 1) / 2) : 0) +
                           static_cast<int>(eu.max_range) + 1;
         for (int f = 0; f < s1.friendly_count; ++f) {
             const auto& fu = s1.friendlies[static_cast<std::size_t>(f)];

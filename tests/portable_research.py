@@ -86,6 +86,31 @@ def study(root, mode):
     return golden
 
 
+def pool_changes():
+    from dataclasses import replace
+    from strategy_lab.competition import ScoredPool, crossed_values
+
+    a = ScoredPool(("one view", 96), ("stay", "late", "hold"), "stay")
+    b = replace(a, keys=("late", "first"), chosen="first")
+    rows = [("stay", 30, 30), ("hold", 30, 41), ("late", 20, 25), ("first", 50, 27)]
+    c = crossed_values(a, b, reversed(rows))
+    require(c.maxima == ((30, 41), (50, 27)) and c.winners[0][0] == ("stay", "hold"))
+    require((c.revaluation, c.support_change, c.interaction, c.selected_change) == (11, -14, -34, -3))
+    v = crossed_values(replace(a, chosen="late"), replace(b, chosen="late"), rows)
+    require(v.regrets == (10, 2) and v.selected_change == 5)
+    # With only one axis known even the sign of the other can change.
+    reject(lambda: crossed_values(a, b, rows[:-1]))
+    reject(lambda: crossed_values(a, b, rows + [rows[0]]))
+    reject(lambda: crossed_values(a, b, rows + [("other", 1, 2)]))
+    reject(lambda: crossed_values(a, b, rows[:-1] + [("first", False, 1)]))
+    reject(lambda: crossed_values(a, b, rows[:-1] + [("first", 1, None)]))
+    reject(lambda: crossed_values(a, replace(b, scope=("one view", 97)), rows))
+    reject(lambda: crossed_values(a, replace(b, chosen="gone"), rows))
+    reject(lambda: crossed_values(a, replace(b, keys=("first", "first")), rows))
+    d = crossed_values(a, b, [(k, -2**80, -2**80) for k, _, _ in rows])
+    require(d.selected_change == 0 and d.winners[1][0] == b.keys)
+
+
 def comparisons():
     from dataclasses import replace
     from strategy_lab.competition import Decision, DrawContrast, Entry, compare_versions
@@ -257,6 +282,7 @@ def slices():
 def main():
     slices()
     comparisons()
+    pool_changes()
     paths()
     with tempfile.TemporaryDirectory() as d:
         a = study(Path(d), "grid2d")

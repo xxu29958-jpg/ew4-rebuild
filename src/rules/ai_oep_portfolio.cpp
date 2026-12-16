@@ -30,7 +30,7 @@ namespace ew4::rules::oep_detail {
 SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs,
                       int world_tile, std::int8_t local_idx,
                       const CombatUnitSnapshot& u, int owner_country,
-                      bool is_friendly_side, bool garrison_reserved) {
+                      bool is_friendly_side, bool garrison_reserved, bool theater_rollout) {
     SimUnit su{};
     const auto& army = defs.armies.at(u.definition_index);
     const std::size_t cat_idx = static_cast<std::size_t>(army.category);
@@ -39,7 +39,15 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
     su.strength = static_cast<std::int16_t>(std::clamp(u.strength, 0, 32000));
     su.max_strength = static_cast<std::int16_t>(std::clamp(std::max(1, u.maximum_strength), 1, 32000));
     su.movement = static_cast<std::int16_t>(std::clamp(u.movement, 0, 120));
-    su.max_movement = static_cast<std::int16_t>(std::clamp(unit_max_movement_value(defs, u), 0, 120));
+    su.reference_movement = static_cast<std::int16_t>(std::clamp(unit_max_movement_value(defs, u), 0, 120));
+    su.max_movement = su.reference_movement;
+    if (theater_rollout) {
+        // Theater supply settles at each actor's own turn END. The observed
+        // opponent resets first. Our own pending settlement is not known,
+        // so keep the supplied continuation conditional on receiving supply.
+        const int reset = is_friendly_side ? supplied_movement(u, defs) : refreshed_movement(u, defs);
+        su.max_movement = static_cast<std::int16_t>(std::clamp(reset, 0, 120));
+    }
     su.morale = static_cast<std::int8_t>(std::clamp(u.morale, -3, 3));
     su.base_morale = static_cast<std::int8_t>(std::clamp(u.base_morale, -3, 3));
     su.morale_duration = static_cast<std::int8_t>(std::clamp(u.morale_duration, 0, 10));
@@ -403,8 +411,8 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     }
 
     const auto enemy_threat_reach = [](const SimUnit& eu) -> int {
-        const int mv_hex = (eu.max_movement > 0 && eu.category != ArmyCategory::fort)
-            ? std::max(1, (static_cast<int>(eu.max_movement) + 1) / 2)
+        const int mv_hex = (eu.reference_movement > 0 && eu.category != ArmyCategory::fort)
+            ? std::max(1, (static_cast<int>(eu.reference_movement) + 1) / 2)
             : 0;
         return std::max(2, mv_hex + static_cast<int>(eu.max_range));
     };
