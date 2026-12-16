@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>96 节点下的候选机会 · Warflag</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4ec;color:#172f34;font:16px/1.6 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+:root{--rule:#d1d9d2;--ink:#15363a;--jade:#11685e;--rust:#a33c23;--dull:#546869;--slate:#50697a;--paper:#fffef9;--mint:#e1f2e9}
+main{max-width:1104px;margin:auto;padding:0 30px 40px}nav{display:flex;align-items:center;justify-content:space-between;padding:20px 0 16px;border-bottom:1px solid #adbbb3;font-size:.8rem;font-weight:bold;letter-spacing:.09em}
+nav b{font:700 20px/1 Georgia,serif;letter-spacing:.06em}header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:26px;align-items:center;padding:28px 0 25px}h1,h2,p,ul{margin:0}h1{font:700 clamp(25px,3vw,38px)/1.3 "STZhongsong","SimSun",serif;letter-spacing:.015em}
+h2{font-size:20px;line-height:1.35}p{line-height:1.7}header p{color:var(--dull);margin-top:10px;max-width:42em;font-size:15px}
+.big{text-align:right;color:var(--jade);font-size:14px}.big strong{display:block;color:var(--ink);font:bold 32px/1.4 Georgia,serif;letter-spacing:.02em}
+button,select{color:var(--ink);border:1px solid #a7b8af;background:var(--paper);font:inherit;font-size:14px;min-height:42px;padding:6px 14px;border-radius:6px;cursor:pointer;max-width:100%}
+button:hover:not(:disabled),select:hover{background:var(--mint)}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #d8893d;outline-offset:3px}
+button:disabled{cursor:default;color:#879390;background:#f4f5ef;border-color:var(--rule)}
+.control{display:grid;grid-template-columns:minmax(200px,1fr) minmax(220px,1.3fr) auto;gap:12px;align-items:end}
+label,.label{display:block;color:var(--dull);font-size:13px;font-weight:bold}label select{display:block;font-weight:500;width:100%;margin-top:4px}
+#pager{display:flex;align-items:center;gap:8px}#pager output{width:83px;text-align:center;font-size:14px}
+#examples{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:14px 0 22px}#examples button{font-size:13px;font-weight:bold;padding:5px 10px;min-height:34px;border-radius:40px}
+#examples .current{border-color:var(--jade);color:var(--jade);background:var(--mint)}#examples button:hover{border-color:var(--jade)}
+.case{border-radius:12px;border:1px solid var(--rule);overflow:hidden;background:var(--paper)}
+.top{display:flex;gap:22px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;padding:18px 22px 14px}
+.muted,small{font-size:13px;color:var(--dull)}.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 20px}
+.arm{border:1px solid var(--rule);border-radius:8px;padding:13px 15px;color:var(--ink);line-height:1.4;min-height:106px;text-align:left;position:relative}
+.arm.here{background:var(--ink);color:white;border-color:var(--ink)}button.arm.here:hover{background:#204c4e}.arm.here:after{content:"查看中";position:absolute;top:12px;right:12px;font-size:11px;opacity:.85}
+.arm b{display:block;font-size:15px}.arm .count{display:block;font-size:21px;margin:9px 0 5px;font-weight:bold}.arm span:last-child{font-size:13px}.arm:disabled span{display:block;margin-top:14px}
+#explain{margin:18px 0 0;padding:13px 22px;background:#eaf1ec;color:var(--ink);font-size:15px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+#explain.bad{color:#8c2918;background:#f9ebe3}
+.section{padding:20px 22px}.meter{display:flex;border-radius:3px;background:#eeeee6;height:16px;margin:10px 0;overflow:hidden}
+.screen{background:#7b8c9c}.deep{background:#4f707f}.finals{background:var(--jade)}.open{background:repeating-linear-gradient(115deg,#e9b390 0,#e9b390 4px,#b5522b 4px,#b5522b 6px)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}.legend span{font-size:13px}.swatch{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
+.line{display:flex;align-items:center;gap:8px 14px;justify-content:space-between;flex-wrap:wrap}.title{font-size:17px;font-weight:700}
+#chart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;border-top:1px solid var(--rule)}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:14px}td,th{border-bottom:1px solid #e0e5df;padding:7px 5px;line-height:1.5}th{text-align:right;color:var(--dull);font-size:13px;font-weight:500}td:first-child,th:first-child{text-align:left}
+tbody tr:last-child td{border-bottom:none}.win{background:#e6f3eb;color:#125e56;font-weight:bold}.won{color:var(--jade);font-weight:700}.lost{color:var(--rust);font-weight:bold}.cut{background:#f9eee7}
+details{margin-top:16px;border-top:1px solid var(--rule);padding-top:12px}summary{cursor:pointer;font-weight:bold;color:var(--jade)}
+#rounds .title,#entries .title{margin-bottom:8px}#rounds p,#entries p{margin-top:10px}.mini{margin-top:10px}
+#check{border-top:1px solid var(--rule);line-height:1.7;font-size:14px;padding:18px 22px;background:#f5f7f1}
+footer{padding:24px 0 8px;display:grid;grid-template-columns:1fr 1fr;gap:12px 32px;color:var(--dull);font-size:14px}
+footer strong{color:var(--ink)}footer span{grid-column:1/-1;font-size:12px;border-top:1px solid var(--rule);padding-top:12px}
+@media(max-width:820px){main{padding:0 18px 24px}.control{grid-template-columns:1fr 1fr}#pager{grid-column:1/-1;justify-content:center}#chart{gap:20px;grid-template-columns:1fr}#rounds{border-top:1px solid var(--rule);padding-top:15px}.arm.here:after{display:none}.arm{padding:12px}.big strong{font-size:26px}}
+@media(max-width:600px){body{font-size:15px}main{padding:0 12px 22px}nav{font-size:11px;padding:14px 0}nav b{font-size:16px}header{display:block;padding:20px 0}header p{font-size:14px}.big{margin-top:10px;text-align:left;display:flex;gap:12px;align-items:baseline}.big strong{font-size:21px}.control,.summary{grid-template-columns:1fr;gap:7px}.control{gap:10px}label{display:flex;align-items:center;justify-content:space-between;gap:7px}label select{width:calc(100% - 45px);margin-top:0}#pager{justify-content:space-between}#examples{gap:6px;margin:11px 0 16px}#examples button{font-size:12px;min-height:36px}#examples .label{display:none}h2{font-size:18px}.top{padding:14px 12px;gap:3px}.summary{padding:0 10px}.arm{padding:9px 10px;min-height:60px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px}.arm b{font-size:14px}.arm .count{font-size:15px;margin:0}.arm span:last-child{grid-column:1/-1;font-size:12px;margin:0}.arm:disabled{min-height:44px}.arm:disabled span{margin-top:0}#explain,#check{font-size:14px;padding:12px;margin-top:10px}.section{padding:14px 12px}th,td{padding:6px 3px}th{font-size:12px}td{font-size:13px}footer{display:block}footer p{margin-bottom:12px}footer span{display:block}}
+</style>
+</head>
+<body>
+<main>
+<nav><b>WARFLAG</b> 1805　/　联合决策研究</nav>
+<header><div><h1>省下的节点，给了谁？</h1><p>同一份存档，同一个 96 节点上限。切换计算方式，查看每个方案得到了几次比较，哪些结果进入了决选。</p></div>
+<div class="big">194 个输入的完整决选轮<strong id="totals">916 → 986</strong></div></header>
+<div class="control">
+<label>范围<select id="scope"><option value="all">全部输入</option><option value="extra">增加完整轮</option><option value="wrong">有提前释放对照</option><option value="lost">负对照中访问减少</option><option value="optional">U 参与初评</option><option value="follow">有实令跟踪</option><option value="none">无新增复用</option></select></label>
+<label>原档<select id="record"></select></label>
+<div id="pager"><button id="prev">上一份</button><output id="where"></output><button id="next">下一份</button></div></div>
+<div id="examples"><span class="label">看例子</span><button data-key="play-90">少了一轮</button><button data-key="historical-18">多看三轮的差别</button><button data-key="roots-8">U 一起比较</button><button data-key="roots-2">奥地利的实令</button><button data-key="historical-209">编号有空缺</button></div>
+<article class="case">
+<div class="top"><h2 id="name"></h2><span id="badge" class="muted"></span></div>
+<div class="summary" aria-label="选择计算方式"><button class="arm" id="before"></button><button class="arm" id="ablation"></button><button class="arm" id="after"></button></div>
+<p id="explain" role="status" aria-live="polite"></p>
+<div class="section"><div class="line"><span class="title">本次节点支出</span><b id="spent"></b></div><div class="meter" id="meter"></div><div class="legend" id="legend"></div></div>
+<div id="chart" class="section"><div id="entries"></div><div id="rounds"></div></div>
+<div id="check"></div>
+</article>
+<footer><p><strong>这批输入说明了什么</strong><br>这批档案有 178 种信息摘要，刻意覆盖可复用条件。原有 2,209 项没有减少访问。仅 20 份另做错误释放对照，其中 4 份发生访问挤占，合计少 14 次。不能据此估计自然发生率。</p>
+<p><strong>额外推演也可能改错</strong><br>独立配送规则的 8,192 次配对里有 635 次改选。后续 289 次更好、250 次更差、96 次相同。这里衡量策略机会与后果，未规定任何战术必须胜出。</p>
+<span>离线记录 · 研究版本 @@REV@@ · 编号仅在各自输入内有效 · 数据已嵌入，无需联网</span></footer>
+</main>
+<script id="evidence" type="application/json">@@DATA@@</script>
+<script>
+'use strict';
+const by=id=>document.getElementById(id);
+const {inputs,follow}=JSON.parse(by('evidence').textContent);
+const arms={before:'原版计费',ablation:'提前释放 · 负对照',after:'确定名单后释放'};
+const role={P:'普通',W:'扩宽',U:'U'};
+const origin={play:'试玩',historical:'历史',roots:'专项'};
+const places={gbr:'英国',aus:'奥地利',rus:'俄国',spa:'西班牙',fra:'法国',mhr:'马拉塔',tur:'奥斯曼'};
+const id=r=>r.group+'-'+r.index;
+const turns=new Map(follow.map(t=>[t.key,t]));
+const sum=xs=>xs.reduce((a,b)=>a+b,0);
+const candidate=(v,key)=>v.candidates.find(c=>c[0]===key);
+const lost=r=>r.ablation?r.before.candidates.filter(c=>c[3]>candidate(r.ablation,c[0])[3]):[];
+const filters={all:()=>true,extra:r=>r.after.draws>r.before.draws,wrong:r=>!!r.ablation,lost:r=>lost(r).length>0,optional:r=>r.before.candidates.some(c=>c[1]==='U'),follow:r=>turns.has(id(r)),none:r=>r.forecast===0};
+const title=r=>origin[r.group]+' '+r.index;
+let selected=[],arm='ablation';
+function keyName(r){
+ const t=turns.get(id(r));
+ return title(r)+(t?' · '+(places[t.country]||t.country)+' 第 '+t.turn+' 回合':' · 席位 '+r.seat);
+}
+function row(vals,cls='',tag='td'){
+ return '<tr class="'+cls+'">'+vals.map(v=>'<'+tag+'>'+v+'</'+tag+'>').join('')+'</tr>';
+}
+function table(head,body,name){
+ return '<table aria-label="'+name+'"><thead>'+row(head,'','th')+'</thead><tbody>'+body+'</tbody></table>';
+}
+function describe(r){
+ const t=r[arm], base=r.before;
+ const n=t.draws-base.draws;
+ const extra=n>0?'多完成 '+n+' 轮。':n<0?'比原来少完成 '+(-n)+' 轮。':'完整轮数相同。';
+ const partial=t.panels.some(p=>!p[3]);
+ const witness=lost(r);
+ let s='';
+ if(arm==='before')s='原路径在决选前按实际工作逐项支付。决选中已经能复用局部结果。切到另外两种方式，观察同一笔节省何时参与分配。';
+ else if(arm==='ablation'){
+    const [old,open,credit,draws]=r.released;
+    s='可用余额按原准入口径为 '+old+'。若立即计入省下的 '+credit+'，余额变为 '+open+'。';
+    if(t.finals!==base.finals)s+='越过第三席门槛 '+(3*(draws*5+13))+'，决选从 '+base.finals+' 席变为 '+t.finals+' 席。';
+    else s+='入围人数保持 '+t.finals+'。';
+    s+=extra;
+    if(witness.length)s+='原候选 '+witness.map(c=>'#'+c[0]).join('、')+' 合计少 '+sum(witness.map(c=>c[3]-candidate(t,c[0])[3]))+' 次访问。';
+ }else{
+    s=r.forecast?'深入阶段复用 '+r.forecast+' 步。按原计费进度先定下 '+t.finals+' 个席位，再把实际节省用于后续比较。'+extra:'本次深入没有可证明的重复步骤。计费、候选、决选和选择与原版一致。';
+    if(r.ablation&&t.draws>r.ablation.draws)s+='比提前释放多 '+(t.draws-r.ablation.draws)+' 轮。';
+ }
+ if(t.candidates.some((c,i)=>c[0]!==i))s+='本档编号有空缺。按原编号逐项配对，资料未列出的方案不补造。';
+ if(partial)s+='末轮有方案未完成，整轮不计分。';
+ return s;
+}
+function show(){
+ const r=selected[by('record').selectedIndex];
+ if(!r[arm])arm='after';
+ const base=r.before,t=r[arm],f=turns.get(id(r));
+ by('where').textContent=(by('record').selectedIndex+1)+' / '+selected.length;
+ by('prev').disabled=by('record').selectedIndex===0;
+ by('next').disabled=by('record').selectedIndex+1===selected.length;
+ by('name').textContent=keyName(r);
+ by('badge').textContent=t.candidates.length+' 个方案 · 信息组 '+(r.info+1);
+ for(const b of document.querySelectorAll('[data-key]'))b.classList.toggle('current',b.dataset.key===id(r));
+ for(const [k,label] of Object.entries(arms)){
+    const el=by(k),v=r[k];
+    el.classList.toggle('here',arm===k);el.setAttribute('aria-pressed',String(arm===k));
+    el.disabled=!v;
+    el.innerHTML='<b>'+label+'</b>'+(v?'<span class="count">'+v.finals+' 席 · '+v.draws+' 轮</span><span>用 '+v.paid+' 节点　选 #'+v.choice+'</span>':'<span>此档未做这组试验</span>');
+ }
+ by('explain').textContent=describe(r);
+ by('explain').classList.toggle('bad',arm==='ablation'&&lost(r).length>0);
+ const final=t.events.filter(e=>e[0]===4);
+ const incomplete=final.filter(e=>e[2]>=t.draws);
+ const cut=sum(incomplete.map(e=>e[3]));
+ const buckets=[['screen','初评',t.screen],['deep','深入',t.deep],['finals','完整决选',t.paid-t.screen-t.deep-cut],['open','未完成轮',cut],['','剩余',96-t.paid]];
+ by('spent').textContent=t.paid+' / 96';
+ by('meter').innerHTML=buckets.map(b=>'<i class="'+b[0]+'" style="width:'+b[2]/96*100+'%"></i>').join('');
+ by('legend').innerHTML=buckets.filter(b=>b[2]||b[0]==='').map(([k,label,n])=>'<span><i class="swatch '+k+'"'+(k?'':' style="background:#eeeee6"')+'></i>'+label+' '+n+'</span>').join('');
+ const actual=t.panels.filter(p=>p[0]===4);
+ const seats=final.filter(e=>e[2]===0).map(e=>e[1]);
+ const voting=new Set(t.panels.filter(p=>p[3]).map(p=>p[0]+'-'+p[1]));
+ const data=t.candidates.map(c=>{
+    const diff=c[3]-candidate(base,c[0])[3];
+    const valid=t.events.filter(e=>e[1]===c[0]&&e[6]&&(e[0]===0||voting.has(e[0]+'-'+e[2]))).length;
+    return row(['#'+c[0]+' '+role[c[1]],c[2],c[3],'<span class="'+(diff<0?'lost':diff>0?'won':'')+'">'+(diff>0?'+':'')+diff+'</span>',valid,c[4]===3?c[6]:'—'],c[7]?'win':'');
+ }).join('');
+ by('entries').innerHTML='<div class="title">方案获得的机会</div>'+table(['方案','节点','访问','增减','有效','决选分'],data,'候选机会')+'<p class="muted">增减对照原版访问次数。有效列只计完成初评及共同完成的深入和决选。绿色行是最后选择。横线表示未进决选，保留此前评价。</p>';
+ const details=actual.map(([p,d,n,done])=>{
+    const events=final.filter(e=>e[2]===d);
+    const values=seats.map(i=>{const e=events.find(v=>v[1]===i);return !e?'未开始':e[6]?e[5]:'未完'});
+    return row([d+1,...values,sum(events.map(e=>e[3])),done?'计入':'无票'],!done?'cut':'');
+ }).join('');
+ by('rounds').innerHTML='<div class="title">同一情景下的原始回报</div>'+table(['轮次',...seats.map(i=>'#'+i),'节点','裁决'],details,'逐轮决选')+'<p class="muted">整轮使用同一情景。回报已经包含对应局面的应对结果。最终比较还会考虑风险、费用和原有同分顺序。</p>'+
+ '<details><summary>查看参与计费的原始步骤</summary><div class="mini">'+table(['阶段','轮次','方案','支出','回收','进度'],t.events.map(e=>row([{0:'初评',3:'深入',4:'决选'}[e[0]],e[2]+1,'#'+e[1],e[3],arm==='ablation'?'—':e[9],!e[6]?'未完':e[7]===-1?'完成':'取 #'+e[7]])).join(''),'实际步骤')+'</div><p class="muted">回收只统计用直算验证的局部转移。负对照未开启逐项校验。取自另一方案的整项结果不会变成额外的情景。</p></details>';
+ let s='本档只核对决策，没有继续模拟双方行动。';
+ if(f){
+    s='V'+f.version+' 原档 · 原版与延后释放版核对了 '+f.directives.length+' 条战区指令、'+sum(Object.values(f.own))+' 条己方实令与 '+sum(Object.values(f.others))+' 条后续实令，结果相同。';
+    if(f.decisions)s+='本方直接攻击 '+f.strikes.length+' 次。其他席随后对本方单位发起 '+f.replies.length+' 次直接攻击。双方互攻涉及 '+f.reciprocal.length+' 个对手。';
+    else s+='本方行动结束后由玩家接手。';
+    if(f.first[0]!==f.last[0])s+='参考的最差情景有变化，实际承诺一致。';
+    if(arm==='ablation')s+='提前释放仅做决策对照。';
+ }
+ by('check').textContent=s;
+}
+function reset(key){
+ selected=inputs.filter(filters[by('scope').value]);
+ by('record').replaceChildren(...selected.map(r=>new Option(keyName(r),id(r))));
+ if(selected.some(r=>id(r)===key))by('record').value=key;
+ show();
+}
+for(const option of by('scope').options)option.textContent+=' ('+inputs.filter(filters[option.value]).length+')';
+by('scope').onchange=()=>reset(by('record').value);
+by('record').onchange=show;
+by('prev').onclick=()=>{by('record').selectedIndex--;show()};
+by('next').onclick=()=>{by('record').selectedIndex++;show()};
+for(const k of Object.keys(arms))by(k).onclick=()=>{arm=k;show()};
+for(const b of document.querySelectorAll('[data-key]'))b.onclick=()=>{by('scope').value='all';arm=b.dataset.key==='play-90'?'ablation':'after';reset(b.dataset.key)};
+by('totals').textContent=['before','after'].map(k=>sum(inputs.map(r=>r[k].draws))).join(' → ');
+reset('play-90');
+</script>
+</body>
+</html>
