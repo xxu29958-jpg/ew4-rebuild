@@ -5,6 +5,9 @@
 namespace ew4::rules {
 inline constexpr int theater_land_supply_limit = 8;
 inline constexpr int theater_sea_supply_limit = 16;
+inline constexpr int next_isolation(int previous, bool connected) {
+    return connected ? 0 : previous >= 3 ? 4 : previous + 1;
+}
 inline constexpr std::array field_equipment{OrdnanceId::gribeauval_carriage,OrdnanceId::siege_mortar,
     OrdnanceId::rifled_carbine,OrdnanceId::heavy_cuirass,OrdnanceId::copper_sheathing};
 bool can_develop(const CombatSnapshot& board, int country, int tile, ReformTrack track);

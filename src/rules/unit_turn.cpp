@@ -112,11 +112,14 @@ std::int32_t supplied_movement(const CombatUnitSnapshot& unit, const CombatDefin
     return movement;
 }
 
+std::int32_t movement_after_isolation(std::int32_t allowance, std::int32_t turns_isolated) {
+    if (turns_isolated >= 2 && allowance > 1)
+        return std::max(1, allowance - std::min(turns_isolated - 1, 3));
+    return allowance;
+}
+
 std::int32_t refreshed_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions) {
-    auto movement = supplied_movement(unit, definitions);
-    if (unit.turns_isolated >= 2 && movement > 1)
-        movement = std::max(1, movement - std::min(unit.turns_isolated - 1, 3));
-    return movement;
+    return movement_after_isolation(supplied_movement(unit, definitions), unit.turns_isolated);
 }
 
 UnitTurnRefresh begin_unit_turn(CombatUnitSnapshot& unit, const CombatDefinitions& definitions,

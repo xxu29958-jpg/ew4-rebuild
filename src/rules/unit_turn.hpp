@@ -16,6 +16,7 @@ std::int32_t commander_movement_bonus(const CombatUnitSnapshot& unit, const Comb
 // Unit allowance before isolation. A conditional forecast only: a formation
 // ending its own theater turn may still lose supply before its next reset.
 std::int32_t supplied_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
+std::int32_t movement_after_isolation(std::int32_t allowance, std::int32_t turns_isolated);
 std::int32_t refreshed_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
 void restore_unit_strength(CombatUnitSnapshot& unit, std::int32_t amount);
 

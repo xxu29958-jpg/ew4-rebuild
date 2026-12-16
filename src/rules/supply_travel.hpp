@@ -13,25 +13,40 @@ inline bool working_hub(const CombatTileSnapshot& t, bool dynamic, bool observed
                           (!dynamic || t.construction->durability >= 30)));
 }
 
-inline bool screens(const CombatTileSnapshot& t, const CombatDefinitions& defs) {
-    if (!t.unit || t.unit->morale == -3 || t.unit->fort_cooldown > 0 || t.unit->transported) return false;
+inline bool projects_screen(int morale, int cooldown, bool transported) {
+    return morale != -3 && cooldown <= 0 && !transported;
+}
+
+inline bool screen_range(const CombatTileSnapshot& t, const CombatDefinitions& defs) {
+    if (!t.unit) return false;
     const auto& army = defs.armies.at(t.unit->definition_index);
     return (t.terrain_id == 1 && army.category == ArmyCategory::navy) ||
            (army.minimum_range <= 1 && army.maximum_range >= 1);
 }
 
-// Geometry and port rights only. The destination's effective ownership
-// and fire are separate: a projection may change the former. An unseen
-// open-sea country marker is never consulted for transshipment.
-inline bool permits_crossing(const CombatSnapshot& board, int country,
-                             const CombatTileSnapshot& a, const CombatTileSnapshot& b, int edge) {
+inline bool screens(const CombatTileSnapshot& t, const CombatDefinitions& defs) {
+    return t.unit && projects_screen(t.unit->morale, t.unit->fort_cooldown, t.unit->transported) &&
+           screen_range(t, defs);
+}
+
+// Public physical crossing. No permission to traverse or claim is implied.
+inline bool physical_crossing(const CombatTileSnapshot& a, const CombatTileSnapshot& b, int edge) {
     if (!b.active) return false;
     const bool sea = b.terrain_id == 1, from_sea = a.terrain_id == 1;
     if (sea && (b.sea_blocked_edges & (1u << ((edge + 3) % 6)))) return false;
     if (from_sea && (a.sea_blocked_edges & (1u << edge))) return false;
     if (sea == from_sea) return true;
     const auto& dock = sea ? b : a;
-    if (!dock.construction || dock.construction->type != 3) return false;
+    return dock.construction && dock.construction->type == 3;
+}
+
+// Ownership and fire at the destination are separate. Never consult an
+// open-sea country marker for transshipment.
+inline bool permits_crossing(const CombatSnapshot& board, int country,
+                             const CombatTileSnapshot& a, const CombatTileSnapshot& b, int edge) {
+    if (!physical_crossing(a, b, edge)) return false;
+    if ((a.terrain_id == 1) == (b.terrain_id == 1)) return true;
+    const auto& dock = b.terrain_id == 1 ? b : a;
     if (!uses_theater_diplomacy(board))
         return group_of(board, dock) == board.countries.at(country).relationship_group;
     if constexpr (CandidateDecision::built)

@@ -416,8 +416,8 @@ void occupy_after_blitz(const ClusterContext& ctx, LocalClusterState& state,
 } // namespace
 
 int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterState& s1,
-                                LocalClusterState& s2) noexcept {
-    s2 = s1;
+                                LocalClusterState& s2, SupplyMemo* memo) noexcept {
+    prepare_opponent_state(ctx, s1, s2, memo);
 
     // 1. Refresh surviving enemies for opponent's turn.
     std::array<std::int8_t, kMaxClusterEnemy> enemy_order{};
@@ -819,7 +819,7 @@ void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,
         return search::extend_horizon(base, s1, allow_flex, 0.85, 0.45,
             [&](const auto& first, auto& next) -> std::optional<int> {
                 if (!ply2_has_active_threat(ctx, first)) return {};
-                return simulate_ply2_opponent_turn(ctx, first, next);
+                return simulate_ply2_opponent_turn(ctx, first, next, previous ? &previous->supply : nullptr);
             },
             [&](const auto& next) -> std::optional<int> {
                 if (!ply3_has_continuation_opportunity(ctx, next)) return {};

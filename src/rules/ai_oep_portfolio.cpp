@@ -10,6 +10,7 @@
 #include "rules/damage_formula.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
+#include "rules/field_supply.hpp"
 #include "rules/movement_access.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/unit_turn.hpp"
@@ -43,10 +44,14 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
     su.max_movement = su.reference_movement;
     if (theater_rollout) {
         // Theater supply settles at each actor's own turn END. The observed
-        // opponent resets first. Our own pending settlement is not known,
-        // so keep the supplied continuation conditional on receiving supply.
+        // opponent resets first. Our baseline assumes supply. A disconnection
+        // certificate at the end of ply one can change our future reset.
         const int reset = is_friendly_side ? supplied_movement(u, defs) : refreshed_movement(u, defs);
         su.max_movement = static_cast<std::int16_t>(std::clamp(reset, 0, 120));
+        if (is_friendly_side) {
+            const int lost = movement_after_isolation(reset, next_isolation(u.turns_isolated, false));
+            su.isolated_reset = static_cast<std::int16_t>(std::clamp(lost, 0, 120));
+        }
     }
     su.morale = static_cast<std::int8_t>(std::clamp(u.morale, -3, 3));
     su.base_morale = static_cast<std::int8_t>(std::clamp(u.base_morale, -3, 3));

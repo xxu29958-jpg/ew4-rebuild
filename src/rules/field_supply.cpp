@@ -242,11 +242,8 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
         const int limit = tile.terrain_id == 1 ? sea_limit : land_limit;
         unit.supply_cost = costs[id] <= limit ? costs[id] : -1;
         unit.extended_sea_supply = tile.terrain_id == 1 && unit.supply_cost > land_limit;
-        if (unit.supply_cost < 0) {
-            unit.turns_isolated = std::min(unit.turns_isolated + 1, 4);
-            continue;
-        }
-        unit.turns_isolated = 0;
+        unit.turns_isolated = next_isolation(unit.turns_isolated, unit.supply_cost >= 0);
+        if (unit.supply_cost < 0) continue;
         if (sources[id] < 0) continue;
         if (nation.morale_pressure || (!unit.recovery_requested && (unit.attack_blocked || unit.fort_cooldown > 0))) continue;
         // Units resting on a functioning facility retain the original station recovery.

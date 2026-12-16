@@ -1,6 +1,6 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 27 个 C++20 头文件和 25 个 Python 研究模块。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 33 个 C++20 头文件和 27 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
 
 ## 决策与搜索
 
@@ -13,6 +13,7 @@
 | [search/conditional_table.hpp](../src/search/conditional_table.hpp) | 只读分层表 | [joint-values](../tools/playthrough.cpp) | [values](../examples/dispatch/play.cpp) | [核对](../evidence/ai-coordination-20261212/against153.py) |
 | [search/results.hpp](../src/search/results.hpp) | 候选、访问、阶段、试算记录 | [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) | [planner.hpp](../examples/dispatch/planner.hpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/shared_returns.hpp](../src/search/shared_returns.hpp) | 共用回报的最坏分差、受约束选择与见证 | 共同决选归档 | 配送同一复核 | [双原型](../evidence/ai-coordination-20261212/bounds168.md) |
+| [search/paired_replies.hpp](../src/search/paired_replies.hpp) | 同一情景两路访问复用 | [调度](../src/search/bounded_search.hpp) | [配送树](../examples/dispatch/tree_test.cpp) | [逐层对照](../evidence/ai-coordination-20261212/layers225.md) |
 | [search/paired_bounds.hpp](../src/search/paired_bounds.hpp) | 同一情景内有差值约束的两份方案，含连续证书和整数外界 | [固定共同决选](../evidence/ai-coordination-20261212/paired197.md) | 仅离线，配送与市集 | [独立验算](../tests/paired_bounds_test.cpp) |
 | [search/risk_bounds.hpp](../src/search/risk_bounds.hpp) | 残缺共同样本的上下界 | [归档核对](../evidence/ai-coordination-20261212/ranges144.md) | 无在线调用 | [独立反例](../tests/risk_bounds_test.cpp) |
 | [search/risk.hpp](../src/search/risk.hpp) | 经验分布下尾均值与风险合成 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
@@ -32,6 +33,8 @@
 | [algorithms/mixture.hpp](../src/algorithms/mixture.hpp) | 互斥解释、负观测、来源边缘分布 | [theater_belief](../src/rules/theater_belief.cpp) | [traffic](../examples/dispatch/traffic.cpp) | [配送前向在线，来源追溯离线](../evidence/ai-coordination-20261212/mixture112.md) |
 | [algorithms/graph.hpp](../src/algorithms/graph.hpp) | 连通、可达、半径与有界距离 | [theater_belief_propagation](../src/rules/theater_belief_propagation.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
 | [algorithms/distance_snapshot.hpp](../src/algorithms/distance_snapshot.hpp) | 有界距离的增量变化、可达终点 | 公开可见范围内的单点封闭 | 有向路网时间变化 | [条件复核](../evidence/ai-coordination-20261212/future161.md) |
+| [algorithms/ordered_terms.hpp](../src/algorithms/ordered_terms.hpp) | 按原顺序重组已付的独立分量 | [局部效果](../src/rules/theater_forward_internal.hpp) | [市集](../examples/fair/changes.cpp) | [顺序对照](../tests/shared_draw_test.cpp) |
+| [algorithms/connection.hpp](../src/algorithms/connection.hpp) | 单目标逆向费用上界与未知 | [下次恢复](../src/rules/ai_oep_supply.cpp) | [发货截止](../examples/dispatch/deadline.hpp) | [双域对照](../evidence/ai-coordination-20261212/allowance231.md) |
 | [algorithms/conditional_paths.hpp](../src/algorithms/conditional_paths.hpp) | 按原始条件求最低费用及全部并列末边，区分未求完与不可达 | [通路恢复](../src/rules/supply_projection.cpp) | [配送延误与通行](../evidence/ai-coordination-20261212/compare229.cpp) | [独立夹具](../tests/conditional_paths_test.cpp)和[复核](../evidence/ai-coordination-20261212/links229.md) |
 | [algorithms/partition.hpp](../src/algorithms/partition.hpp) | 带权二中心与局部归属 | [theater_scsa](../src/rules/theater_scsa.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
 | [algorithms/wavefront.hpp](../src/algorithms/wavefront.hpp) | 小整数有向边的反向距离 | [ai_oep_wavefront](../src/rules/ai_oep_wavefront.cpp) | [network](../examples/dispatch/network.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |

@@ -74,6 +74,7 @@ add_library(ew4_rules STATIC
     src/rules/ai_oep_scan.cpp
     src/rules/ai_oep_sim.cpp
     src/rules/ai_oep_rollout.cpp
+    src/rules/ai_oep_supply.cpp
     src/rules/ai_oep_portfolio.cpp
     src/rules/ai_oep_clearance.cpp
     src/rules/ai_oep_cluster.cpp

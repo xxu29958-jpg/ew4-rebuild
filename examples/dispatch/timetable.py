@@ -13,6 +13,31 @@ from transit import N, NETWORKS, RECEIPTS, fields, maps, require, shortest  # no
 from strategy_lab import artifacts, replay  # noqa: E402
 
 
+def deadlines(exe, networks, layouts):
+    """Enumerate all affordable (station, minute) pairs, without a shortest-path routine."""
+    lines, expected = [], []
+    for name, (_, geo) in layouts.items():
+        for i in range(N):
+            ready = [i % 5, (i + 3) % 7]
+            close = [((j + i) * 7) % 19 for j in range(N)]
+            live = {(v, t) for v, t in zip(geo["depots"], ready) if t <= close[v]}
+            for t in range(max(close)):
+                for a, b, ab, ba in geo["links"]:
+                    for u, v, dt in [(a, b, ab), (b, a, ba)]:
+                        if (u, t) in live and t + dt <= close[v]:
+                            live.add((v, t + dt))
+            for to in range(N):
+                lines.append(" ".join(map(str, [name, to, *ready, *close])))
+                expected.append(f"{name}\t{to}\t{int(any(s == to for s, _ in live))}")
+    args = [exe.resolve(), networks, "--deadlines"]
+    actual = subprocess.run(args, text=True, capture_output=True, input="\n".join(lines) + "\n",
+                            check=True, timeout=30).stdout.splitlines()
+    require(expected == actual, "missed a deadline or accepted an impossible delivery")
+    for bad in [lines[0].split()[0], lines[0].rsplit(" ", 1)[0] + " -1", lines[0].rsplit(" ", 1)[0] + " 46"]:
+        result = subprocess.run(args, text=True, capture_output=True, input=bad, timeout=5)
+        require(result.returncode == 1 and not result.stdout, "invalid deadline accepted")
+
+
 def timetable(exe, networks):
     lines = subprocess.run([exe.resolve(), networks], text=True, capture_output=True,
                            timeout=30, check=True).stdout.splitlines()
@@ -25,6 +50,7 @@ def timetable(exe, networks):
         require((name, key, u, v) not in table and len(prices) == 3, "duplicate or incomplete quote")
         table[name, key, u, v] = minutes, shifts, limited, prices
     layouts = maps(networks)
+    deadlines(exe, networks, layouts)
     require(len(table) == N*N*len(layouts), "wrong timetable size")
     for name, (key, geo) in layouts.items():
         minutes = shortest(geo)

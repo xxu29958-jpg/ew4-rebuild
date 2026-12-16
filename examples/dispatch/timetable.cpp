@@ -1,6 +1,7 @@
 // Read-only route and quotation table. The alternative overnight rule is
 // local to this executable. Neither the game nor its planner calls this file.
 #include "rules.hpp"
+#include "deadline.hpp"
 #include "itinerary.hpp"
 
 #include <algorithm>
@@ -111,7 +112,25 @@ void table(const Network& g) {
 } // namespace dispatch
 
 int main(int argc, char** argv) try {
-    if (argc != 2) throw std::invalid_argument("usage: relay_timetable networks.txt");
+    if (argc == 3 && std::string_view(argv[2]) == "--deadlines") {
+        const auto networks = dispatch::read_networks(argv[1]);
+        std::string name;
+        while (std::cin >> name) {
+            const auto found = std::find_if(networks.begin(), networks.end(),
+                [&](const auto& g) { return name == g.name; });
+            if (found == networks.end()) throw std::invalid_argument("unknown network");
+            int to{};
+            dispatch::Deadline query;
+            std::cin >> to >> query.ready[0] >> query.ready[1];
+            for (auto& value : query.close) std::cin >> value;
+            if (!std::cin) throw std::invalid_argument("incomplete deadlines");
+            const bool available = query.available(*found, to);
+            std::cout << name << '\t' << to << '\t' << available << '\n';
+        }
+        if (!std::cin.eof() || !std::cout) throw std::runtime_error("deadline I/O");
+        return 0;
+    }
+    if (argc != 2) throw std::invalid_argument("usage: relay_timetable networks.txt [--deadlines]");
     std::cout << "network\tmap_key\tfrom\tto\tminutes\tshifts\tstations_only\tbill1\tbill2\tbill3\n";
     for (const auto& g : dispatch::read_networks(argv[1])) dispatch::table(g);
     if (!std::cout) throw std::runtime_error("table write");

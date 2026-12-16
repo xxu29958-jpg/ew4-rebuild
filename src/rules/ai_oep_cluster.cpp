@@ -13,6 +13,7 @@
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_surge_entry.hpp"
 #include "rules/unit_turn.hpp"
+#include "rules/supply_travel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -392,6 +393,7 @@ bool build_cluster_context(const CombatSnapshot& position,
             t.terrain_type = static_cast<std::int8_t>(std::clamp(tit->second, 0, 15));
         }
         const bool directly_vis = is_tile_directly_visible(position, vis, world_tile);
+        ctx.observed[idx] = directly_vis;
         // Strictly fog-safe: never read `cell.country` on an unobserved open-sea tile without a port (hidden ship marker).
         if ((directly_vis || cell.terrain_id != 1 || cell.construction) && cell.country) {
             if (*cell.country == country) t.owner_side = 1;
@@ -583,6 +585,8 @@ bool build_cluster_context(const CombatSnapshot& position,
         const auto& cell = position.tiles[static_cast<std::size_t>(ew)];
         if (!cell.unit || !cell.force_country()) continue;
         const int slot = st.enemy_count++;
+        if (ctx.theater_rollout && ctx.observed[li])
+            ctx.screen_range[slot] = supply::screen_range(cell, definitions);
         // The battle cursor advances through contiguous country ordinals.
         // Skipped seats do not change the order of the remaining actors.
         const int mover = *cell.force_country();

@@ -156,6 +156,7 @@ struct SimUnit {
     std::int16_t max_strength = 100;
     std::int16_t movement = 0;
     std::int16_t max_movement = 0; // Projected reset, conditional on supply for our own continuation.
+    std::int16_t isolated_reset = -1; // Our alternative after this turn's settlement, if relevant.
     std::int8_t morale = 0;
     std::int8_t base_morale = 0;
     std::int8_t morale_duration = 0;
@@ -355,6 +356,8 @@ struct LocalEquipmentSupport {
 struct ClusterContext {
     LocalEquipmentSupport support{};
     LocalPassage passage{};
+    std::array<bool, kMaxClusterTiles> observed{};
+    std::array<bool, kMaxClusterEnemy> screen_range{};
     LocalRelations relations{};
     RootPotential root_potential{};
     struct SurgeSeed {
@@ -724,11 +727,26 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
                                     LocalClusterState& out_state) noexcept;
 bool ply2_has_active_threat(const ClusterContext& ctx, const LocalClusterState& s1) noexcept;
 bool ply3_has_continuation_opportunity(const ClusterContext& ctx, const LocalClusterState& s2) noexcept;
+// Decision-local, one entry per endpoint. Keys describe only the
+// optimistic supply network, not a state, action or full settlement.
+struct SupplyMemo {
+    struct Result {
+        std::uint16_t occupied = 0, screens = 0;
+        std::optional<bool> possible;
+    };
+    std::array<Result, kMaxClusterTiles> at{};
+};
+// Pass a fresh ply-one result and a distinct output. The memo belongs
+// exclusively to this decision and its fixed observation.
+void prepare_opponent_state(const ClusterContext& ctx, const LocalClusterState& first,
+                            LocalClusterState& state, SupplyMemo* memo) noexcept;
 int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterState& s1,
-                                LocalClusterState& s2) noexcept;
+                                LocalClusterState& s2, SupplyMemo* memo = nullptr) noexcept;
 int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2,
                                         LeafEndpoints* leaf = nullptr) noexcept;
-using OepContinuation = search::LastContinuation<LocalClusterState, LeafEndpoints>;
+struct OepContinuation : search::LastContinuation<LocalClusterState, LeafEndpoints> {
+    SupplyMemo supply;
+};
 void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g, const LocalClusterState& s1,
                                bool allow_flex, OepClusterDiagnostics* diag,
                                OepContinuation* previous = nullptr) noexcept;

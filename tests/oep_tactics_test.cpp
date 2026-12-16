@@ -19,6 +19,8 @@
 #include "rules/strategy_random.hpp"
 #include "rules/territory.hpp"
 #include "rules/unit_turn.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/supply_travel.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_reachability.hpp"
@@ -1730,6 +1732,123 @@ void test_conditional_turn_refresh(const CombatDefinitions& base) {
 
 // A visible formation two turns out of supply has not settled a third time
 // when it next becomes active. Affordability changes before the first shot.
+void test_first_ply_supply(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    // One eight-step corridor. The last step is affordable exactly when
+    // the enemy on the far bank is no longer projecting a screen.
+    auto tb = make_board(19, 3, true);
+    auto& b = tb.pos;
+    constexpr int depot = 19, end = 27, foe = 28;
+    for (int id = 0; id < b.grid.tile_count(); ++id)
+        b.tiles[id].active = id >= depot && id <= foe;
+    b.tiles[depot].construction = ConstructionSnapshot{0, 1};
+    b.tiles[end].unit = make_unit(b, defs, 0, 100);
+    b.tiles[end].unit->turns_isolated = 2;
+    b.tiles[foe].unit = make_unit(b, defs, 0, 100);
+    check(!supply::screen_range(b.tiles[depot], defs), "Empty hub must not screen");
+    const auto context = [&] {
+        ClusterContext c{};
+        c.board = &b;
+        c.defs = &defs;
+        c.grid = b.grid;
+        c.country = 0;
+        c.theater_rollout = CandidateDecision::built;
+        c.screen_range[0] = supply::screen_range(b.tiles[foe], defs);
+        auto& st = c.initial_state;
+        for (int id = depot; id <= foe; ++id) {
+            const auto slot = static_cast<std::int8_t>(st.tile_count++);
+            c.tile_map.insert(id, slot);
+            c.observed[slot] = true;
+            st.tiles[slot].world_tile = id;
+            st.tiles[slot].owner_side = id == foe ? 2 : 1;
+        }
+        st.friendly_count = st.enemy_count = 1;
+        st.friendlies[0] = make_sim_unit(b, defs, end, 8, *b.tiles[end].unit, 0, true, false, c.theater_rollout);
+        st.enemies[0] = make_sim_unit(b, defs, foe, 9, *b.tiles[foe].unit, 1, false, false, c.theater_rollout);
+        st.tiles[8].occupant_side = 1;
+        st.tiles[9].occupant_side = 2;
+        st.tiles[8].occupant_slot = st.tiles[9].occupant_slot = 0;
+        return c;
+    };
+    auto ctx = context();
+    const auto first = ctx.initial_state;
+    const auto root = b;
+    auto gone = first;
+    gone.enemies[0].alive = false;
+    gone.tiles[9].occupant_side = 0;
+    gone.tiles[9].occupant_slot = -1;
+    LocalClusterState out{};
+    SupplyMemo memo{};
+    const auto query = [&](const LocalClusterState& branch, int expected) {
+        const auto before = branch;
+        prepare_opponent_state(ctx, branch, out, &memo);
+        LocalClusterState fresh{};
+        prepare_opponent_state(ctx, branch, fresh, nullptr);
+        auto desired = branch;
+        if (CandidateDecision::built) desired.friendlies[0].max_movement = static_cast<std::int16_t>(expected);
+        check(out == fresh && fresh == desired && branch == before, "Sibling reused the wrong supply state");
+    };
+    for (bool present : {true, false, false, true}) {
+        auto real = b;
+        if (!present) real.tiles[foe].unit.reset();
+        settle_theater_support(real, defs, 0);
+        const auto& u = real.tiles[end].unit.value();
+        check(u.turns_isolated == (present ? 3 : 0), "Wrong authoritative isolation");
+        real.tiles[foe].unit.reset(); // The response comes too late to change the settlement.
+        begin_country_turn(real, defs, 0, 5);
+        const int actual = real.tiles[end].unit->movement;
+        check(actual == (present ? 2 : 4), "Wrong authoritative reset");
+        query(present ? first : gone, actual);
+    }
+    auto spent = first;
+    spent.friendlies[0].movement = 0;
+    spent.friendlies[0].attack_blocked = true;
+    query(spent, 2);
+    spent.enemies[0].morale = -3;
+    query(spent, 4);
+    spent.enemies[0].morale = 0;
+    spent.enemies[0].fort_cooldown = 1;
+    query(spent, 4);
+    spent.enemies[0].fort_cooldown = 0;
+    spent.enemies[0].transported = true;
+    query(spent, 4);
+    auto stale = first;
+    stale.friendlies[0].tile_idx = -1;
+    query(stale, 4);
+    stale.friendlies[0].tile_idx = 10;
+    query(stale, 4);
+    stale = first;
+    stale.tiles[8].world_tile = -1;
+    query(stale, 4);
+    check(root == b && first == ctx.initial_state, "Projection mutated the root");
+    // A new observation always gets a new memo. Unseen disruptions cannot
+    // be used to exclude paths, including when the unit stands on a port.
+    auto next = [&] { ctx = context(); memo = {}; };
+    b.tiles[depot].industry_disrupted = true;
+    next();
+    query(gone, 2);
+    next();
+    ctx.observed[0] = false;
+    query(gone, 4);
+    b.tiles[depot].industry_disrupted = false;
+    b.tiles[depot+4].fire = 1;
+    next();
+    query(gone, 2);
+    next();
+    ctx.observed[4] = false;
+    query(gone, 4);
+    b.tiles[end].terrain_id = 1;
+    next();
+    query(gone, 2);
+    b.tiles[end].construction = ConstructionSnapshot{3, 1};
+    next();
+    query(gone, 4);
+    b.tiles[end].construction->durability = 29;
+    next();
+    query(gone, 2);
+}
+
+
 void test_theater_reset_phase(const CombatDefinitions& base) {
     using namespace oep_detail;
     if (!CandidateDecision::built) return;
@@ -3726,6 +3845,7 @@ int main() {
     if (CandidateDecision::built) run("test_clear_then_blitz", [&] { test_clear_then_blitz(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
+    run("test_first_ply_supply", [&] { test_first_ply_supply(defs); });
     run("test_theater_reset_phase", [&] { test_theater_reset_phase(defs); });
     run("test_conditional_turn_refresh", [&] { test_conditional_turn_refresh(defs); });
     run("test_rebuild_local_view", [&] { test_rebuild_local_view(defs); });
