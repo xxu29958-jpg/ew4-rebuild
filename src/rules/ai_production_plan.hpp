@@ -7,6 +7,15 @@ namespace ew4::rules {
 enum class AiProductionCategory { land = 0, navy = 33, fortress = 38,
                                   installation = 41, upgrade = 44, transport = 46 };
 
+// For plans returned by production only. Geography determines distance.
+// The account paying for the proposed purchase governs its budget.
+struct ProductionAccount {
+    int site;
+    int sector;
+};
+ProductionAccount production_account(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                     int country, const AiPlan& plan);
+
 // Original production branch, before commander/unit fallback. Planning reads
 // authoritative state and advances only the platform random stream. A proposed
 // card is not a purchase; execution must still apply the card command checks.

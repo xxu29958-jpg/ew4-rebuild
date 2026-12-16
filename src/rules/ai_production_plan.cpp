@@ -14,6 +14,17 @@
 #include <utility>
 
 namespace ew4::rules {
+ProductionAccount production_account(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                     int country, const AiPlan& plan) {
+    // After stepping aside the city is empty. Neither the departing unit
+    // nor its new location pays for the recruit.
+    const bool vacated = plan.kind == AiPlanKind::move_card && definitions.cards.at(plan.card).kind == CardKind::recruit;
+    const int site = vacated ? plan.destination : plan.intermediate;
+    const int sector = CandidateDecision::active(country) && plan.kind == AiPlanKind::card
+        ? card_sector(position, plan.card, site) : site_sector(position, site);
+    return {site, sector};
+}
+
 namespace {
 struct ProductionPlanner {
     const CombatSnapshot& position;

@@ -281,18 +281,41 @@ void test_influence_envelopment_and_fieldworks(const CombatDefinitions& defs) {
         };
         check(site_sector(cross, 11) == 1 && cross.tiles.at(11).unit->command_sector == 0,
               "Fieldworks on a different sector from the builder");
+        const auto integrated = [&]() {
+            const CandidateDecision scope(1, true);
+            return plan(defs);
+        };
+        {
+            const CandidateDecision scope(1, true);
+            const auto account = [&](int card) {
+                return production_account(cross, defs, 1, {card, 11, 11, 11, AiPlanKind::card});
+            };
+            for (const int card : {41, 42, 43, 44, 46}) {
+                const auto charge = account(card);
+                check(charge.site == 11 && charge.sector == (CandidateDecision::built ? card_sector(cross, card, 11) : 1),
+                      "Immediate production must use the account actually charged by that card");
+            }
+            const auto after = production_account(cross, defs, 1, {0, 11, 8, 11, AiPlanKind::move_card});
+            check(after.site == 11 && after.sector == 1 && site_sector(cross, 8) == 0,
+                  "Stepping aside vacates the city before recruitment is charged");
+            const CandidateDecision other(0, true);
+            check(account(41).sector == 1, "A different seat cannot enable the planner's payer check");
+        }
         n.sector_budgets.at(0) = at_floor;
         --n.sector_budgets.at(0).money;
         check(plan(defs) == fw && !plan(trial), "A rich site cannot cover the payer's reserve");
+        check(integrated().has_value() != CandidateDecision::built, "Reserve short by one money at payer");
         op.seat = 0;
         check(plan(trial) == fw, "Payer experiment must be seat-local");
         op.seat = 1;
         n.sector_budgets.at(0) = at_floor;
         --n.sector_budgets.at(0).industry;
         check(!plan(trial), "Both resources must remain above the reserve");
+        check(integrated().has_value() != CandidateDecision::built, "Reserve short by one industry at payer");
         n.sector_budgets.at(0) = at_floor;
         n.sector_budgets.at(1) = {};
         check(!plan(defs) && plan(trial) == fw, "Exact reserve at payer suffices with an empty site budget");
+        check((integrated() == fw) == CandidateDecision::built, "Empty site balance is irrelevant to a funded payer");
         auto same = cross;
         same.geographic_sectors.at(11) = 0;
         check(plan_ai_fieldworks(same, trial, 1, f.bounds, 2) == fw &&

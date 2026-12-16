@@ -539,17 +539,6 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         if (auto surge = plan_surge_continuation({position, definitions, country, battle.round, vis}, bounds, obs))
             return surge;
     }
-    // The departing garrison may cross a sector boundary. Recruitment is
-    // authorized and paid at the city, never at the garrison's next tile.
-    const auto purchase_site = [&](const AiPlan& plan) {
-        return plan.kind == AiPlanKind::move_card && definitions.cards.at(plan.card).kind == CardKind::recruit
-                   ? plan.destination : plan.intermediate;
-    };
-    const auto purchase_sector = [&](const AiPlan& plan, int site) {
-        if (CandidateDecision::active(country) && plan.kind == AiPlanKind::card && plan.card == 46)
-            return card_sector(position, plan.card, site);
-        return site_sector(position, site);
-    };
     const auto reject_fort_purchase = [&](const AiPlan& candidate) {
         if (!position.city_industry || candidate.kind != AiPlanKind::card ||
             definitions.cards.at(candidate.card).kind != CardKind::fortress)
@@ -763,10 +752,10 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
             if (auto plan = plan_ai_production(position, definitions, country, bounds, plan_random, vis)) {
                 bool protect_psec_budget = false;
                 if (world_command && psec_order.target >= 0) {
-                    const int site = purchase_site(*plan);
+                    const auto [site, payer] = production_account(position, definitions, country, *plan);
                     const int dist = position.grid.distance(site, psec_order.target);
-                    const auto site_funds = sector_funds(position, country, purchase_sector(*plan, site));
-                    const bool abundant = site_funds.money >= 420 && site_funds.industry >= 110;
+                    const auto payer_funds = sector_funds(position, country, payer);
+                    const bool abundant = payer_funds.money >= 420 && payer_funds.industry >= 110;
                     protect_psec_budget = !abundant &&
                                           (psec_order.mission == FrontMission::regroup || (dist > 14 && plan->card < 44));
                 }
@@ -923,23 +912,22 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         if (!enhanced) return plan;
         bool protect_budget = false;
         if (directing) {
-            const int site = purchase_site(*plan);
+            const auto [site, payer] = production_account(position, definitions, country, *plan);
             int nearest_target_dist = position.grid.distance(site, order.target);
             FrontMission governing_mission = order.mission;
             if (position.city_industry && !nation.theater_directives.empty()) {
-                const int site_sec = purchase_sector(*plan, site);
-                if (const auto dir_it = nation.theater_directives.find(site_sec);
+                if (const auto dir_it = nation.theater_directives.find(payer);
                     dir_it != nation.theater_directives.end() && dir_it->second.target >= 0) {
                     nearest_target_dist = position.grid.distance(site, dir_it->second.target);
                     governing_mission = dir_it->second.mission;
                 }
             }
             const int max_range = position.city_industry ? 14 : 12;
-            const auto site_funds = position.city_industry
-                ? sector_funds(position, country, purchase_sector(*plan, site))
+            const auto payer_funds = position.city_industry
+                ? sector_funds(position, country, payer)
                 : nation.resources;
             const bool abundant_war_chest =
-                position.city_industry && site_funds.money >= 420 && site_funds.industry >= 110;
+                position.city_industry && payer_funds.money >= 420 && payer_funds.industry >= 110;
             protect_budget = !abundant_war_chest &&
                              (governing_mission == FrontMission::regroup ||
                               (nearest_target_dist > max_range && plan->card < 44));

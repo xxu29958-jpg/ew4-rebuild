@@ -1,5 +1,6 @@
 #include "rules/ai_influence.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/card_action.hpp"
 #include "rules/city_simulation.hpp"
@@ -657,8 +658,9 @@ std::optional<AiPlan> plan_ai_fieldworks(const CombatSnapshot& position, const C
         }
         if (!can_play_card(position, definitions, country, card, tile_id)) continue;
         // Installations 41..43 on occupied tiles are charged to the unit's command.
-        const auto sec = definitions.ai_ablation.operator_trial.field_payer(country)
-            ? u.command_sector : site_sector(position, tile_id);
+        const bool check_payer = CandidateDecision::active(country) ||
+                                 definitions.ai_ablation.operator_trial.field_payer(country);
+        const auto sec = check_payer ? card_sector(position, card, tile_id) : site_sector(position, tile_id);
         const auto price = card_cost(definitions, card, &tile);
         const auto remain = balance_after_card(sector_funds(position, country, sec), card, price);
         if (remain.money < 55 || remain.industry < 25) continue;
