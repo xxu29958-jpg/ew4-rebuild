@@ -279,7 +279,30 @@ def slices():
     reject(lambda: simulate((1,), 3, policy="unknown"))
 
 
+def reuse():
+    from strategy_lab.replay import audit_reuse, ReuseAudit
+
+    # Equal distance, rank and immediate strength can mask a different next budget.
+    offers = [("left", (3, -19, 60), (-1, 3, 4)), ("right", (3, -19, 60), (8, 0, 6)),
+              ("alternative", (3, -19, 60), (8, 0, 6)), ("pending", (3, -19, 60), None)]
+    observations = [("start", *offer) for offer in offers]
+    observations.append(("other", *offers[0]))
+    require(audit_reuse(observations) == ReuseAudit(5, 2, 1, 2, 3, ((0, 1),)))
+    # Equal next budget is insufficient for reusing the complete settlement.
+    pair = [("s", 0, (3, -22), (8, 0, 6)), ("s", 1, (3, -22), (-1, 1, 6))]
+    require(audit_reuse(pair).conflicts == 1)
+    require(audit_reuse((s, i, k, v[-1]) for s, i, k, v in pair).matches == 1)
+    rows = [("x", i, (), v) for i, v in enumerate((None, None, 0, False, -0., 0., 0))]
+    require(audit_reuse(rows) == ReuseAudit(7, 1, 1, 9, 11, ((2, 3),)))
+    reject(lambda: audit_reuse([]))
+    reject(lambda: audit_reuse(pair + pair))
+    for invalid in (math.inf, (math.nan,), None, [], {}):
+        reject(lambda: audit_reuse([("s", 1, invalid, 0)]))
+        reject(lambda: audit_reuse([("s", 1, 0, (invalid,))]))
+
+
 def main():
+    reuse()
     slices()
     comparisons()
     pool_changes()
