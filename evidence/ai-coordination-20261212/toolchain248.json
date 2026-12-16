@@ -1,0 +1,68 @@
+{
+  "base": "a52729d89ba9758e7f6b9fbe6497449ec294675c",
+  "observations": {
+    "gcc-build": {
+      "binary": "7be0aaa5ff64210fd9797a19bed729dceedf63afcd7da5a79ff8c4d8858a6f7c",
+      "compiler": "GNU",
+      "enabled": 187,
+      "logs": {
+        "gcc-fixed-test": "e934e62bfd62e8eb6f169336e4e665ede67e7fc04f20cb38ca4fdb92a8d01bce",
+        "gcc-tests": "d10634f813c52605c6cf905e6aab08de17a1e6afda12f3ed822cb03786036752"
+      },
+      "mode": "ON",
+      "replay": {
+        "code": 0,
+        "ns": 143203000000,
+        "peak": 78139392,
+        "sha": "0cb80f0cb68aa8537fef842f5901a40487bdfb2b5f97adb2ac327541f705096a",
+        "stderr": 0
+      },
+      "tests": 150,
+      "units": 227
+    },
+    "win-OFF": {
+      "binary": "a9ac8bdb1dace460826d29623ebc38039ffebc2aa1985e7c8826ce451b05fe43",
+      "compiler": "MSVC",
+      "enabled": 0,
+      "logs": {
+        "win-OFF-tests": "678b879a125fccc59ff2250bab077545ded25a8c5f3fcd4465608f3670a0046c",
+        "win-OFF-wave": "261a02d8df39bae488e4443be7afc07a32f39ba81324cc2e2ea900cc96245280"
+      },
+      "mode": "OFF",
+      "tests": 21,
+      "units": 227
+    },
+    "win-ON": {
+      "binary": "ae77c78ce448b7e83f41bdc06d331075bb3f7777072037cfc1a7cd3bffdb94b0",
+      "compiler": "MSVC",
+      "enabled": 187,
+      "logs": {
+        "win-ON-tests": "19dbe2f4d2e1df698616d2c31ccb65e42141f349a991d4611b64b8515b70aa69",
+        "win-ON-wave": "882cd187ff445387593adef577826b68ee9f8ffd14924907aee63ad31dbb90a9"
+      },
+      "mode": "ON",
+      "replay": {
+        "code": 0,
+        "ns": 130843000000,
+        "peak": 76378112,
+        "sha": "0cb80f0cb68aa8537fef842f5901a40487bdfb2b5f97adb2ac327541f705096a",
+        "stderr": 0
+      },
+      "tests": 21,
+      "units": 227
+    }
+  },
+  "sources": {
+    "cmake/Tests.cmake": "f61af788cf703d53764392232ce795fa68788d79e941a6eae1521f3b8a0a7104",
+    "src/persistence/save_store.cpp": "f132000f3c637503817b0d2fab764a324cb91fccb27700c7dd90756bd1294ade",
+    "src/rules/ai_oep_rollout.cpp": "cd877646da838006d42d6259adc58213b7ef9c712f42513c8be849cd132bb412",
+    "src/search/deferred_reviews.hpp": "cf6c70206f9954134957ef7b44128267f4c880d368ee0c5c0b0359512d01db9a",
+    "tests/duel_record_test.cpp": "024817d6691b6f06c6e98fb8fc8253f11d425638a2abc3fdd9e2ea3aafa37ff2",
+    "tests/operator_joint_timing.cpp": "0a6f1cfd273d22ed2e2db03fadeb9526b0452c61b982cf2be0aec31f04f88281",
+    "tests/operator_oep_timing.cpp": "2413c255d02a3942accea7770cb291114c4515a28c49bd91cc63b93a68336ab9",
+    "tests/operator_wavefront_test.cpp": "eac02a3d9ab5c6f57abc7267a03235e686e73f6b469aa09b9c5446a90ff120ea",
+    "tests/production_test.cpp": "0ac8625db4ae5225401d23561cc9d0a2c3d5b5c842785addf7064bba70bc8efc",
+    "tests/theater_hegemony_presentation_test.cpp": "010338194ff396415d6a82ce9f9f25ab60399c2bc0a86013f851061864c0fa3f",
+    "tests/wavefront_allocations.cpp": "afd8b4d559dbbfd1ab4c0421e384369430242a6059131d3619359f941f33fa02"
+  }
+}

@@ -434,21 +434,26 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
     }
 
     // Respect the public country rotation before ordering units within each turn.
-    std::sort(enemy_order.begin(), enemy_order.begin() + active_enemies,
-              [&](std::int8_t a, std::int8_t b) {
-                  if (ctx.enemy_turn[a] != ctx.enemy_turn[b]) return ctx.enemy_turn[a] < ctx.enemy_turn[b];
-                  const auto& ua = s2.enemies[static_cast<std::size_t>(a)];
-                  const auto& ub = s2.enemies[static_cast<std::size_t>(b)];
-                  auto prio = [](const SimUnit& u) {
-                      if (u.category == ArmyCategory::artillery || u.category == ArmyCategory::navy) return 3;
-                      if (u.category == ArmyCategory::cavalry) return 2;
-                      return 1;
-                  };
-                  const int pa = prio(ua);
-                  const int pb = prio(ub);
-                  if (pa != pb) return pa > pb;
-                  return ua.strength > ub.strength;
-              });
+    const auto earlier = [&](std::int8_t a, std::int8_t b) {
+        if (ctx.enemy_turn[a] != ctx.enemy_turn[b]) return ctx.enemy_turn[a] < ctx.enemy_turn[b];
+        const auto& ua = s2.enemies[static_cast<std::size_t>(a)];
+        const auto& ub = s2.enemies[static_cast<std::size_t>(b)];
+        auto prio = [](const SimUnit& u) {
+            if (u.category == ArmyCategory::artillery || u.category == ArmyCategory::navy) return 3;
+            if (u.category == ArmyCategory::cavalry) return 2;
+            return 1;
+        };
+        const int pa = prio(ua);
+        const int pb = prio(ub);
+        if (pa != pb) return pa > pb;
+        return ua.strength > ub.strength;
+    };
+    // The cluster producer caps this prefix at twelve. As on the friendly
+    // turn, preserve the original scan order for exactly equal priorities.
+    for (int i = 1; i < active_enemies; ++i) {
+        for (int j = i; j > 0 && earlier(enemy_order[j], enemy_order[j - 1]); --j)
+            std::swap(enemy_order[j], enemy_order[j - 1]);
+    }
 
     std::array<std::int8_t, kMaxClusterTiles> reach_buf{};
 

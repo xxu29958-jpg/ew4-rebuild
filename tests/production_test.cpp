@@ -47,7 +47,8 @@ void original(const char* catalog_path,const char* matrix_path){
         for(int id=0;id<49;++id){
             expect(input,"TILE");equal(read(input),id,"Tile ID");auto& tile=position.tiles[id];tile.active=read(input)!=0;tile.terrain_id=read(input);tile.country=read(input);tile.movement_cost=2;
             const int building=read(input),level=read(input),installation=read(input),occupied=read(input);
-            if(building>=0)tile.construction=ConstructionSnapshot{building,level};if(installation>=0)tile.installation=installation;
+            if(building>=0)tile.construction=ConstructionSnapshot{building,level};
+            if(installation>=0)tile.installation=installation;
             const int type=read(input),category=read(input),grade=read(input),movement=read(input),morale=read(input),veteran=read(input);
             const int blocked=read(input),cooldown=read(input),transport=read(input),skill=read(input),consumption=read(input),behavior=read(input);
             const auto definition_index=definitions.armies.size();definitions.armies.push_back({type,static_cast<ArmyCategory>(category),grade,0,0,0,1,1,100,6,consumption});
@@ -72,7 +73,8 @@ void original(const char* catalog_path,const char* matrix_path){
         const auto availability=ai_production_availability(position,definitions,0);expect(input,"AVAILABILITY");
         for(int i=0;i<6;++i)equal(availability.category_flags[i],read(input),"Category flag");
         for(int i=0;i<22;++i)equal(availability.recruitment[i],read(input),"Recruitment slot "+std::to_string(i));
-        for(int i=0;i<3;++i)equal(availability.installations[i],read(input),"Installation slot");equal(availability.transport,read(input),"Transport availability");
+        for(int i=0;i<3;++i)equal(availability.installations[i],read(input),"Installation slot");
+        equal(availability.transport,read(input),"Transport availability");
         PlatformRandom before(seed);expect(input,"RANDOM");equal(before.next(),read(input),"Availability consumes no random");
         expect(input,"PLAN");const bool exists=read(input)!=0;
         const int card=read(input),source=read(input),intermediate=read(input),destination=read(input),kind=read(input);

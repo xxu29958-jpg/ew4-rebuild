@@ -87,7 +87,9 @@ void verify(const fs::path& dir) {
     }
     expect(snapshots == 3, "missing country snapshot");
 
-    std::ifstream snapshots_in(dir / "rounds.tsv");
+    // Seek by byte position across repeated checks. Text-mode CRLF
+    // translation otherwise invalidates this offset on MinGW.
+    std::ifstream snapshots_in(dir / "rounds.tsv", std::ios::binary);
     std::string header;
     expect(bool(std::getline(snapshots_in, header)), "missing harvest snapshot");
     harvest::check_round(snapshots_in, historical.battle.round, historical.position, f.defs);

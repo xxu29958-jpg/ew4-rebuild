@@ -29,8 +29,8 @@ class DeferredReviews {
         Key key;
         Proposal proposal;
     };
-    std::array<Account, Capacity> accounts_;
-    std::array<Request, Capacity> requests_;
+    std::array<Account, Capacity> accounts_{};
+    std::array<Request, Capacity> requests_{};
     std::array<Offer, Capacity> offers_;
     std::size_t accounts = 0, offered = 0, requests = 0;
     std::size_t limit;

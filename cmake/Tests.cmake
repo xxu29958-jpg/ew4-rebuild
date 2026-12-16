@@ -31,7 +31,7 @@ if(BUILD_TESTING)
              "${CMAKE_CURRENT_SOURCE_DIR}/examples/dispatch/verify_archive.py")
     add_test(NAME portable-dispatch-tamper COMMAND "${Python3_EXECUTABLE}" -B -I -S
              "${CMAKE_CURRENT_SOURCE_DIR}/examples/dispatch/archive_check.py")
-    add_executable(operator-wavefront-test tests/operator_wavefront_test.cpp)
+    add_executable(operator-wavefront-test tests/operator_wavefront_test.cpp tests/wavefront_allocations.cpp)
     target_link_libraries(operator-wavefront-test PRIVATE ew4_persistence)
     target_include_directories(operator-wavefront-test PRIVATE tools)
     foreach(test IN ITEMS g_directed_field_and_bounds g_closed_walk_and_depth g_candidate_pair_dominance
@@ -227,6 +227,13 @@ if(BUILD_TESTING)
     add_test(NAME dynamic-ai-tactics COMMAND dynamic-ai-tactics-test)
     add_executable(oep-tactics-test tests/oep_tactics_test.cpp)
     target_link_libraries(oep-tactics-test PRIVATE ew4_rules)
+    if(MINGW)
+        # These timing fixtures call the thread information APIs. Keep their
+        # Windows SDK target local to the test programs, away from the engine.
+        foreach(t operator-oep-timing operator-joint-timing theater-belief-ismcts-test oep-tactics-test)
+            target_compile_definitions(${t} PRIVATE _WIN32_WINNT=0x0A00)
+        endforeach()
+    endif()
     add_test(NAME oep-tactics COMMAND oep-tactics-test)
     set_tests_properties(oep-tactics PROPERTIES RUN_SERIAL TRUE)
     add_executable(theater-hegemony-presentation-test tests/theater_hegemony_presentation_test.cpp)

@@ -292,7 +292,7 @@ void test_physical_presentation_motion_invariants() {
 
     // 2. Port berth damps corner-cutting & roll cleanly.
     std::vector<PathTile> harbor_enter = open_turn;
-    harbor_enter.back().port_berth = true;
+    harbor_enter.at(2).port_berth = true;
     const auto harbor_track = movement_track(harbor_enter, 16);
     expect(std::abs(harbor_track[path_substeps].at.x - harbor_enter[1].center.x) < 1e-4f,
            "Entering port berth must keep vessel on safe channel center without cutting corners");
