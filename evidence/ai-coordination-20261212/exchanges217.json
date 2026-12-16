@@ -1,0 +1,1162 @@
+{
+  "summary": {
+    "inputs": 130,
+    "optional": 512,
+    "no_optional": 0,
+    "new_var": 27,
+    "old_var": 27,
+    "tested": 31,
+    "fee_change": 4,
+    "outcome": 0,
+    "weight": 0,
+    "choice": 0,
+    "count_change": 1,
+    "restricted": 1
+  },
+  "comparisons": [
+    {
+      "tag": "play",
+      "index": 29,
+      "info": "17162527867552685797",
+      "seat": 4,
+      "before": 39,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "reversed": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": [
+        [
+          1,
+          10,
+          6,
+          7
+        ],
+        [
+          2,
+          10,
+          7,
+          6
+        ]
+      ]
+    },
+    {
+      "tag": "play",
+      "index": 68,
+      "info": "13012169552240436763",
+      "seat": 6,
+      "before": 44,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        18,
+        19
+      ],
+      "reversed": [
+        19,
+        18
+      ],
+      "paid": [
+        81,
+        81
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "play",
+      "index": 2412,
+      "info": "17650994076565262134",
+      "seat": 23,
+      "before": 21,
+      "limit": 96,
+      "gate": 30,
+      "exchange": [
+        1,
+        4
+      ],
+      "original": [
+        9,
+        9,
+        9,
+        7,
+        9,
+        9
+      ],
+      "reversed": [
+        9,
+        9,
+        7,
+        9,
+        9,
+        9
+      ],
+      "paid": [
+        73,
+        73
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": [
+        [
+          1,
+          5,
+          3,
+          5
+        ],
+        [
+          3,
+          5,
+          5,
+          3
+        ]
+      ]
+    },
+    {
+      "tag": "play",
+      "index": 2598,
+      "info": "8577266544475282413",
+      "seat": 1,
+      "before": 45,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        3
+      ],
+      "original": [
+        11,
+        11,
+        17
+      ],
+      "reversed": [
+        17,
+        11,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 68,
+      "info": "14624094720459473935",
+      "seat": 4,
+      "before": 39,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        11,
+        12,
+        11,
+        11
+      ],
+      "reversed": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 69,
+      "info": "1219858207407149534",
+      "seat": 7,
+      "before": 40,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        15,
+        20,
+        15
+      ],
+      "reversed": [
+        20,
+        15,
+        15
+      ],
+      "paid": [
+        90,
+        90
+      ],
+      "winner": [
+        7,
+        7
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 70,
+      "info": "8280817353968327219",
+      "seat": 5,
+      "before": 39,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        15,
+        13,
+        13
+      ],
+      "reversed": [
+        13,
+        15,
+        13
+      ],
+      "paid": [
+        80,
+        80
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 79,
+      "info": "10725051871919997221",
+      "seat": 6,
+      "before": 39,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        3
+      ],
+      "original": [
+        18,
+        18,
+        19
+      ],
+      "reversed": [
+        19,
+        18,
+        18
+      ],
+      "paid": [
+        94,
+        94
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 103,
+      "info": "16857313282802308790",
+      "seat": 4,
+      "before": 38,
+      "limit": 96,
+      "gate": 28,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        15,
+        14,
+        14
+      ],
+      "reversed": [
+        14,
+        15,
+        14
+      ],
+      "paid": [
+        81,
+        81
+      ],
+      "winner": [
+        3,
+        3
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 118,
+      "info": "10459860073080272711",
+      "seat": 4,
+      "before": 39,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "reversed": [
+        11,
+        12,
+        11,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 126,
+      "info": "10930499862145377285",
+      "seat": 6,
+      "before": 44,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        19,
+        18
+      ],
+      "reversed": [
+        18,
+        19
+      ],
+      "paid": [
+        81,
+        81
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 129,
+      "info": "7801532622724443485",
+      "seat": 1,
+      "before": 25,
+      "limit": 96,
+      "gate": 28,
+      "exchange": [
+        1,
+        6
+      ],
+      "original": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        9
+      ],
+      "reversed": [
+        9,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "paid": [
+        74,
+        74
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 145,
+      "info": "8969064811429338059",
+      "seat": 0,
+      "before": 40,
+      "limit": 96,
+      "gate": 22,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        16,
+        16,
+        16
+      ],
+      "reversed": [
+        16,
+        16,
+        16
+      ],
+      "paid": [
+        88,
+        88
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 157,
+      "info": "14502440345244126456",
+      "seat": 19,
+      "before": 41,
+      "limit": 96,
+      "gate": 30,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        22,
+        22
+      ],
+      "reversed": [
+        22,
+        22
+      ],
+      "paid": [
+        85,
+        85
+      ],
+      "winner": [
+        8,
+        8
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 160,
+      "info": "14651982336271693646",
+      "seat": 1,
+      "before": 50,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        21,
+        24
+      ],
+      "reversed": [
+        24,
+        21
+      ],
+      "paid": [
+        95,
+        95
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 161,
+      "info": "1460230194907460340",
+      "seat": 6,
+      "before": 38,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        3
+      ],
+      "original": [
+        19,
+        19,
+        18
+      ],
+      "reversed": [
+        18,
+        19,
+        19
+      ],
+      "paid": [
+        94,
+        94
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 165,
+      "info": "11461149232673848225",
+      "seat": 1,
+      "before": 43,
+      "limit": 96,
+      "gate": 28,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        19,
+        20
+      ],
+      "reversed": [
+        20,
+        19
+      ],
+      "paid": [
+        82,
+        82
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 184,
+      "info": "2303287050584087247",
+      "seat": 4,
+      "before": 45,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        2,
+        3
+      ],
+      "original": [
+        12,
+        11,
+        18
+      ],
+      "reversed": [
+        12,
+        18,
+        11
+      ],
+      "paid": [
+        86,
+        86
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 188,
+      "info": "11681132151900780030",
+      "seat": 7,
+      "before": 42,
+      "limit": 96,
+      "gate": 28,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        20,
+        29
+      ],
+      "reversed": [
+        29
+      ],
+      "paid": [
+        91,
+        71
+      ],
+      "winner": [
+        7,
+        7
+      ],
+      "prices_changed": [],
+      "payoff": [
+        [
+          8,
+          0,
+          397
+        ],
+        [
+          7,
+          0,
+          445
+        ],
+        [
+          6,
+          0,
+          416
+        ],
+        [
+          8,
+          1,
+          322
+        ],
+        [
+          7,
+          1,
+          344
+        ],
+        [
+          6,
+          1,
+          338
+        ],
+        [
+          8,
+          2,
+          405
+        ],
+        [
+          7,
+          2,
+          455
+        ],
+        [
+          6,
+          2,
+          424
+        ]
+      ],
+      "reverse_payoff": [
+        [
+          8,
+          0,
+          397
+        ],
+        [
+          7,
+          0,
+          445
+        ],
+        [
+          6,
+          0,
+          416
+        ],
+        [
+          8,
+          1,
+          405
+        ],
+        [
+          7,
+          1,
+          455
+        ],
+        [
+          6,
+          1,
+          424
+        ]
+      ]
+    },
+    {
+      "tag": "historical",
+      "index": 218,
+      "info": "3782772337383700503",
+      "seat": 6,
+      "before": 42,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        18,
+        19
+      ],
+      "reversed": [
+        19,
+        18
+      ],
+      "paid": [
+        79,
+        79
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 229,
+      "info": "10823119592307548156",
+      "seat": 4,
+      "before": 39,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "reversed": [
+        11,
+        12,
+        11,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 242,
+      "info": "11337769615857982303",
+      "seat": 1,
+      "before": 50,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        15,
+        24
+      ],
+      "reversed": [
+        24,
+        15
+      ],
+      "paid": [
+        89,
+        89
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 248,
+      "info": "15993386753361318741",
+      "seat": 10,
+      "before": 23,
+      "limit": 96,
+      "gate": 30,
+      "exchange": [
+        1,
+        7
+      ],
+      "original": [
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
+      ],
+      "reversed": [
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
+      ],
+      "paid": [
+        72,
+        72
+      ],
+      "winner": [
+        9,
+        9
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 259,
+      "info": "14084230526843953540",
+      "seat": 6,
+      "before": 39,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        3
+      ],
+      "original": [
+        18,
+        18,
+        19
+      ],
+      "reversed": [
+        19,
+        18,
+        18
+      ],
+      "paid": [
+        94,
+        94
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 343,
+      "info": "13667990589063446790",
+      "seat": 4,
+      "before": 39,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "reversed": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": [
+        [
+          1,
+          10,
+          6,
+          7
+        ],
+        [
+          2,
+          10,
+          7,
+          6
+        ]
+      ]
+    },
+    {
+      "tag": "historical",
+      "index": 391,
+      "info": "17162527867552685797",
+      "seat": 4,
+      "before": 39,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "reversed": [
+        12,
+        11,
+        11,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        10,
+        10
+      ],
+      "prices_changed": [
+        [
+          1,
+          10,
+          6,
+          7
+        ],
+        [
+          2,
+          10,
+          7,
+          6
+        ]
+      ]
+    },
+    {
+      "tag": "historical",
+      "index": 393,
+      "info": "13012169552240436763",
+      "seat": 6,
+      "before": 44,
+      "limit": 96,
+      "gate": 20,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        18,
+        19
+      ],
+      "reversed": [
+        19,
+        18
+      ],
+      "paid": [
+        81,
+        81
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 420,
+      "info": "7799866648397934320",
+      "seat": 5,
+      "before": 40,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        5
+      ],
+      "original": [
+        9,
+        9,
+        9,
+        9,
+        9
+      ],
+      "reversed": [
+        9,
+        9,
+        9,
+        9,
+        9
+      ],
+      "paid": [
+        85,
+        85
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 437,
+      "info": "1940626470348394375",
+      "seat": 23,
+      "before": 21,
+      "limit": 96,
+      "gate": 30,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        7,
+        9,
+        9,
+        9,
+        7,
+        7
+      ],
+      "reversed": [
+        9,
+        7,
+        9,
+        9,
+        7,
+        7
+      ],
+      "paid": [
+        69,
+        69
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 446,
+      "info": "1099580287214979865",
+      "seat": 0,
+      "before": 55,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        18,
+        19
+      ],
+      "reversed": [
+        19,
+        18
+      ],
+      "paid": [
+        92,
+        92
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    },
+    {
+      "tag": "historical",
+      "index": 447,
+      "info": "7060336737408056668",
+      "seat": 1,
+      "before": 45,
+      "limit": 96,
+      "gate": 19,
+      "exchange": [
+        1,
+        2
+      ],
+      "original": [
+        17,
+        11,
+        11
+      ],
+      "reversed": [
+        11,
+        17,
+        11
+      ],
+      "paid": [
+        84,
+        84
+      ],
+      "winner": [
+        5,
+        5
+      ],
+      "prices_changed": []
+    }
+  ]
+}

@@ -24,7 +24,9 @@ def suite_cases():
     old = dict(stripped)
     old[cmake] = old[cmake].replace(b" shared-draw ", b" ")
     check_test_inputs(old)  # A previously issued kit has no such registration.
-    for broken in (stripped,
+    no_stop_test = dict(files)
+    del no_stop_test["tests/portable_stopping.py"]
+    for broken in (stripped, no_stop_test,
                    {**files, cmake: old[cmake]},
                    {**files, cmake: files[cmake].replace(b"shared-draw", b"undisclosed-test")},
                    {**files, cmake: files[cmake].replace(b"shared-draw", b"${variable}")},

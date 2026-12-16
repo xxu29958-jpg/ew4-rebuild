@@ -21,6 +21,8 @@ function(strategy_lab_add_tests)
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_paired_bounds.py")
         add_test(NAME portable-computation COMMAND "${Python3_EXECUTABLE}" -B -I -S
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_computation.py")
+        add_test(NAME portable-stopping COMMAND "${Python3_EXECUTABLE}" -B -I -S
+                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_stopping.py")
     endif()
     # The search fixtures cannot even see the math headers. The others use both.
     set(search_only bounded-search continuation conditional-changes group-selection evolution portfolio risk-bounds paired-bounds)
