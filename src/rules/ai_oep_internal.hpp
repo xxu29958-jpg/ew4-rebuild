@@ -540,7 +540,8 @@ struct OepEvaluationCache {
         OepGenome result;
     };
     // One baseline, at most 24 mid-generation elites, and at most 8 finalists.
-    std::array<Entry, 1 + 24 + 8> deep;
+    static constexpr std::size_t max_deep = 1 + 24 + 8;
+    std::array<Entry, max_deep> deep;
     int count = 0;
     // Direct-mapped shallow cache. A collision only causes recomputation.
     std::array<Entry, 32> shallow;
@@ -747,7 +748,8 @@ bool build_cluster_context(const CombatSnapshot& position, const CombatDefinitio
 
 // --- ai_oep_clearance.cpp ---
 bool impossible_entry(const ClusterContext& ctx, int mover, const OepAction& action) noexcept;
-void review_vacant_moves(ClusterContext& ctx, std::span<const std::uint8_t> visible,
+// True only when a winning review replaced an action in the table.
+bool review_vacant_moves(ClusterContext& ctx, std::span<const std::uint8_t> visible,
                          unsigned saved_first, unsigned saved_extensions, OepGenome& incumbent,
                          LocalClusterState& scratch, OepClusterDiagnostics* diagnostics);
 

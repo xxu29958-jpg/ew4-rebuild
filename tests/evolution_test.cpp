@@ -1,6 +1,7 @@
 // Compile with src/search alone. Different proposals can use the same time
 // slot. A measured delay is feedback for all proposals using that slot.
 #include "evolution.hpp"
+#include "deferred_reviews.hpp"
 
 #include <array>
 #include <iostream>
@@ -166,6 +167,127 @@ void test_paired_spares() {
     }
 }
 
+void test_deferred_reviews() {
+    using Window = DeferredReviews<int, Job, 8>;
+    const auto better = [](const Job& a, const Job& b) { return view(a) < view(b); };
+    // Higher shallow scores may lose after review. Observe all offers,
+    // including repeated keys with a better tie-break or a later promotion.
+    const std::array<Job, 10> stream{{
+        {1, 9, 30}, {1, 8, 30}, {2, 2, 40}, {5, 4, 10}, {6, 2, 1},
+        {3, 3, 20}, {4, 2, 11}, {5, 7, 50}, {3, 1, 20}, {0, 0, 60}
+    }};
+    const auto offer = [&](Window& w) {
+        for (const auto& job : stream) w.consider(job.slot, job, better);
+    };
+    {
+        Window w(5);
+        offer(w);
+        w.request(1, 0, true);
+        w.request(2, 2, true);
+        w.request(3, 0, true);
+        w.request(4, 2, true);
+        w.request(5, 0, true);
+        w.paid(2, true);
+        w.paid(0, true);
+        w.paid(5, true); // an earlier refill consumed one slot
+        int n = 0;
+        const auto try_job = [&](Job& job) -> std::optional<int> {
+            if (++n == 1) {
+                check(job == Job{1, 8, 30}, "A cache hit may carry a better identity");
+                return {};
+            }
+            check(n == 2 && job == Job{3, 1, 20}, "Insufficient history after filtering paid classes");
+            return job.score = 18;
+        };
+        const auto result = w.finish(17, try_job);
+        check(result && *result == Job{3, 1, 18} && n == 2, "Only a complete improvement may win");
+        check(!w.finish(0, try_job) && n == 2, "The same credit was used twice");
+    }
+    {
+        Window w(3);
+        offer(w);
+        w.request(6, 0, true);
+        w.request(7, 0, true);
+        w.request(8, 0, true);
+        w.paid(0, true);
+        int n = 0;
+        check(!w.finish(8, [&](Job& job) -> std::optional<int> {
+            check(job.slot == (++n == 1 ? 5 : 2), "Discarded class can re-enter");
+            return 8;
+        }) && n == 2, "Tie must leave incumbent unchanged");
+    }
+    {
+        Window w;
+        offer(w);
+        w.request(11, 0, true);
+        w.request(21, 2, true);
+        w.request(12, 0, true);
+        w.request(11, 0, true); // same proposal, rediscovered without its stored score
+        w.request(22, 2, true);
+        w.paid(0, true);
+        w.paid(2, true);
+        w.paid(3, true); // earlier replacement
+        int calls = 0;
+        const auto result = w.finish(3, [&](Job& job) -> std::optional<int> {
+            ++calls;
+            return job.score;
+        });
+        check(calls == 1 && result && result->slot == 5, "One identity charged again in a later round");
+    }
+    {
+        Window w;
+        offer(w);
+        w.request(1, 0, true);
+        w.request(2, 0, true); // one saved evaluation
+        w.request(3, 5, false);
+        w.refill(5); // a safeguard and a prior refill shared this answer
+        w.paid(5, true);
+        w.paid(0, true);
+        int calls = 0;
+        const auto extra = w.finish(0, [&](Job&) -> std::optional<int> { ++calls; return 1; });
+        check(!extra && !calls, "A safeguard cannot subsidize an existing refill");
+    }
+    // The same two ordinary choices must be scheduled with or without
+    // a protected review of the leading choice. Reuse it in place.
+    for (int mode = 0; mode < 3; ++mode) {
+        Window w(5);
+        offer(w);
+        if (mode == 2) w.request(3, 0, false);
+        w.request(1, 0, true);
+        w.request(2, 0, true);
+        w.request(3, 0, true);
+        if (mode) w.request(4, 5, false);
+        w.paid(0, true);
+        if (mode) w.paid(5, true);
+        int n = 0;
+        const auto next = w.finish(17, [&](Job& job) -> std::optional<int> {
+            ++n;
+            check(job.slot == (mode || n == 2 ? 2 : 5), "Safeguard shifted ordinary stream");
+            return job.slot == 2 ? 19 : 4;
+        });
+        check(next && next->slot == 2 && n == (mode ? 1 : 2), "Wrong number of distinct reviews");
+    }
+    // Optional requests cover themselves exactly once. With no complete
+    // repeat, or an existing refill, none of these ledgers may add a call.
+    for (int fault = 0; fault < 10; ++fault) {
+        Window w(fault == 7 ? 2 : (fault == 8 ? 9 : 6));
+        offer(w);
+        w.request(9, 0, true);
+        w.request(10, 0, fault != 0);
+        w.request(11, 1, false);
+        w.request(12, 1, false);
+        w.paid(0, fault != 1);
+        if (fault != 2) w.paid(1, true);
+        if (fault == 3) w.paid(0, true);
+        if (fault == 4) w.paid(5, true);
+        if (fault == 5) w.paid(5, false);
+        if (fault == 6) w.request(13, 0, true);
+        int n = 0;
+        const auto result = w.finish(2, [&](Job&) -> std::optional<int> { ++n; return 3; });
+        check(n == (fault == 9) && bool(result) == (fault == 9), "Wrong review budget");
+    }
+}
+
 void test_refill() {
     std::array<Job, 6> selected{{{0, 9, 1}, {0, 5, 1}, {1, 3, 1}, {2, 7, 1}, {2, 6, 1}, {3, 0, 1}}};
     const std::array<Job, 3> ranked{{{1, 2, 1}, {4, 8, 1}, {5, 1, 1}}};
@@ -190,6 +312,7 @@ int main() try {
     test_schedule();
     test_refill();
     test_paired_spares();
+    test_deferred_reviews();
     std::cout << "39366 feedback cases, breeding, optional variants and finalist budgets passed\n";
     return 0;
 } catch (const std::exception& e) {

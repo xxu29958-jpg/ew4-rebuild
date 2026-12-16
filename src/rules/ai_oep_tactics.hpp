@@ -75,6 +75,7 @@ struct OepClusterDiagnostics {
     int chosen_lead_tile = -1;
     int chosen_action_count = 0;
     std::uint64_t seed_hash = 0;
+    int deferred_evals = 0; // subset of replays after the original comparison
     bool operator==(const OepClusterDiagnostics&) const = default;
 };
 

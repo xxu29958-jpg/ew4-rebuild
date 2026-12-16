@@ -146,11 +146,11 @@ public:
 };
 } // namespace
 
-void review_vacant_moves(ClusterContext& ctx, std::span<const std::uint8_t> visible,
+bool review_vacant_moves(ClusterContext& ctx, std::span<const std::uint8_t> visible,
                          unsigned saved_first, unsigned saved_extensions, OepGenome& incumbent,
                          LocalClusterState& scratch, OepClusterDiagnostics* diagnostics) {
     if (!saved_first || !saved_extensions || !ctx.theater_rollout || ctx.surge.entry_action >= 0 ||
-        !ctx.board || !ctx.defs || ctx.support.any) return;
+        !ctx.board || !ctx.defs || ctx.support.any) return false;
     VacantOptions options(ctx, visible);
     const auto rate = [&](VacantOption& trial) -> std::optional<std::int64_t> {
         auto& g = trial.proposal;
@@ -175,10 +175,11 @@ void review_vacant_moves(ClusterContext& ctx, std::span<const std::uint8_t> visi
     };
     const auto best = search::review_spares<VacantOption>(
         saved_first, saved_extensions, incumbent.rank_key, [&] { return options.next(); }, rate);
-    if (!best) return;
+    if (!best) return false;
     ctx.actions[best->actor][best->index] = best->action;
     incumbent = best->proposal;
     note_operator(ctx.country, "oep_vacant_selected");
+    return true;
 }
 
 } // namespace ew4::rules::oep_detail

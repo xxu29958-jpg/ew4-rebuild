@@ -13,6 +13,7 @@
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_surge_entry.hpp"
 #include "rules/unit_turn.hpp"
+#include "search/deferred_reviews.hpp"
 
 #include <algorithm>
 #include <array>
@@ -221,6 +222,24 @@ std::optional<AiPlan> plan_oep_tactical_action(
         if (diagnostics) ++diagnostics->reused_horizons;
         return true;
     };
+    const int k_el = std::clamp(config.ply2_elite_count, 1, 6);
+    const int mid = std::clamp(config.ply2_mid_elite_count, 0, pop_size);
+    const int bound = 1 + mid + std::min(8, k_el + (n_units <= 3 ? 3 : 0));
+    using Reviews = search::DeferredReviews<OepEvaluationKey, OepGenome, OepEvaluationCache::max_deep>;
+    std::optional<Reviews> reviews;
+    if (reclaim && !flex_disabled) reviews.emplace(bound);
+
+    const auto better = [](const OepGenome& a, const OepGenome& b) {
+        return OepParent{&a, a.rank_key} < OepParent{&b, b.rank_key};
+    };
+    const auto review_key = [&](const OepGenome& g) { return evaluation_key(ctx, g, OepIdentity::reply); };
+    const auto request_review = [&](const OepGenome& g, bool ordinary) {
+        if (reviews) reviews->request(evaluation_key(ctx, g, OepIdentity::genome), review_key(g), ordinary);
+    };
+    bool collecting = reviews.has_value();
+    const auto screened = [&](const OepGenome& g) {
+        if (collecting) reviews->consider(review_key(g), g, better);
+    };
     unsigned saved_first = 0;
     auto eval_ply1 = [&](OepGenome& g) {
         OepEvaluationCache::Entry* slot = nullptr;
@@ -236,6 +255,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
             if (slot->result.ply1_score != std::numeric_limits<int>::min() && slot->key == key) {
                 OepEvaluationCache::copy_scores(g, slot->result);
+                screened(g);
                 ++saved_first;
                 if (diagnostics) ++diagnostics->reused_ply1;
                 return;
@@ -252,6 +272,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         g.has_ply2 = false;
         g.has_ply3 = false;
         if (slot) *slot = {key, g};
+        screened(g);
         if (diagnostics) ++diagnostics->total_ply1_evals;
     };
 
@@ -264,6 +285,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     auto* const response_cache = reclaim ? &previous : nullptr;
     // Evaluate baseline with flexible horizon too so baseline_score is on the exact same scale!
     if (!flex_disabled) {
+        request_review(pop[0], true);
         evaluate_flexible_horizon(ctx, pop[0], scratch_s1, true, diagnostics, response_cache);
         if (scores) scores->remember(evaluation_key(ctx, pop[0], reply_identity), pop[0]);
     }
@@ -346,9 +368,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
     if (seed_slot >= 0 && definitions.ai_ablation.operator_trial.select_fixture_seed(country))
         selected_fixture_seed = pop[static_cast<std::size_t>(seed_slot)];
 
-    const auto better = [](const OepGenome& a, const OepGenome& b) {
-        return OepParent{&a, a.rank_key} < OepParent{&b, b.rank_key};
-    };
     const auto evaluate_reply = [&](OepGenome& g, OepIdentity identity) {
         (void)simulate_ply1_genome(ctx, g, scratch_s1);
         if (diagnostics) ++diagnostics->ply1_replays;
@@ -386,7 +405,10 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
             if (dup) continue;
             evaluated[static_cast<std::size_t>(eval_cnt++)] = &g;
-            if (needs_reply(g)) ++original_calls;
+            if (needs_reply(g)) {
+                ++original_calls;
+                request_review(g, true);
+            }
             deepen(g);
             if (better(g, earlier)) earlier = g;
         }
@@ -469,6 +491,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         return child;
     };
     search::evolve<OepParent>(pop, schedule, rng, better, review, rank, breed);
+    collecting = false; // later guard-only screens do not enter the ordinary stream
 
     // -------------------------------------------------------------------------
     // Paper #5 Final Flexible Horizon Re-Ranking on Top K_elite Unique Elites
@@ -496,7 +519,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
             finalists[static_cast<std::size_t>(fin_count++)] = cand;
         };
 
-        const int k_el = std::clamp(config.ply2_elite_count, 1, 6);
         for (int i = 0; i < pop_size && fin_count < k_el; ++i) {
             push_finalist(pop[static_cast<std::size_t>(i)]);
         }
@@ -565,6 +587,10 @@ std::optional<AiPlan> plan_oep_tactical_action(
         if (deferred)
             original_calls += static_cast<int>(std::count_if(finalists.begin(), finalists.begin() + fin_count,
                                                              needs_reply));
+        // Capture the actual unpaid obligations before equivalent slots
+        // are refilled. A carried result cannot donate a second payment.
+        for (int i = 0; i < fin_count; ++i)
+            if (needs_reply(finalists[i])) request_review(finalists[i], i < ordinary_finalists);
         if (diverse_final) {
             // Preserve all original admissions (including relief and small-group
             // safeguards) before filling redundant ordinary slots. Equal actions
@@ -572,6 +598,10 @@ std::optional<AiPlan> plan_oep_tactical_action(
             const auto filled = refill_oep_finalists(ctx, finalists, fin_count, ordinary_finalists,
                                                        std::span<const OepGenome>(pop.data(), pop_size), action_identity);
             fin_count = filled.kept;
+            if (reviews) {
+                for (int i = fin_count - filled.added; i < fin_count; ++i)
+                    if (needs_reply(finalists[i])) reviews->refill(review_key(finalists[i]));
+            }
             // A choice merged here may be the same pair paid for at mid-round.
             // Reserve the new savings for final admissions before any leftovers.
             saved_mid -= std::min(merged_followups_mid, filled.added);
@@ -590,6 +620,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             for (int i = 0; i < pop_size && scores->count < limit; ++i) {
                 auto& extra = (*deferred)[i];
                 const int used = scores->count;
+                if (reviews && needs_reply(extra)) reviews->refill(review_key(extra));
                 deepen(extra);
                 if (scores->count > used && extra.rank_key > earlier.rank_key) earlier = extra;
             }
@@ -603,6 +634,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
                 // Checking availability is not a request for a cached score.
                 if (!needs_reply(pop[i]) || scores->lookup(evaluation_key(ctx, pop[i], OepIdentity::reply))) continue;
                 auto extra = pop[i];
+                if (reviews) reviews->refill(review_key(extra));
                 evaluate_reply(extra, OepIdentity::reply);
                 if (extra.rank_key > earlier.rank_key) earlier = extra;
             }
@@ -617,9 +649,29 @@ std::optional<AiPlan> plan_oep_tactical_action(
         // Only compare after both sides have used the same horizon policy.
         // Keep the original finalist on ties, without taking a search slot.
         if (ctx.theater_rollout && earlier.rank_key > pop[0].rank_key) pop[0] = earlier;
-        // Old scores and parent identities are never consulted after this point.
-        if (reclaim && !selected_fixture_seed)
-            review_vacant_moves(ctx, vis, saved_first, previous.complete_reuses(), pop[0], scratch_s1, diagnostics);
+        // Finish earlier comparisons first, including separate savings on
+        // equal post-action states. A modified menu invalidates old keys.
+        if (reviews && !selected_fixture_seed &&
+            !review_vacant_moves(ctx, vis, saved_first, previous.complete_reuses(), pop[0], scratch_s1, diagnostics)) {
+            for (int i = 0; i < scores->count; ++i) {
+                const auto& g = scores->deep[i].result;
+                reviews->paid(review_key(g), g.has_ply2 && g.has_ply3);
+            }
+            const auto check = [&](OepGenome& g) -> std::optional<std::int64_t> {
+                (void)simulate_ply1_genome(ctx, g, scratch_s1);
+                if (diagnostics) {
+                    ++diagnostics->ply1_replays;
+                    ++diagnostics->deferred_evals;
+                }
+                evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
+                note_operator(country, "oep_deferred_checked");
+                return g.rank_key;
+            };
+            if (auto extra = reviews->finish(pop[0].rank_key, check)) {
+                pop[0] = *extra;
+                note_operator(country, "oep_deferred_selected");
+            }
+        }
     }
 
     const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];

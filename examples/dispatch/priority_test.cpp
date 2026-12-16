@@ -2,6 +2,8 @@
 // excluded from Relay's strategy identity and is never linked into either game.
 #include "adversary.hpp"
 #include "catalog.hpp"
+#include "comparison_test.hpp"
+#include "deferred_reviews.hpp"
 #include "evolution.hpp"
 #include "journal.hpp"
 
@@ -328,6 +330,203 @@ void competition(std::ostream& out, const Network& g, const std::vector<View>& v
     }
 }
 
+// Hold all six priority orders and every previously reviewed substitution
+// fixed. Only the additional reviews may draw from the normal offer stream.
+// No access to the realized market until both review winners are frozen.
+struct DeferredFacts {
+    int shifts{}, shortened{}, offered{}, requests{}, verified{}, refills{}, refused{};
+    int budget{}, before{}, shared{}, after{}, active{}, additional{};
+    int reused_tails{}, different_receipts{};
+    bool detail{};
+    comparison::Effects effects;
+};
+
+std::array<Manifest, 2> compare_reviews(const Network& g, const View& v, Policy p, DeferredFacts& facts) {
+    Cost cost{};
+    const Catalog menu(g, v, p, cost);
+    const auto offers = generate(menu, cost);
+    require(!offers.empty());
+    const auto better = [](const Offer& x, const Offer& y) { return x.forecast > y.forecast; };
+    search::DeferredReviews<Manifest, Offer, 6> window;
+    std::vector<Offer> ranked;
+    for (const auto& item : offers) {
+        require(item.feasible && quote(g, v.market, item.loads).status == Status::accepted);
+        ranked.push_back(item);
+        window.consider(item.loads, item, better);
+    }
+    facts.offered += static_cast<int>(ranked.size());
+    Review old(g, v, p), next(g, v, p);
+    const int chosen = old.run();
+    const auto& first = old.rows;
+    const int depth = old.ceiling / 6;
+    ++facts.shifts;
+    facts.shortened += depth < 3;
+    facts.requests += static_cast<int>(first.size());
+    facts.refills += static_cast<int>(first.size()) - 6;
+    facts.budget += old.ceiling;
+    facts.before += old.paid;
+    std::set<Manifest> identities;
+    std::map<Manifest, std::size_t> paid;
+    int winner = 0;
+    for (int i = 0; i < static_cast<int>(first.size()); ++i) {
+        const auto& r = first[i];
+        if (i < 6) {
+            require(identities.insert(r.sequence).second);
+            window.request(r.sequence, r.jobs, true);
+        } else {
+            window.refill(r.jobs);
+        }
+        const auto [it, fresh] = paid.emplace(r.jobs, next.rows.size());
+        if (fresh) next.rate(r.jobs, r.sequence, false);
+        const auto& z = next.rows.at(it->second);
+        require(z.frames == r.frames && z.jobs == r.jobs && z.invoice.status == r.invoice.status &&
+                z.invoice.cost == r.invoice.cost && z.invoice.count == r.invoice.count &&
+                z.invoice.bills == r.invoice.bills);
+        if (z.frames.empty()) {
+            require(i >= 6 && fresh && z.invoice.status != Status::accepted);
+            ++facts.refused;
+        } else {
+            facts.verified += static_cast<int>(z.frames.size());
+            if (z.rank() > first[winner].rank()) winner = i;
+        }
+    }
+    require(winner == chosen && next.paid <= old.paid && paid.size() <= 6);
+    facts.shared += next.paid;
+    for (const auto& [key, pos] : paid) window.paid(key, next.rows.at(pos).frames.size() == 3);
+    // Independent full-history sort, one slot per unseen order. In this
+    // model every accepted order has the same remaining horizon.
+    std::stable_sort(ranked.begin(), ranked.end(), better);
+    std::vector<Manifest> expected, actual;
+    if (depth == 3) {
+        for (const auto& item : ranked) {
+            if (expected.size() + paid.size() == 6) break;
+            if (!paid.contains(item.loads) &&
+                std::find(expected.begin(), expected.end(), item.loads) == expected.end())
+                expected.push_back(item.loads);
+        }
+    }
+    const auto& prior = first[winner];
+    int best = prior.rank();
+    auto pick = prior.jobs;
+    const auto result = window.finish(best, [&](const Offer& offer) {
+        actual.push_back(offer.loads);
+        const auto value = next.rate(offer.loads, idle, false);
+        const auto& row = next.rows.back();
+        require(value && row.frames.size() == 3 && !row.saved_first);
+        if (row.saved_tail) {
+            auto prior_row = std::next(next.rows.rbegin());
+            while (prior_row != next.rows.rend() && prior_row->frames.empty()) ++prior_row;
+            require(prior_row != next.rows.rend() && row.jobs != prior_row->jobs && row.paid == 1);
+            require(row.frames[0].end == prior_row->frames[0].end &&
+                    row.frames[1] == prior_row->frames[1] && row.frames[2] == prior_row->frames[2]);
+            ++facts.reused_tails;
+            facts.different_receipts += row.frames[0].receipts != prior_row->frames[0].receipts;
+            if (facts.detail) std::cout << "shared " << v.market.turn << ' ' << triple(prior_row->jobs)
+                                        << ' ' << triple(row.jobs) << '\n';
+        } else {
+            require(row.paid == 3);
+        }
+        if (*value > best) {
+            best = *value;
+            pick = offer.loads;
+        }
+        return value;
+    });
+    require(actual == expected && next.paid <= old.ceiling && old.paid <= old.ceiling);
+    require((result ? result->loads : prior.jobs) == pick && bool(result) == (best > prior.rank()));
+    facts.after += next.paid;
+    facts.active += !actual.empty();
+    facts.additional += static_cast<int>(actual.size());
+    return {prior.jobs, pick};
+}
+
+comparison::Result continue_dispatch(const Network& g, World w, Manifest jobs, Policy p) {
+    const auto v = view(g, w);
+    const int who = v.market.actor();
+    const int paid = v.market.firms[who].paid;
+    const auto bill = quote(g, v.market, jobs);
+    require(bill.status == Status::accepted);
+    require(submit(g, w, {v.key, v.market.turn, who, jobs}) == Status::accepted &&
+            w.market.firms[who].paid == paid + bill.cost && audit(w.market).empty());
+    while (!w.market.finished()) {
+        const auto d = decide(g, view(g, w), p);
+        require(d.nodes_evaluated <= limit);
+        w = comparison::apply(g, w, d);
+    }
+    return {w.market.firms[who], w.market.firms[1 - who]};
+}
+
+// Two vans can exchange a job, settle with different receipts and
+// nevertheless give exactly the same information to the next decision.
+void test_distinct_orders(const Network& g) {
+    const auto w = start(g, 27026, 0);
+    const auto first = decide(g, view(g, w), Policy{});
+    const auto next = comparison::apply(g, w, first);
+    const auto v = view(g, next);
+    Review probe(g, v, Policy{});
+    require(probe.rate({1, -1, 0}, idle, false).has_value());
+    require(probe.rate({1, 0, -1}, idle, false).has_value());
+    require(probe.rate(idle, idle, false).has_value());
+    const auto& a = probe.rows[0];
+    const auto& b = probe.rows[1];
+    const auto& c = probe.rows[2];
+    require(a.jobs != b.jobs && a.frames[0].receipts != b.frames[0].receipts &&
+            a.frames[0].end == b.frames[0].end && a.frames[1] == b.frames[1] && a.frames[2] == b.frames[2]);
+    require(!b.saved_first && b.saved_tail && b.paid == 1);
+    require(!(c.frames[0].end == b.frames[0].end) && !c.saved_tail && c.paid == 3);
+}
+
+void deferred_check(const char* networks, bool from_input, bool detail) {
+    const auto maps = read_networks(networks);
+    const Policy policy;
+    DeferredFacts facts;
+    facts.detail = detail;
+    std::set<Key> keys;
+    if (from_input) {
+        Key k;
+        while (std::cin >> k) require(keys.insert(k).second);
+        require(std::cin.eof() && !keys.empty());
+    } else {
+        const auto fixture = std::find_if(maps.begin(), maps.end(), [](const Network& g) { return g.name == "ridge"; });
+        require(fixture != maps.end());
+        test_distinct_orders(*fixture);
+        for (int i = 0; i < 8; ++i) keys.insert(27001 + i);
+    }
+    for (auto key : keys) for (const auto& g : maps) {
+        if (detail) std::cout << "case " << g.name << ' ' << key << '\n';
+        auto w = start(g, key, int(key & 1));
+        while (!w.market.finished()) {
+            const auto seen = view(g, w);
+            const auto pair = compare_reviews(g, seen, policy, facts);
+            if (pair[0] != pair[1]) {
+                const auto a = continue_dispatch(g, w, pair[0], policy);
+                const auto b = continue_dispatch(g, w, pair[1], policy);
+                facts.effects.add(a, b);
+                if (detail) {
+                    std::cout << "change " << seen.market.turn << ' ' << seen.market.actor()
+                              << ' ' << triple(pair[0]) << ' ' << triple(pair[1]);
+                    for (const auto& end : {a, b}) for (const auto& firm : end)
+                        std::cout << ' ' << firm.profit() << ' ' << firm.served << ' ' << firm.late << ' ' << firm.beaten;
+                    std::cout << '\n';
+                }
+            }
+            const auto d = decide(g, seen, policy);
+            require(d.nodes_evaluated <= limit);
+            w = comparison::apply(g, w, d);
+        }
+    }
+    const auto& t = facts;
+    require(t.after - t.shared == 3 * t.additional - 2 * t.reused_tails);
+    std::cout << "shifts " << t.shifts << " short " << t.shortened << " offers " << t.offered
+              << " requests " << t.requests << " frames " << t.verified << " refills " << t.refills
+              << " refused " << t.refused << " budget " << t.budget << " before " << t.before
+              << " shared " << t.shared << " after " << t.after << " active " << t.active
+              << " additional " << t.additional << " reused_tails " << t.reused_tails
+              << " different_receipts " << t.different_receipts << '\n';
+    t.effects.print("deferred");
+    if (!from_input) require(t.active && t.shortened && t.refills && t.before > t.shared);
+}
+
 void run(const char* networks, bool compare, bool tickets, unsigned turns, bool paths) {
     const auto maps = read_networks(networks);
     std::string name, source, left, right, header;
@@ -392,6 +591,12 @@ void run(const char* networks, bool compare, bool tickets, unsigned turns, bool 
 
 int main(int argc, char** argv) {
     try {
+        const bool detail = argc == 3 && std::string_view(argv[2]) == "--deferred-detail";
+        if (detail || (argc == 3 && (std::string_view(argv[2]) == "--deferred" ||
+                                     std::string_view(argv[2]) == "--deferred-keys"))) {
+            dispatch::deferred_check(argv[1], std::string_view(argv[2]) != "--deferred", detail);
+            return 0;
+        }
         const bool compare = argc == 3 && std::string_view(argv[2]) == "--responses";
         const bool tickets = argc == 3 && std::string_view(argv[2]) == "--scenarios";
         unsigned turns = 0;
@@ -403,7 +608,7 @@ int main(int argc, char** argv) {
             turns = static_cast<unsigned>(value);
         }
         if (argc != 2 && !compare && !tickets && !turns)
-            throw std::invalid_argument("usage: relay_priority networks.txt [--responses|--scenarios|--competition mask|--visits mask]");
+            throw std::invalid_argument("usage: relay_priority networks.txt [--responses|--scenarios|--competition mask|--visits mask|--deferred|--deferred-keys|--deferred-detail]");
         dispatch::run(argv[1], compare, tickets, turns, paths);
         return 0;
     } catch (const std::exception& error) {
