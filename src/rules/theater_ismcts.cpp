@@ -572,9 +572,9 @@ class TheaterModel {
         // Share only the ordered inputs to the forward model for this decision.
         return CandidateDecision::active(country) && same_forward_orders(initial, a.directives, b.directives);
     }
-    auto play(const State& state, JointCandidate& c, Notes& log) {
+    auto play(const State& state, JointCandidate& c, Notes& log, algorithms::OrderedTerms* tape = nullptr) {
         return simulate_friendly_action_on_world(board, defs, round, country, visible, state, reserves,
-                                                 by_id, routes, config, c.directives, c.switch_penalty, log);
+                                                 by_id, routes, config, c.directives, c.switch_penalty, log, tape);
     }
     // Each path belongs to one projection and sample. Selection failures
     // may survive changes to supply or strength. Completed local effects
@@ -584,11 +584,12 @@ class TheaterModel {
         int avoided = 0;
         LocalReplies local;
         int avoided_probes() const { return avoided; }
-        auto responses(TheaterModel& m, const State& s, int base, int limit, int& cursor, bool* cut) {
+        auto responses(TheaterModel& m, const State& s, int base, int limit, int& cursor, bool* cut,
+                       SharedReactions* shared = nullptr) {
             const bool record = CandidateDecision::active(m.country) && local.begin(s);
             return enumerate_and_simulate_opponent_reactions(
                 m.board, m.defs, m.country, m.routes, s, base, m.board.countries.at(m.country),
-                m.capped(limit), cursor, cut, &misses, nullptr, &m.failures, &avoided, record ? &local : nullptr);
+                m.capped(limit), cursor, cut, &misses, nullptr, &m.failures, &avoided, record ? &local : nullptr, shared);
         }
         auto leaves(TheaterModel& m, const State& s, const Response& r, const Counter& c, int limit,
                     int& cursor, bool* cut, search::TerminalCost& cost) {
@@ -601,6 +602,28 @@ class TheaterModel {
                 nullptr, combine ? &parts : nullptr);
         }
     };
+    // Only for fresh projections of the fixed finalists in this one
+    // common scenario. Earlier projections already own a reply path.
+    struct Round {
+        int remaining;
+        bool enabled;
+        SharedReactions reactions;
+
+        void finish(bool complete) { if (enabled) reactions.finish(complete); }
+
+        auto play(TheaterModel& m, const State& state, JointCandidate& c, Notes& notes) {
+            auto* tape = enabled ? reactions.prepare(--remaining > 0) : nullptr;
+            return m.play(state, c, notes, tape);
+        }
+        auto responses(ReplyPath& path, TheaterModel& m, const State& s,
+                       int base, int limit, int& cursor, bool* cut) {
+            return path.responses(m, s, base, limit, cursor, cut, enabled ? &reactions : nullptr);
+        }
+    };
+    auto final_round(int width) const {
+        return Round{width, width > 1 && CandidateDecision::active(country) && algorithms::OrderedTerms::ordered,
+                     SharedReactions{failures, config.reserve_reach_turns}};
+    }
     auto best(const Response& r, int limit, int& cursor, bool* truncated) {
         return simulate_best_friendly_counteraction(board, defs, country, routes, r, board.countries.at(country),
                                                     capped(limit), cursor, nullptr, truncated);

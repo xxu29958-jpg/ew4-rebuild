@@ -36,6 +36,7 @@ struct SectorActor {
 };
 
 struct CoalitionObjective {
+    bool operator==(const CoalitionObjective&) const = default;
     int target = -1;
     FrontMission mission = FrontMission::advance;
     int value = 0;

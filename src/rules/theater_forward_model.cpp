@@ -107,7 +107,8 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     const CombatSnapshot& board, const CombatDefinitions& defs, int country, ReachabilityCache& reach_cache,
     const AbstractTheaterWorld& post_action, int post_action_eval, const CombatCountrySnapshot& nation,
     const JointSearchConfig& config, int& nodes_evaluated, bool* budget_truncated,
-    EnemySelections* record, const EnemySelections* inherited, ResponseFailures* failures, int* avoided, LocalReplies* parts) {
+    EnemySelections* record, const EnemySelections* inherited, ResponseFailures* failures, int* avoided, LocalReplies* parts,
+    SharedReactions* shared) {
     if (avoided) *avoided = 0;
     const bool calibrated = !post_action.legacy_eval;
     const bool bayes = post_action.use_bayesian_eval && !post_action.legacy_eval;
@@ -120,6 +121,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     EnemySelections absent(active);
     const bool share = active && post_action.sampled && calibrated && failures &&
                        &failures->routes == &reach_cache && failures->country == country;
+    if (shared && (!share || !shared->applies(failures, config.reserve_reach_turns))) shared = nullptr;
     const auto failed_routes = [&](std::size_t source, int target, EnemySelections::Scan& scan, bool record_miss) {
         if (!share) return false;
         const auto& sector = post_action.sectors[source];
@@ -163,7 +165,8 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     std::vector<SimulatedReaction> sims;
     const auto composed = [&](int sector, std::string_view kind) {
         if (!parts) return false;
-        auto r = parts->leaf(sector, kind, post_action_eval, nodes_evaluated, config.max_node_budget);
+        auto r = shared ? parts->recover(*shared, sector, kind, post_action_eval)
+                        : parts->leaf(sector, kind, post_action_eval, nodes_evaluated, config.max_node_budget);
         if (!r) return false;
         sims.push_back(std::move(*r));
         return true;
@@ -308,7 +311,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 sims.push_back(SimulatedReaction{
                     OpponentResponse{s.sector, drop, dst_tile, kind, actor.id, actor.tile, dst_tile, eta},
                     std::move(w), eval, actor});
-                if (parts) parts->complete(sims.back());
+                if (parts) parts->complete(sims.back(), shared);
             }
         }
 
@@ -355,7 +358,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 sims.push_back(SimulatedReaction{
                     OpponentResponse{s.sector, drop, link_tile, "cut_supply", actor.id, actor.tile, link_tile, actor.eta},
                     std::move(w), eval, actor});
-                if (parts) parts->complete(sims.back());
+                if (parts) parts->complete(sims.back(), shared);
             }
         }
 
@@ -542,7 +545,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 OpponentResponse{s.sector, drop, dst_tile, "envelop_exposed_salient", actor.id, actor.tile, dst_tile,
                                  actor.eta},
                 std::move(w), eval, actor});
-            if (parts) parts->complete(sims.back());
+            if (parts) parts->complete(sims.back(), shared);
         }
     }
 

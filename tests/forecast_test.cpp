@@ -65,6 +65,79 @@ void component_replay() {
     require(weighted(no, 0x1p-52, operand) == reference);
 }
 
+void paid_blocks() {
+    using Steps = algorithms::OrderedTerms;
+    const auto make = [](Steps* tape, double initial, double x, bool extra, bool twice = false) {
+        Steps::Sum s(initial, tape, 3);
+        s.begin(41);
+        s += 1;
+        s.begin(42);
+        s.add_product(3., x);
+        if (extra) s -= 2.5;
+        s.begin(twice ? 42 : 43);
+        s += 1;
+        return s.finish();
+    };
+    Steps donor, after, untouched;
+    make(&donor, 999, 5, true);
+    auto patch = donor.block(42);
+    require(bool(patch) && !donor.block(50));
+    Steps receiver;
+    make(&receiver, 13, 1, false);
+    const auto exact = make(nullptr, 13, 5, true);
+    require(receiver.replay(*patch, after).value() == exact);
+    require(!receiver.replay(*patch, receiver));
+    make(&donor, 999, 0, true, true);
+    require(!donor.block(42) && !donor.replay(*patch, after));
+    // Neither a rejected replacement nor changing the first donor
+    // may damage the paid result or its later terminal substitution.
+    Steps::Sum tail(13, &donor, 3);
+    tail.begin(41);
+    tail.begin(42);
+    tail.begin(43);
+    tail += 9;
+    tail.finish();
+    require(after.substitute(43, donor).value() == exact + 8);
+    Steps::Sum incomplete(1, &donor, 1);
+    incomplete.begin(42);
+    incomplete += 12;
+    require(!donor.block(42) && !donor.replay(*patch, after));
+
+    algorithms::LocalTransitions<int> draw;
+    const auto same = [](int v) { return v == 7; };
+    const auto save = [] { return 7; };
+    require(!draw.begin(true));
+    draw.remember(42, after, save);
+    require(!draw.recover(42, same, untouched));
+    draw.finish(false);
+    require(!draw.begin(true)); // Discarded source cannot be reused.
+    draw.remember(42, after, save);
+    draw.finish(true);
+    auto* input = draw.begin(false);
+    require(input && !draw.recover(42, same, untouched));
+    make(input, 4, 1, false);
+    require(!draw.recover(42, [](int) { return false; }, untouched));
+    require(!draw.recover(41, same, untouched));
+    auto r = draw.recover(42, same, untouched);
+    require(r && r->effect == 7 && r->value == make(nullptr, 4, 5, true));
+    draw.finish(true);
+    require(!draw.recover(42, same, untouched));
+    require(draw.begin(false) && !draw.recover(42, same, untouched));
+    draw.finish(false);
+    require(!draw.recover(42, same, untouched));
+
+    // A new prefix cannot be applied to a pre-summed suffix.
+    Steps tiny, large;
+    make(&large, 0x1p53, 1., true);
+    make(&tiny, 0, 0., false);
+    require(large.replay(*tiny.block(42), after).value() == 0x1p53);
+    Steps::Sum zero(-0., &tiny, 1);
+    zero.begin(42);
+    zero += -0.;
+    zero.finish();
+    require(std::signbit(*tiny.replay(*tiny.block(42), after)));
+}
+
 void identical_requests() {
     using Checks = search::EmptyRequestSets<int, std::pair<int, int>>;
     const auto loads = [](std::initializer_list<std::pair<int, int>> pairs) {
@@ -336,6 +409,7 @@ void wide_returns() {
 
 int main() {
     component_replay();
+    paid_blocks();
     feature_transforms();
     completion();
     adversary();

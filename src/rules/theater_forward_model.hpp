@@ -5,9 +5,12 @@
 #include <compare>
 #include <span>
 
+namespace ew4::algorithms { class OrderedTerms; }
+
 namespace ew4::rules::theater_search {
 constexpr std::uint64_t kSyntheticGhostBit = (std::uint64_t{1} << 62);
 struct SimSubFront {
+    bool operator==(const SimSubFront&) const = default;
     AbstractSubFront state{};
     int initial_own_strength = 0;
     int initial_enemy_strength = 0;
@@ -30,11 +33,18 @@ struct SimSubFront {
 };
 
 struct AbstractSectorState {
+    bool operator==(const AbstractSectorState&) const = default;
     CoalitionObjective coalition{};
     int coalition_reserve_strength = 0;
     const SectorCommanderInfluence *commander =
         nullptr; // Borrowed from the immutable sector input throughout this search.
-    std::span<const ScsaOwnUnit> local_roster{}; // Same lifetime as commander.
+    // Borrowed from the immutable sector input, as for commander.
+    struct Roster {
+        std::span<const ScsaOwnUnit> units;
+        bool operator==(const Roster& b) const {
+            return units.data() == b.units.data() && units.size() == b.units.size();
+        }
+    } local_roster{};
     void bind_leaders(const SectorLeaders& leads) noexcept {
         lead_own_unit_id = leads.field.id;
         lead_own_tile = leads.field.tile;
@@ -197,7 +207,7 @@ simulate_friendly_action_on_world(const CombatSnapshot &board, const CombatDefin
                                   const std::map<std::uint64_t, ReserveUnit> &by_id, ReachabilityCache &reach_cache,
                                   const JointSearchConfig &config, const std::vector<TheaterDirective> &directives,
                                   int &switch_penalty,
-                                  std::vector<std::string> &commander_notes);
+                                  std::vector<std::string> &commander_notes, algorithms::OrderedTerms* tape = nullptr);
 
 // Only the adapter may carry a paid miss forward on the same path,
 // with identical decision view, routing rules and ordered actor roster.
@@ -223,6 +233,7 @@ struct ResponseFailures {
 };
 
 class LocalReplies;
+class SharedReactions;
 
 std::vector<SimulatedReaction>
 enumerate_and_simulate_opponent_reactions(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
@@ -231,7 +242,8 @@ enumerate_and_simulate_opponent_reactions(const CombatSnapshot &board, const Com
                                           const JointSearchConfig &config, int &nodes_evaluated,
                                           bool *budget_truncated = nullptr, EnemySelections *record = nullptr,
                                           const EnemySelections *inherited = nullptr, ResponseFailures *failures = nullptr,
-                                          int *avoided = nullptr, LocalReplies *parts = nullptr);
+                                          int *avoided = nullptr, LocalReplies *parts = nullptr,
+                                          SharedReactions *shared = nullptr);
 
 CounteractionOutcome simulate_best_friendly_counteraction(const CombatSnapshot &board, const CombatDefinitions &defs,
                                                           int country, ReachabilityCache &reach_cache,

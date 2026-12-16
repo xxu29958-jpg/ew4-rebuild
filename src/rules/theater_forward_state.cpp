@@ -417,7 +417,7 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
                 ? s.depth_fallback_tile
                 : (s.depth_fallback_tile >= 0 ? s.depth_fallback_tile : s.summary.key_city);
         st.interrupted_link_tile = s.interrupted_link_tile;
-        st.local_roster = s.local_roster;
+        st.local_roster = {s.local_roster};
         st.bind_leaders(s.leaders);
         st.lead_enemy_unit_id = s.lead_enemy_unit_id;
         st.lead_enemy_tile = s.lead_enemy_tile;
@@ -521,7 +521,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     const std::vector<ReserveUnit>& reserve_pool, const std::map<std::uint64_t, ReserveUnit>& by_id,
     ReachabilityCache& reach_cache, const JointSearchConfig& config, const std::vector<TheaterDirective>& directives,
     int& switch_penalty,
-    std::vector<std::string>& commander_notes) {
+    std::vector<std::string>& commander_notes, algorithms::OrderedTerms* tape) {
     const auto& nation = board.countries.at(country);
     const bool calibrated = !defs.ai_ablation.legacy_eval(country);
     AbstractTheaterWorld world = base_world;
@@ -992,7 +992,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             };
             if (!left(sector.lead_own_unit_id) && !left(sector.land_lead_unit_id)) continue;
             SectorLeaders remaining;
-            for (const auto& unit : sector.local_roster) {
+            for (const auto& unit : sector.local_roster.units) {
                 if (left(unit.identity)) continue;
                 const auto& own = *board.tiles[unit.tile].unit;
                 remaining.consider(unit, defs.armies.at(own.definition_index).movement);
@@ -1000,7 +1000,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             sector.bind_leaders(remaining);
         }
     }
-    const int base_world_score = evaluate_abstract_world(world, defs, country, nation);
+    const int base_world_score = evaluate_abstract_world(world, defs, country, nation, tape);
     return {std::move(world), base_world_score};
 }
 

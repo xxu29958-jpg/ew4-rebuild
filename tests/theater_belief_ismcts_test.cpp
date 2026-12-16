@@ -1001,6 +1001,71 @@ void test_response_pressure_range(const CombatDefinitions& defs) {
     for (std::size_t i = 0; i < full.size(); ++i)
         expect(full[i].response == combined[i].response && full[i].post_reaction_eval == combined[i].post_reaction_eval,
                "Composed pressure differs from direct evaluation");
+
+    // Same draw, independent plans. Keep the receiver's coordination,
+    // reserve, whole-state continuation and previously available leaf read.
+    ResponseFailures view{routes, 0}, separate{routes, 0};
+    SharedReactions shared{view, config.reserve_reach_turns};
+    const auto run_plan = [&](const AbstractTheaterWorld& state, ResponseFailures& scope,
+                              bool record, LocalReplies& parts, int expected_cost) {
+        auto* tape = shared.prepare(record);
+        const int score = evaluate_abstract_world(state, defs, 0, nation, tape);
+        expect(parts.begin(state), "No local components");
+        int charged = 0;
+        bool cut = false;
+        auto moves = enumerate_and_simulate_opponent_reactions(
+            game.position, defs, 0, routes, state, score, nation, config, charged, &cut,
+            nullptr, nullptr, &scope, nullptr, &parts, &shared);
+        shared.finish(!cut);
+        expect(!cut && charged == expected_cost && moves.size() == 2, "Unexpected local response charge");
+        return moves;
+    };
+    LocalReplies producer, receiver;
+    run_plan(sample, view, true, producer, 2);
+    auto next = sample;
+    next.command_coordination = 91;
+    next.sectors.front().uncommitted_reserve_strength = 119;
+    auto from_parts = run_plan(next, view, false, receiver, 1);
+    int direct = 0;
+    auto fresh = enumerate_and_simulate_opponent_reactions(
+        game.position, defs, 0, routes, next, evaluate_abstract_world(next, defs, 0, nation), nation, config, direct);
+    expect(direct == 2 && fresh.size() == from_parts.size(), "Missing reference reactions");
+    for (std::size_t i = 0; i < fresh.size(); ++i) {
+        const auto& a = fresh[i];
+        const auto& b = from_parts[i];
+        expect(a.response == b.response && a.post_reaction_eval == b.post_reaction_eval &&
+               a.actor.id == b.actor.id && a.world.sectors == b.world.sectors &&
+               a.world.command_coordination == b.world.command_coordination,
+               "A shared response must restore the recipient's full state");
+    }
+    const auto& picked = from_parts.front();
+    CounteractionOutcome stay{"hold_line", picked.world, picked.post_reaction_eval, 0, -1, -1, 1, true};
+    search::TerminalCost inherited;
+    expect(receiver.select(next, picked, stay, inherited), "Restored response lost its own continuation");
+    int paid_after = 0;
+    auto result = enumerate_and_simulate_opponent_reactions(
+        game.position, defs, 0, routes, stay.world, stay.post_counter_eval, nation, config, paid_after,
+        nullptr, nullptr, nullptr, nullptr, nullptr, &receiver);
+    expect(inherited.hits() == 1 && paid_after == 1 && result.size() == 2, "Lost an existing terminal saving");
+    int reference_cost = 0;
+    auto reference = enumerate_and_simulate_opponent_reactions(
+        game.position, defs, 0, routes, stay.world, stay.post_counter_eval, nation, config, reference_cost);
+    expect(reference.size() == result.size(), "Changed immediate successors");
+    for (std::size_t i = 0; i < result.size(); ++i)
+        expect(result[i].response == reference[i].response &&
+               result[i].post_reaction_eval == reference[i].post_reaction_eval, "Lost the original suffix");
+
+    LocalReplies guard;
+    run_plan(next, separate, false, guard, 2);
+    auto other = next;
+    ++other.player_advance_pressure;
+    run_plan(other, view, false, guard, 2);
+    other = next;
+    other.sectors.back().sim_subfronts.front().advance_momentum_f = -0.0f;
+    run_plan(other, view, false, guard, 2);
+    other = next;
+    ++other.sectors.back().visible_enemies.front().strength;
+    run_plan(other, view, false, guard, 2);
 }
 
 void test_empty_reaction_proofs(const CombatDefinitions& defs) {

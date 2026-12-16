@@ -30,11 +30,80 @@ void sync_sector_totals_from_subfronts(AbstractSectorState& st) noexcept;
 void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondary_enemy_pressure,
                               int march_turns, bool pure_naval_vs_land, bool stalled_same_target,
                               bool apply_attrition) noexcept;
-// One traversal of one sampled world. The local response types below
-// read only their own sector and immutable decision data. A transfer
-// between sectors is never a source. Only a terminal consumer may use
-// a composed response: its ordering and value are real, but it has no
-// successor world. Effects are never shared across plans or draws.
+
+// One comparison, one immutable view and one shared draw. The table
+// borrows post-plan inputs from this draw's stable cache entries. It owns
+// only the changed sector and raw score block for each paid response.
+// Cross-sector transfers and score-only leaves never enter this table.
+class SharedReactions {
+    struct Paid {
+        const AbstractSectorState* input;
+        AbstractSectorState output;
+        int advance;
+        OpponentResponse response;
+        ReachableActor actor;
+    };
+    algorithms::LocalTransitions<Paid> paid_;
+    const ResponseFailures& view_;
+    int horizon_;
+
+    static bool same(const AbstractSectorState& a, const AbstractSectorState& b) {
+        if (a != b) return false;
+        // Equality of finite floating values leaves signed zeros ambiguous.
+        const auto exact = [](float x, float y) {
+            return std::isfinite(x) && std::signbit(x) == std::signbit(y);
+        };
+        for (std::size_t i = 0; i < a.sim_subfronts.size(); ++i) {
+            const auto& x = a.sim_subfronts[i];
+            const auto& y = b.sim_subfronts[i];
+            if (!exact(x.p_front_hold, y.p_front_hold) || !exact(x.p_siege_capture, y.p_siege_capture) ||
+                !exact(x.predictive_sigma, y.predictive_sigma) || !exact(x.advance_momentum_f, y.advance_momentum_f))
+                return false;
+        }
+        return true;
+    }
+
+public:
+    SharedReactions(const ResponseFailures& view, int horizon) : view_(view), horizon_(horizon) {}
+    bool applies(const ResponseFailures* view, int horizon) const {
+        return view == &view_ && horizon == horizon_;
+    }
+    algorithms::OrderedTerms* prepare(bool more) { return paid_.begin(more); }
+    void finish(bool complete) { paid_.finish(complete); }
+
+    void save(const AbstractTheaterWorld& before, const SimulatedReaction& r,
+              const algorithms::OrderedTerms& terms) {
+        const int sector = r.response.target_sector;
+        const auto* input = before.find(sector);
+        const auto* output = r.world.find(sector);
+        if (!input || !output) return;
+        paid_.remember(sector, terms, [&] {
+            return Paid{input, *output, before.player_advance_pressure, r.response, r.actor};
+        });
+    }
+
+    std::optional<SimulatedReaction> recover(const AbstractTheaterWorld& before,
+            int sector, std::string_view kind, int base, algorithms::OrderedTerms& rebuilt) const {
+        const auto* input = before.find(sector);
+        if (!input) return std::nullopt;
+        const auto read = paid_.recover(sector, [&](const Paid& entry) {
+            return entry.response.kind == kind && entry.advance == before.player_advance_pressure &&
+                   same(*input, *entry.input);
+        }, rebuilt);
+        if (!read || read->value < std::numeric_limits<int>::min() ||
+            read->value > std::numeric_limits<int>::max()) return std::nullopt;
+        const auto score = static_cast<int>(std::lround(read->value));
+        const auto& entry = read->effect;
+        auto response = entry.response;
+        response.estimated_pressure = search::score_drop(base, score);
+        auto world = before;
+        *world.find(sector) = entry.output;
+        return SimulatedReaction{std::move(response), std::move(world), score, entry.actor};
+    }
+};
+
+// One traversal of one sampled world. Disjoint terminal substitutes
+// carry only ordering and value. The next path cannot advance them.
 class LocalReplies {
     struct Paid {
         OpponentResponse response;
@@ -59,11 +128,19 @@ public:
     algorithms::OrderedTerms* record() {
         return cost_ ? nullptr : &paid_.emplace_back().terms;
     }
-    void complete(const SimulatedReaction& r) {
+    void complete(const SimulatedReaction& r, SharedReactions* shared) {
         if (!cost_) {
             paid_.back().response = r.response;
             paid_.back().actor = r.actor;
+            if (shared) shared->save(*source_, r, paid_.back().terms);
         }
+    }
+    std::optional<SimulatedReaction> recover(SharedReactions& shared, int sector, std::string_view kind, int base) {
+        if (cost_ || !source_) return std::nullopt;
+        algorithms::OrderedTerms tape;
+        auto r = shared.recover(*source_, sector, kind, base, tape);
+        if (r) paid_.push_back({r->response, r->actor, std::move(tape)});
+        return r;
     }
     bool select(const AbstractTheaterWorld& source, const SimulatedReaction& first,
                 const CounteractionOutcome& counter, search::TerminalCost& cost) {

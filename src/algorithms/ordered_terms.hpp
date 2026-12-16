@@ -5,6 +5,7 @@
 #include <limits>
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace ew4::algorithms {
@@ -75,6 +76,64 @@ public:
         }
     };
 
+    void reset() { complete_ = false; }
+
+    // One section of a paid evaluation. Only the rules can certify that
+    // these operands depend solely on an unchanged local input. The
+    // running accumulator and every other section belong to the receiver.
+    class Block {
+        friend class OrderedTerms;
+        int id_;
+        std::vector<Term> terms_;
+        explicit Block(int id) : id_(id) {}
+    public:
+        int id() const { return id_; }
+    };
+
+    std::optional<Block> block(int id) const {
+        if (!ordered || !complete_) return std::nullopt;
+        std::size_t i = 0;
+        while (i < sections_.size() && sections_[i].id != id) ++i;
+        if (i == sections_.size()) return std::nullopt;
+        for (std::size_t j = i + 1; j < sections_.size(); ++j)
+            if (sections_[j].id == id) return std::nullopt;
+        const auto end = i + 1 == sections_.size() ? terms_.size() : sections_[i + 1].offset;
+        Block result(id);
+        result.terms_.assign(terms_.begin() + sections_[i].offset, terms_.begin() + end);
+        return result;
+    }
+
+    // Reconstruct every prefix as well as the total. A later independent
+    // local change can still use substitute() on the reconstructed tape.
+    std::optional<double> replay(const Block& fragment, OrderedTerms& out) const {
+        if (!ordered || !complete_ || &out == this) return std::nullopt;
+        OrderedTerms next;
+        next.initial_ = initial_;
+        next.sections_.reserve(sections_.size());
+        next.terms_.reserve(terms_.size() + fragment.terms_.size());
+        bool found = false;
+        double value = initial_;
+        for (std::size_t i = 0; i < sections_.size(); ++i) {
+            const auto& s = sections_[i];
+            next.sections_.push_back({s.id, next.terms_.size(), value});
+            if (s.id == fragment.id_) {
+                if (found) return std::nullopt;
+                found = true;
+                next.terms_.insert(next.terms_.end(), fragment.terms_.begin(), fragment.terms_.end());
+            } else {
+                const auto end = i + 1 == sections_.size() ? terms_.size() : sections_[i + 1].offset;
+                next.terms_.insert(next.terms_.end(), terms_.begin() + s.offset, terms_.begin() + end);
+            }
+            for (auto j = next.sections_.back().offset; j < next.terms_.size(); ++j)
+                value = next.terms_[j].apply(value);
+        }
+        if (!found || !std::isfinite(value)) return std::nullopt;
+        next.complete_ = true;
+        next.final_ = value;
+        out = std::move(next);
+        return value;
+    }
+
     // Substitute just the requested block. Do not re-associate additions:
     // a different prefix can change a tie even before the final integer cast.
     std::optional<double> substitute(int id, const OrderedTerms& donor) const {
@@ -101,6 +160,65 @@ public:
         }
         for (std::size_t i = end(*this); i < terms_.size(); ++i) value = terms_[i].apply(value);
         return std::isfinite(value) ? std::optional{value} : std::nullopt;
+    }
+};
+
+// Scoped to one common scenario. Effects are adapter-owned values, not
+// whole plans. The adapter certifies a deterministic local transition and
+// equality of all its inputs before asking for the receiving score.
+// An interrupted plan never provides evidence to a later plan.
+template<class Effect>
+class LocalTransitions {
+    struct Paid {
+        Effect effect;
+        OrderedTerms::Block block;
+    };
+    std::vector<Paid> paid_;
+    std::size_t committed_ = 0;
+    OrderedTerms base_;
+    bool open_ = false, keep_ = false;
+
+public:
+    // Capture the actual receiver evaluation, without an extra transition.
+    // A single-projection round or a first source does not need a base tape.
+    OrderedTerms* begin(bool another) {
+        if (open_) finish(false);
+        open_ = true;
+        keep_ = another;
+        base_.reset();
+        return committed_ ? &base_ : nullptr;
+    }
+
+    void finish(bool complete) {
+        if (!open_) return;
+        if (complete) committed_ = paid_.size();
+        else while (paid_.size() > committed_) paid_.pop_back();
+        open_ = false;
+    }
+
+    template<class Capture>
+    void remember(int section, const OrderedTerms& paid, Capture capture) {
+        if (!open_ || !keep_) return;
+        if (auto part = paid.block(section))
+            paid_.push_back({capture(), std::move(*part)});
+    }
+
+    // The borrowed effect is valid only until the next mutation. The
+    // reconstructed evaluation belongs to the receiver and can outlive us.
+    struct Read {
+        const Effect& effect;
+        double value;
+    };
+
+    template<class Match>
+    std::optional<Read> recover(int section, Match certified, OrderedTerms& out) const {
+        if (!open_) return std::nullopt;
+        for (std::size_t i = 0; i < committed_; ++i) {
+            const auto& entry = paid_[i];
+            if (entry.block.id() != section || !certified(entry.effect)) continue;
+            if (auto value = base_.replay(entry.block, out)) return Read{entry.effect, *value};
+        }
+        return std::nullopt;
     }
 };
 

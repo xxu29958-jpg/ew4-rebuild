@@ -75,6 +75,27 @@ auto reply_path() {
     else return IndependentReplies{};
 }
 
+// A final draw has a fixed cohort, deterministic order and a common
+// scenario. The adapter may reuse paid work within this draw only. Its
+// workspace is destroyed even when an incomplete panel is discarded.
+struct IndependentRound {
+    void finish(bool) {}
+    template<class Model, class State, class Candidate, class Notes>
+    auto play(Model& m, const State& state, Candidate& c, Notes& notes) {
+        return m.play(state, c, notes);
+    }
+    template<class Path, class Model, class State>
+    auto responses(Path& path, Model& m, const State& state, int base, int cap, int& cursor, bool* cut) {
+        return path.responses(m, state, base, cap, cursor, cut);
+    }
+};
+
+template<class Model>
+auto final_round(Model& m, int distinct) {
+    if constexpr (requires { m.final_round(distinct); }) return m.final_round(distinct);
+    else return IndependentRound{};
+}
+
 // Leaf consumers only observe keys and values. Adapters may require the
 // precise predecessor and prove reuse on this path. No leaf can be advanced.
 template<class Path, class Model, class State, class Reply, class Counter>
@@ -516,6 +537,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         const int final_limit = mode == 1 && config.finish_started ? limit : budget;
         auto run_ply4_draw_for_finalists = [&](int draw_idx) -> bool {
             const auto &det = get_det(draw_idx);
+            auto round = final_round(model, final_width);
             std::vector<int> trial_vals(finalists.size(), 0);
             std::vector<int> trial_replies(finalists.size(), 0);
             bool all_ok = true;
@@ -544,15 +566,18 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                             ++cursor;
                             typename Model::Notes dummy_notes;
                             if (config.reject_unresolved) tk.restore.emplace(trial_checkpoint(model, c));
-                            auto [after, base] = model.play(det, c, dummy_notes);
+                            auto [after, base] = round.play(model, det, c, dummy_notes);
                             ce.has_ply1 = true;
                             ce.after = std::move(after);
                             ce.base = base;
                         }
                     }
                     if (!trunc) {
-                        auto rxs = cursor < final_limit ? ce.path.responses(model, ce.after, ce.base, final_limit, cursor, &trunc)
-                                                   : (trunc = true, std::vector<Response>{});
+                        const auto responses = [&] {
+                            if (reused) return ce.path.responses(model, ce.after, ce.base, final_limit, cursor, &trunc);
+                            return round.responses(ce.path, model, ce.after, ce.base, final_limit, cursor, &trunc);
+                        };
+                        auto rxs = cursor < final_limit ? responses() : (trunc = true, std::vector<Response>{});
                         const int rc2 = static_cast<int>(rxs.size());
                         if (!trunc) {
                             if (const auto *wrx = pick_worst_rx(rxs)) {
@@ -598,6 +623,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 }
                 record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor - spent, cursor,
                                           final_limit, reused, val, !trunc, -1, terminal.hits()});
+                if (!reused) round.finish(!trunc);
                 if (trunc) {
                     all_ok = false;
                     break;
