@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -583,6 +584,13 @@ class TheaterModel {
         EnemySelections misses{false};
         int avoided = 0;
         LocalReplies local;
+        std::unique_ptr<algorithms::OrderedTerms> projection;
+        auto project(TheaterModel& m, const State& state, JointCandidate& c, Notes& notes) {
+            if (CandidateDecision::active(m.country) && algorithms::OrderedTerms::ordered &&
+                state.sampled && !state.legacy_eval && state.use_bayesian_eval && state.sectors.size() >= 2)
+                projection = std::make_unique<algorithms::OrderedTerms>();
+            return m.play(state, c, notes, projection.get());
+        }
         int avoided_probes() const { return avoided; }
         auto responses(TheaterModel& m, const State& s, int base, int limit, int& cursor, bool* cut,
                        SharedReactions* shared = nullptr) {
@@ -602,8 +610,8 @@ class TheaterModel {
                 nullptr, combine ? &parts : nullptr);
         }
     };
-    // Only for fresh projections of the fixed finalists in this one
-    // common scenario. Earlier projections already own a reply path.
+    // The first contender draw resumes already paid screens. A new
+    // finalist draw instead captures the current projection directly.
     struct Round {
         int remaining;
         bool enabled;
@@ -617,9 +625,20 @@ class TheaterModel {
         }
         auto responses(ReplyPath& path, TheaterModel& m, const State& s,
                        int base, int limit, int& cursor, bool* cut) {
+            if (reactions.deferred()) {
+                if (enabled) {
+                    auto* tape = reactions.prepare(--remaining > 0);
+                    if (tape && path.projection) *tape = std::move(*path.projection);
+                }
+                path.projection.reset();
+            }
             return path.responses(m, s, base, limit, cursor, cut, enabled ? &reactions : nullptr);
         }
     };
+    auto contender_round(int width, search::ReuseCost& credits) const {
+        return Round{width, width > 1 && CandidateDecision::active(country) && algorithms::OrderedTerms::ordered,
+                     SharedReactions{failures, config.reserve_reach_turns, &credits}};
+    }
     auto final_round(int width) const {
         return Round{width, width > 1 && CandidateDecision::active(country) && algorithms::OrderedTerms::ordered,
                      SharedReactions{failures, config.reserve_reach_turns}};

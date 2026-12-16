@@ -51,10 +51,10 @@ struct SearchRecord {
     Adjudication adjudicated{};
 };
 
-// A terminal score can sometimes be assembled from already paid effects.
+// A score or transition can sometimes be assembled from already paid effects.
 // Local caps reserve work for later visits. Count a hit against such a cap
 // until the scheduler closes the visit, but never bill it as a transition.
-class TerminalCost {
+class ReuseCost {
     bool reserved_;
     bool at_limit_;
     int hits_ = 0;
@@ -62,7 +62,7 @@ class TerminalCost {
 public:
     // A new, unreserved visit can finish reading its own paid evidence
     // exactly at the cap. This never authorizes a new transition.
-    explicit TerminalCost(bool reserved = false, bool finish_reads = false)
+    explicit ReuseCost(bool reserved = false, bool finish_reads = false)
         : reserved_(reserved), at_limit_(finish_reads && !reserved) {}
     bool can_read(int cursor, int limit) const { return cursor < limit || (at_limit_ && cursor == limit); }
     int hits() const { return hits_; }
@@ -73,6 +73,8 @@ public:
         return true;
     }
 };
+
+using TerminalCost = ReuseCost;
 
 // Optional per-call observation. A completed trial can still be excluded
 // when a peer runs out of budget. Panel completion and final adjudication
@@ -89,6 +91,7 @@ struct Trial {
     // Earlier producer of a complete result in this exact panel, or -1.
     int shared_from = -1;
     int composed_leaves = 0; // Ordered reads of previously paid local effects.
+    int reused_steps = 0;    // Full transitions recovered during fixed admission.
 };
 
 // Optional detail for a tree attempt. A valid return may use only a

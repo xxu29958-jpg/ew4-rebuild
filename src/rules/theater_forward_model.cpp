@@ -165,7 +165,8 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     std::vector<SimulatedReaction> sims;
     const auto composed = [&](int sector, std::string_view kind) {
         if (!parts) return false;
-        auto r = shared ? parts->recover(*shared, sector, kind, post_action_eval)
+        auto r = shared ? parts->recover(*shared, sector, kind, post_action_eval, nodes_evaluated,
+                                         config.max_node_budget)
                         : parts->leaf(sector, kind, post_action_eval, nodes_evaluated, config.max_node_budget);
         if (!r) return false;
         sims.push_back(std::move(*r));

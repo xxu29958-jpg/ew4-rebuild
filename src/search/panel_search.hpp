@@ -75,7 +75,15 @@ auto reply_path() {
     else return IndependentReplies{};
 }
 
-// A final draw has a fixed cohort, deterministic order and a common
+// A screen may precede allocation by many other roots. Keep any
+// preparation with the exact path that owns the resulting state.
+template<class Path, class Model, class State, class Candidate, class Notes>
+auto project(Path& path, Model& m, const State& state, Candidate& c, Notes& notes) {
+    if constexpr (requires { path.project(m, state, c, notes); }) return path.project(m, state, c, notes);
+    else return m.play(state, c, notes);
+}
+
+// A pooled draw has a fixed cohort, deterministic order and a common
 // scenario. The adapter may reuse paid work within this draw only. Its
 // workspace is destroyed even when an incomplete panel is discarded.
 struct IndependentRound {
@@ -93,6 +101,16 @@ struct IndependentRound {
 template<class Model>
 auto final_round(Model& m, int distinct) {
     if constexpr (requires { m.final_round(distinct); }) return m.final_round(distinct);
+    else return IndependentRound{};
+}
+
+// Before admission is settled, a recovered transition must consume the
+// original comparison slot. It becomes free for subsequent exploration
+// only after the cohort is fixed. A final-only adapter does not opt in.
+template<class Model>
+auto contender_round(Model& m, int distinct, ReuseCost& credits) {
+    if constexpr (requires { m.contender_round(distinct, credits); })
+        return m.contender_round(distinct, credits);
     else return IndependentRound{};
 }
 
@@ -235,13 +253,13 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             continue;
         }
         int cursor = trace.nodes_evaluated + 1; // +1 for Ply-1 on det_0
-        auto [after, base] = model.play(det0, c, tk.notes);
+        auto &ce = tk.cache[0];
+        auto [after, base] = project(ce.path, model, det0, c, tk.notes);
         tk.s1_ply1_ok = true;
         tk.s1_base = base;
         tk.s1_val = base;
         c.base_score = base;
         model.screened(c);
-        auto &ce = tk.cache[0];
         ce.has_ply1 = true;
         ce.after = std::move(after);
         ce.base = base;
@@ -347,6 +365,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
     const int full_rc = config.max_adversary_responses;
     int stage2_draws = 0;
     int ordinary_avoided = 0, probe_avoided = 0;
+    int deferred = 0, probe_deferred = 0;
     // Keep one admission allowance per offer, even when their forecasts
     // are interchangeable. Include requests already answered by a route
     // cache in the producer's nominal cost. None of this bills a node.
@@ -355,11 +374,13 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         avoided += std::min(limit - avoided, cost);
     };
     const auto admission_left = [&] {
-        return budget - trace.nodes_evaluated - ordinary_avoided - probe_avoided;
+        return budget - trace.nodes_evaluated - deferred - ordinary_avoided - probe_avoided;
     };
 
     auto run_ply3_draw_for_pool = [&](const std::vector<int> &pool, int draw_idx) -> bool {
         const auto &det = get_det(draw_idx);
+        ReuseCost credits(true);
+        auto round = contender_round(model, distinct, credits);
         std::vector<int> trial_vals(pool.size(), 0);
         std::vector<int> trial_replies(pool.size(), 0);
         bool all_ok = true;
@@ -368,7 +389,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             auto &c = candidates[static_cast<std::size_t>(i)];
             auto &tk = track[static_cast<std::size_t>(i)];
             auto &ce = track[tk.projection].cache[draw_idx];
-            int cursor = trace.nodes_evaluated;
+            const int before = trace.nodes_evaluated;
             if (tk.projection != i) {
                 // The producer occurs first in this pool. Failure breaks the
                 // loop before any consumer can read an incomplete result.
@@ -376,12 +397,16 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 trial_vals[idx] = ce.ply3_val;
                 trial_replies[idx] = ce.ply3_replies;
                 ++tk.total_visits;
-                record_event(trace, Trial{Phase::contender, i, draw_idx, cursor, cursor, budget, 3,
+                record_event(trace, Trial{Phase::contender, i, draw_idx, before, before, budget, 3,
                                           ce.ply3_val, true, tk.projection});
                 continue;
             }
             bool trunc = false;
 
+            // Start and stop at the old logical cursor, including a
+            // possible cut in the middle of a batch of reusable steps.
+            int cursor = before + deferred;
+            const int prior = credits.hits();
             const int reused = ce.has_ply1 ? 1 : 0;
             if (!ce.has_ply1) {
                 if (cursor >= budget) {
@@ -390,7 +415,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     ++cursor;
                     typename Model::Notes dummy_notes;
                     if (config.reject_unresolved) tk.restore.emplace(trial_checkpoint(model, c));
-                    auto [after, base] = model.play(det, c, dummy_notes);
+                    auto [after, base] = project(ce.path, model, det, c, dummy_notes);
                     ce.has_ply1 = true;
                     ce.after = std::move(after);
                     ce.base = base;
@@ -399,7 +424,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             int val = ce.base;
             int rep_cnt = 0;
             if (!trunc) {
-                auto rxs = cursor < budget ? ce.path.responses(model, ce.after, ce.base, budget, cursor, &trunc)
+                auto rxs = cursor < budget ? round.responses(ce.path, model, ce.after, ce.base, budget, cursor, &trunc)
                                            : (trunc = true, std::vector<Response>{});
                 ce.contender_cost = std::min(limit, avoided_probes(ce.path));
                 reserve_avoided(i, ce.contender_cost);
@@ -425,14 +450,20 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     }
                 }
             }
-            const int spent = cursor - trace.nodes_evaluated;
+            round.finish(!trunc);
+            const int nominal = cursor - before - deferred;
+            const int returned = credits.hits() - prior;
+            const int spent = nominal - returned;
+            deferred += returned;
+            if (i == config.probe_index) probe_deferred += returned;
             if (spent > 0) {
                 trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
                 c.nodes_evaluated += spent;
             }
-            ce.contender_cost += spent;
-            record_event(trace, Trial{Phase::contender, i, draw_idx, cursor - spent, cursor,
-                                      budget, reused, val, !trunc});
+            // An alias represents all of its source's original work.
+            ce.contender_cost += nominal;
+            record_event(trace, Trial{Phase::contender, i, draw_idx, before, trace.nodes_evaluated,
+                                      budget, reused, val, !trunc, -1, 0, returned});
             if (trunc) {
                 all_ok = false;
                 break;
@@ -513,7 +544,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         bool allow_third = remaining >= target;
         if (!allow_third && config.probe_index >= 0 && remaining / 9 >= 3 &&
             std::find(s2_pool.begin(), s2_pool.end(), config.probe_index) != s2_pool.end()) {
-            const int extra = candidates[config.probe_index].nodes_evaluated - 1 + probe_avoided;
+            const int extra = candidates[config.probe_index].nodes_evaluated - 1 + probe_deferred + probe_avoided;
             allow_third = target - extra <= remaining;
         }
         const int k2 = panel_cut(s2_pool, s2_scores, 2, 20, allow_third,

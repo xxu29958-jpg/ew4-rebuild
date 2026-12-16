@@ -699,18 +699,22 @@ struct DispatchLedger : Network {
 // a deeper comparison of two jobs into a shallower comparison of three.
 struct Quotes : Network {
     bool reuse, learned = false;
+    int unavailable = 2;
     struct ReplyPath {
         int skipped = 0;
         int avoided_probes() const { return skipped; }
-        auto responses(Quotes& m, State s, int base, int cap, int& cursor, bool* cut) {
+        auto responses(Quotes& m, State s, int base, int cap, int& cursor, bool* cut,
+                       const std::array<int, 2>* price = nullptr, ReuseCost* credits = nullptr) {
             std::vector<Response> found;
-            if (m.reuse && m.learned) skipped = 2;
+            if (m.reuse && m.learned) skipped = m.unavailable;
             else {
-                for (int i = 0; i < 2; ++i) if (!charge_node(cursor, cap, cut)) return found;
+                for (int i = 0; i < m.unavailable; ++i) if (!charge_node(cursor, cap, cut)) return found;
                 m.learned = true;
             }
-            for (int i = 0; i < 2 && charge_node(cursor, cap, cut); ++i)
-                found.push_back({s, base + i, i});
+            for (int i = 0; i < 2; ++i) {
+                if (!(price && credits->reuse(cursor, cap)) && !charge_node(cursor, cap, cut)) break;
+                found.push_back({s, base + (price ? (*price)[i] : i), i});
+            }
             return found;
         }
         auto follow(Quotes& m, State, Counter c, int cap, int& cursor, bool* cut) {
@@ -724,6 +728,23 @@ struct Quotes : Network {
 struct SharedQuotes : Quotes {
     bool share;
     int first = 1;
+    // A completed offer can supply a fixed carrier surcharge for this draw.
+    // Each receiver keeps its own booking, contract price and reply state.
+    bool share_prices = false;
+    struct Round {
+        ReuseCost& credits;
+        bool enabled, ready = false;
+        std::array<int, 2> charges{};
+        auto responses(ReplyPath& path, SharedQuotes& m, State s, int base,
+                       int cap, int& cursor, bool* cut) {
+            auto replies = path.responses(m, s, base, cap, cursor, cut, ready ? &charges : nullptr, &credits);
+            if (enabled && !ready && replies.size() == charges.size())
+                for (std::size_t i = 0; i < charges.size(); ++i) charges[i] = replies[i].score - base;
+            return replies;
+        }
+        void finish(bool ok) { ready = enabled && ok; }
+    };
+    Round contender_round(int, ReuseCost& credits) const { return Round{credits, share_prices}; }
     bool same_projection(const Job& a, const Job& b) const {
         return share && first <= a.id && a.id <= 4 && first <= b.id && b.id <= 4 && a.benefit == b.benefit;
     }
@@ -795,6 +816,65 @@ void admission_after_sharing() {
     }
     require(twice > 0 && twice < comparisons && extra > 0, "missing gate boundaries");
     std::cout << "offer comparisons " << comparisons << ", two rounds " << twice << ", longer " << extra << '\n';
+}
+
+void common_surcharge() {
+    int projected = 0, cuts = 0, longer = 0;
+    for (int cap : {24, 32, 34, 36, 38, 40, 44, 62, 64, 72, 85, 88, 89, 90, 91, 94, 95, 96, 97, 112, 151})
+    for (int first : {1, 2})
+    for (int probe : {0, 1, 2, 4, 5, 6})
+    for (bool reversed : {false, true})
+    for (bool old_cache : {false, true})
+    for (bool alias : {false, true}) {
+        const auto compute = [&](bool enabled) {
+            // Extra unavailable carriers force cuts within the early comparison.
+            SharedQuotes model{{{Load::aligned}, old_cache, false, cap < 64 ? 6 : 2}, alias, first, enabled};
+            Limits limits{cap, 4, 8, 0, 25, 1, false, true, true, false};
+            Report r;
+            for (int i = 1; i <= 12; ++i)
+                r.candidates.emplace_back(i, i <= 4 ? 120 : 120 - i,
+                                          i == probe ? Role::optional : Role::ordinary);
+            if (reversed) std::reverse(r.candidates.begin(), r.candidates.begin() + 8);
+            schedule_portfolio(limits, r.candidates, [](std::size_t, const Job& j) { return j.role; });
+            run(model, limits, 8, r);
+            reconcile(r, cap);
+            return r;
+        };
+        const auto ref = compute(false);
+        const auto paid = compute(true);
+        int returned = 0;
+        for (std::size_t i = 0; i < ref.trials.size(); ++i) {
+            const auto& a = ref.trials[i];
+            if (a.phase == Phase::final_panel) break;
+            const auto& b = paid.trials.at(i);
+            returned += b.reused_steps;
+            require(a.phase == b.phase && a.candidate == b.candidate && a.draw == b.draw &&
+                    a.value == b.value && a.complete == b.complete && a.shared_from == b.shared_from &&
+                    a.after == b.after + returned, "a recovered surcharge changed admission work");
+            cuts += !a.complete && returned > 0;
+            projected += b.shared_from >= 0 && returned > 0;
+        }
+        require(ref.contender_nodes_spent == paid.contender_nodes_spent + returned,
+                "a surcharge was returned twice");
+        const auto seats = [](const Report& r) {
+            std::vector<int> ids;
+            // Before either version can finish the opening panel, a
+            // truncated list may end early. Check only complete lists.
+            for (auto& t : r.trials)
+                if (t.phase == Phase::final_panel && !t.draw) ids.push_back(t.candidate);
+            return ids;
+        };
+        const auto before = seats(ref), after = seats(paid);
+        require(after.size() >= before.size() && std::equal(before.begin(), before.end(), after.begin()),
+                "a saved surcharge changed the finalist order");
+        if (ref.adjudication_panel_horizon == 4) {
+            require(before == after && paid.adjudication_panel_horizon == 4 &&
+                    ref.adjudication_panel_draws <= paid.adjudication_panel_draws, "lost final comparison");
+            longer += ref.adjudication_panel_draws < paid.adjudication_panel_draws;
+        }
+    }
+    std::cout << "surcharges: cuts " << cuts << ", aliases " << projected << ", longer " << longer << '\n';
+    require(cuts && projected && longer, "missing surcharge boundary cases");
 }
 
 void admission_cost() {
@@ -984,6 +1064,7 @@ int main(int argc, char**) {
         local_pricing();
         admission_cost();
         admission_after_sharing();
+        common_surcharge();
         shared_bookings();
         first_sweep();
         small_ledgers();

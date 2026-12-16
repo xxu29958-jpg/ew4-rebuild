@@ -38,6 +38,7 @@ struct Fleet {
     std::uint32_t seed;
     bool share;
     int readings = 0;
+    bool early = false;
     using Key = int;
     using Signature = int;
     using Notes = int;
@@ -108,7 +109,7 @@ struct Fleet {
     }
 
     std::vector<Response> responses(const State& s, int, int cap, int& cursor, bool* cut,
-                                    Transfers* shared = nullptr) {
+                                    Transfers* shared = nullptr, ReuseCost* reservation = nullptr) {
         std::vector<Response> out;
         for (int i = 0; i < 4; ++i) {
             if (s.depot[i].closed) continue;
@@ -117,7 +118,8 @@ struct Fleet {
             auto* local = s.depot[i].insured ? nullptr : shared;
             if (local) {
                 auto same = [&](const Change& a) { return a.draw == s.draw && a.from == s.depot[i]; };
-                if (auto r = local->recover(i, same, tape)) {
+                if (auto r = local->recover(i, same, tape); r &&
+                    (!reservation || reservation->reuse(cursor, cap))) {
                     next.depot[i] = r->effect.to;
                     ++readings;
                     out.push_back({next, static_cast<int>(r->value), i});
@@ -165,19 +167,30 @@ struct Fleet {
         return responses(c.state, c.value, cap, cursor, cut);
     }
 
+    struct ReplyPath : IndependentReplies {
+        Terms tape;
+        auto project(Fleet& m, State s, const Contract& c, Notes& notes) {
+            return m.play(s, c, notes, m.early ? &tape : nullptr);
+        }
+    };
     struct Round {
         Transfers pool{};
         int left;
         bool enabled;
+        ReuseCost* reservation = nullptr;
         auto play(Fleet& m, State s, const Contract& c, Notes& notes) {
             return m.play(s, c, notes, enabled ? pool.begin(--left > 0) : nullptr);
         }
-        auto responses(IndependentReplies&, Fleet& m, const State& s, int base,
+        auto responses(ReplyPath& path, Fleet& m, const State& s, int base,
                        int cap, int& cursor, bool* cut) {
-            return m.responses(s, base, cap, cursor, cut, enabled ? &pool : nullptr);
+            if (enabled && reservation) {
+                if (auto* next = pool.begin(--left > 0)) *next = std::move(path.tape);
+            }
+            return m.responses(s, base, cap, cursor, cut, enabled ? &pool : nullptr, reservation);
         }
         void finish(bool complete) { pool.finish(complete); }
     };
+    Round contender_round(int width, ReuseCost& credits) const { return Round{{}, width, early, &credits}; }
     Round final_round(int width) const { return Round{{}, width, share}; }
 };
 
@@ -224,6 +237,60 @@ bool compare(std::uint32_t seed, bool print) {
     return n < next.adjudication_panel_draws;
 }
 
+// Three contracts, two views of the same budget. Only one may
+// assemble paid sub-transitions while comparing all three offers.
+Log contracts(std::uint32_t seed, bool early, bool print) {
+    Fleet fleet{seed, true};
+    fleet.early = early;
+    Limits limits{96, 4, 3, 0, 25, 0, false, true, true, false};
+    Log log;
+    log.candidates = {Contract(0), Contract(1), Contract(2)};
+    halving(fleet, limits, {0, 1, 2}, log);
+    int actual = 0, returned = 0;
+    for (const auto& t : log.trials) {
+        check(t.before == actual && t.after >= actual && t.after <= t.limit && t.limit <= 96);
+        check(!t.reused_steps || (early && t.phase == Phase::contender));
+        actual = t.after;
+        returned += t.reused_steps;
+    }
+    const int n = log.adjudication_panel_draws;
+    check(log.nodes_evaluated == actual && n >= 2 && log.adjudication_panel_horizon == 4);
+    if (print) {
+        std::cout << seed << ' ' << early << ' ' << actual << ' ' << returned << ' '
+                  << log.contender_nodes_spent << ' ' << log.adjudication_finalists << ' '
+                  << n << ' ' << log.chosen_candidate_id;
+        for (const auto& c : log.candidates)
+            std::cout << ' ' << c.base_score << ' ' << c.expected_belief_score << ' '
+                      << c.worst_belief_score << ' ' << c.total_score << ' ' << c.allocator_stage_reached;
+        for (const auto& t : log.trials)
+            if (t.phase == Phase::final_panel && t.draw < n) std::cout << ' ' << t.value;
+        std::cout << '\n';
+    }
+    return log;
+}
+
+bool admission(std::uint32_t seed, bool print) {
+    const auto a = contracts(seed, false, print);
+    const auto b = contracts(seed, true, print);
+    check(a.adjudication_finalists == b.adjudication_finalists);
+    check(a.adjudication_panel_draws <= b.adjudication_panel_draws);
+    int credit = 0;
+    for (std::size_t i = 0; i < a.trials.size(); ++i) {
+        const auto& x = a.trials[i];
+        if (x.phase == Phase::final_panel && x.draw >= a.adjudication_panel_draws) break;
+        const auto& y = b.trials.at(i);
+        check(x.phase == y.phase && x.draw == y.draw && x.candidate == y.candidate &&
+              x.complete == y.complete && x.value == y.value && x.reused_depth == y.reused_depth);
+        credit += y.reused_steps;
+        check(x.after == y.after + credit);
+    }
+    for (int i = 0; i < 3; ++i)
+        check(a.candidates[i].allocator_stage_reached == b.candidates[i].allocator_stage_reached);
+    if (a.adjudication_panel_draws == b.adjudication_panel_draws)
+        check(a.chosen_candidate_id == b.chosen_candidate_id);
+    return a.adjudication_panel_draws < b.adjudication_panel_draws;
+}
+
 // Public witnesses. Hold evaluation days out of both searches. A common
 // prefix and more completed draws do not order the eventual losses.
 int later(std::uint32_t seed, int id) {
@@ -246,6 +313,21 @@ int later(std::uint32_t seed, int id) {
     }
     return rule.score(plan, std::move(out)).total_score;
 }
+// The extra decision can win, lose or tie in the next period. These
+// witnesses belong to the test corpus only, never to the bidding policy.
+void admission_witnesses() {
+    auto difference = [](std::uint32_t seed) {
+        const auto a = contracts(seed, false, false);
+        const auto b = contracts(seed, true, false);
+        check(a.chosen_candidate_id != b.chosen_candidate_id);
+        check(a.adjudication_panel_draws == 4 && b.adjudication_panel_draws == 5);
+        return later(seed, b.chosen_candidate_id) - later(seed, a.chosen_candidate_id);
+    };
+    check(difference(4030) == 1);
+    check(difference(4040) == 0);
+    check(difference(4048) == -1);
+}
+
 void evidence_limits() {
     auto difference = [](std::uint32_t seed) {
         const auto a = evaluate(seed, false, false);
@@ -277,11 +359,20 @@ int main(int argc, char** argv) try {
         while (std::cin >> seed) compare(seed, true);
         return std::cin.eof() && std::cout ? 0 : 1;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--admission") {
+        std::uint32_t seed;
+        while (std::cin >> seed) admission(seed, true);
+        return std::cin.eof() && std::cout ? 0 : 1;
+    }
     if (argc != 1) return 2;
     evidence_limits();
+    admission_witnesses();
     int longer = 0;
     for (std::uint32_t seed = 0; seed < 256; ++seed) longer += compare(seed, false);
     check(longer > 0 && longer < 256);
+    int additional = 0;
+    for (std::uint32_t seed = 0; seed < 256; ++seed) additional += admission(seed, false);
+    check(additional > 0 && additional < 256);
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

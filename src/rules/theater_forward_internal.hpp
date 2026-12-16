@@ -46,6 +46,7 @@ class SharedReactions {
     algorithms::LocalTransitions<Paid> paid_;
     const ResponseFailures& view_;
     int horizon_;
+    search::ReuseCost* reservation_;
 
     static bool same(const AbstractSectorState& a, const AbstractSectorState& b) {
         if (a != b) return false;
@@ -64,7 +65,9 @@ class SharedReactions {
     }
 
 public:
-    SharedReactions(const ResponseFailures& view, int horizon) : view_(view), horizon_(horizon) {}
+    SharedReactions(const ResponseFailures& view, int horizon, search::ReuseCost* reservation = nullptr)
+        : view_(view), horizon_(horizon), reservation_(reservation) {}
+    bool deferred() const { return reservation_ != nullptr; }
     bool applies(const ResponseFailures* view, int horizon) const {
         return view == &view_ && horizon == horizon_;
     }
@@ -83,7 +86,9 @@ public:
     }
 
     std::optional<SimulatedReaction> recover(const AbstractTheaterWorld& before,
-            int sector, std::string_view kind, int base, algorithms::OrderedTerms& rebuilt) const {
+            int sector, std::string_view kind, int base, algorithms::OrderedTerms& rebuilt,
+            int& cursor, int limit) const {
+        if (reservation_ && !reservation_->can_read(cursor, limit)) return std::nullopt;
         const auto* input = before.find(sector);
         if (!input) return std::nullopt;
         const auto read = paid_.recover(sector, [&](const Paid& entry) {
@@ -92,6 +97,7 @@ public:
         }, rebuilt);
         if (!read || read->value < std::numeric_limits<int>::min() ||
             read->value > std::numeric_limits<int>::max()) return std::nullopt;
+        if (reservation_ && !reservation_->reuse(cursor, limit)) return std::nullopt;
         const auto score = static_cast<int>(std::lround(read->value));
         const auto& entry = read->effect;
         auto response = entry.response;
@@ -135,10 +141,11 @@ public:
             if (shared) shared->save(*source_, r, paid_.back().terms);
         }
     }
-    std::optional<SimulatedReaction> recover(SharedReactions& shared, int sector, std::string_view kind, int base) {
+    std::optional<SimulatedReaction> recover(SharedReactions& shared, int sector, std::string_view kind,
+                                             int base, int& cursor, int limit) {
         if (cost_ || !source_) return std::nullopt;
         algorithms::OrderedTerms tape;
-        auto r = shared.recover(*source_, sector, kind, base, tape);
+        auto r = shared.recover(*source_, sector, kind, base, tape, cursor, limit);
         if (r) paid_.push_back({r->response, r->actor, std::move(tape)});
         return r;
     }
