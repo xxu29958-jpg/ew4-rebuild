@@ -1,6 +1,7 @@
 #pragma once
 
 #include "panel_search.hpp"
+#include "paired_replies.hpp"
 #include "risk.hpp"
 #include <array>
 #include <cstddef>
@@ -256,6 +257,14 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         int ordinary_draw = 0;
         int deferred = 0; // reserved slices must see the original logical cursor
         bool additional = false;
+        // A later, independent recovery never advances the old allocator's
+        // clock. The old allocator itself can already release paid leaves.
+        int held = 0;
+        const bool exact = (config.share_tree_steps || config.last_tree_opening) &&
+                           config.reject_unresolved && resolves_at_limit(model);
+        const bool shared = paired && config.share_tree_steps && exact && tree_payments_only(model);
+        PairedReplies<Model> pairs;
+        bool fresh_suffix = false, last_opening = false;
         constexpr int minimum_visit = 3;
         const auto width_at = [&](int step) {
             return std::min(static_cast<int>(legal.size()),
@@ -271,7 +280,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 }
             }
             const bool in_min_visit_pass = remaining_canon_visits > 0;
-            const int limit = budget - deferred;
+            const int limit = budget - held - deferred;
             const int rem_budget = limit - trace.nodes_evaluated;
             if (in_min_visit_pass) {
                 const int per_visit_cap = std::max(minimum_visit, rem_budget / remaining_canon_visits);
@@ -281,6 +290,13 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             }
             const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * deep_visit_estimate);
 
+            if constexpr (requires(const Model& m) { m.minimum_visit_cost(observed, allow_ply4); }) {
+                // Only a previously unaffordable visit. The bound covers
+                // every eligible root, draw and recoverable continuation.
+                const bool deep = allow_ply4 && budget >= 64;
+                if (fresh_suffix && std::as_const(model).minimum_visit_cost(observed, deep) >
+                                        budget - trace.nodes_evaluated) break;
+            }
             const int width = width_at(iterations);
             if (paired && !in_min_visit_pass) {
                 // Also budget for entries that will be open by the last
@@ -300,7 +316,11 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             // Until the last unrestricted slice, a saved leaf cannot expand
             // this visit or change any later proposal's original allowance.
             const bool reserve = in_min_visit_pass || transitions.max_node_budget < limit;
-            if (!reserve) transitions.max_node_budget = budget;
+            // Only a strict global visit may spend new savings in place.
+            // Its first extra charge would have been a terminal rejection.
+            // Still reserve them for computing subsequent local quotas.
+            const bool hold = reserve || !additional || !exact;
+            if (!reserve) transitions.max_node_budget = hold ? budget - held : budget;
             const auto [action, root] = select_child(arena, 0, width, [&](int j) { return legal[j]; }, true);
             const int i = legal[action];
             int draw = iterations;
@@ -322,21 +342,22 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             int eval_cursor = trace.nodes_evaluated + 1; // +1 for Ply-1 forward simulation below
             typename Model::Notes notes;
             auto restore = trial_checkpoint(model, c);
-            auto [after, base] = model.play(det, c, notes);
-            int value = base;
-            bool cut = eval_cursor >= transitions.max_node_budget;
             auto path_queries = reply_path<Model>();
+            auto [fresh, base] = pairs.play(path_queries, model, det, c, notes, draw);
+            const auto& after = pairs.open(model, fresh, draw, ordinary_draw, shared, hold);
+            int value = base;
+            bool cut = eval_cursor >= transitions.max_node_budget && !last_opening;
             TerminalCost terminal(reserve, additional);
             auto reactions = !cut
-                                 ? path_queries.responses(model, after, base, transitions.max_node_budget, eval_cursor,
-                                                   config.reject_unresolved || additional ? &cut : nullptr)
+                                 ? pairs.responses(path_queries, model, draw, after, base, transitions.max_node_budget,
+                                                   eval_cursor, config.reject_unresolved || additional ? &cut : nullptr)
                                  : std::vector<typename Model::Response>{};
             // Preserve the reference policy on existing opportunities. On
             // subsequent visits a prefix is not a new independent return.
             const bool unknown = config.reject_unresolved && config.max_adversary_responses > 0 &&
                                  cut && reactions.empty();
             int pending = additional && cut && config.max_adversary_responses > 0 ? 2 : 0;
-            const int reply_end = eval_cursor;
+            int reply_end = eval_cursor;
             int counter_end = reply_end, counters = 0, follows = 0;
             if (!reactions.empty()) {
                 const auto [r, child] = select_child(
@@ -401,6 +422,14 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 backpropagate(arena.front(), value, samples);
                 cand_max_ply[i] = std::max(cand_max_ply[i], depth);
             }
+            const int hits = pairs.close(draw, ordinary_draw, !cut && !pending);
+            held += hits;
+            if (hold) {
+                reply_end -= hits;
+                counter_end -= hits;
+                eval_cursor -= hits;
+                transitions.max_node_budget -= hits;
+            }
             deferred += terminal.hits();
             if (reserve) eval_cursor -= terminal.hits();
             const int spent = std::max(1, eval_cursor - trace.nodes_evaluated);
@@ -408,7 +437,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
             const Trial attempt{Phase::tree, i, draw, trace.nodes_evaluated - spent,
-                                trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown && !pending, -1, terminal.hits()};
+                                trace.nodes_evaluated, transitions.max_node_budget, 0, value, !unknown && !pending, -1, terminal.hits(), hits};
             record_event(trace, attempt);
             record_event(trace, TreeVisit{attempt, depth,
                 {reply_end - attempt.before - 1, counter_end - reply_end, eval_cursor - counter_end},
@@ -417,10 +446,19 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                  depth > 3 ? arena[path[3]].key : 0}, cut, additional, pending});
             ++iterations;
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
-            if (pending || budget - trace.nodes_evaluated < min_tail) break;
-            if (budget - deferred - trace.nodes_evaluated < min_tail) {
+            const int physical = budget - trace.nodes_evaluated;
+            if (pending || !physical) break;
+            // Neither a local quota nor an earlier leaf refund may
+            // silently release the new recovery into a previous decision.
+            if (physical - held - deferred < min_tail) {
                 additional = true;
                 deferred = 0;
+            }
+            if (physical - held < min_tail) {
+                held = 0;
+                if (physical < min_tail && !(config.last_tree_opening && exact)) break;
+                fresh_suffix = true;
+                last_opening = physical < min_tail;
             }
         }
         trace.expanded_nodes = static_cast<int>(arena.size()) - 1;

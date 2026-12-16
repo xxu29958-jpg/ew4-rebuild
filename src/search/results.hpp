@@ -91,7 +91,7 @@ struct Trial {
     // Earlier producer of a complete result in this exact panel, or -1.
     int shared_from = -1;
     int composed_leaves = 0; // Ordered reads of previously paid local effects.
-    int reused_steps = 0;    // Full transitions recovered during fixed admission.
+    int reused_steps = 0;    // Full transitions recovered in admission or a paired tree visit.
 };
 
 // Optional detail for a tree attempt. A valid return may use only a

@@ -150,6 +150,36 @@ def paths():
     reject(lambda: replace(clear, keys=(0, 0, 7)))
     reject(lambda: replace(first, reply_cut=True))
     reject(lambda: replace(first, draw=True))
+
+    from strategy_lab.visits import check_tree_reuse
+
+    # Identical draw number and compatible local effect, distinct payoffs.
+    peer = replace(first, root="y", before=5, after=8, value=6)
+    old = Decision("same", 9, (2, 0, 6), 2, 0,
+                   (Entry("x", 3, 1, 4, True, True), Entry("y", 3, 1, 4, False)))
+    source = replace(first, limit=9)
+    peer = replace(peer, limit=9)
+    twin = replace(peer, after=7, spent=(0, 0, 1), reused_steps=1, limit=8)
+    add = replace(clear, before=7, after=8, limit=9, extension=True)
+    opened = replace(old, entries=(old.entries[0], replace(old.entries[1], visits=2)))
+    unchanged = (source, peer)
+    longer = (source, twin, add)
+    report = check_tree_reuse(old, unchanged, opened, longer)
+    require(report["prior"] == 2 and report["saved"] == report["votes"] == 1)
+    reject(lambda: check_tree_reuse(old, unchanged, opened, (source, replace(twin, value=15), add)))
+    reject(lambda: check_tree_reuse(old, unchanged, opened, (source, replace(twin, reused_steps=2), add)))
+    reject(lambda: ledger(opened, (replace(source, draw=3), twin, add)))
+    reject(lambda: ledger(opened, (replace(source, limit=5, reply_cut=True), twin, add)))
+    reject(lambda: ledger(opened, (source, twin, replace(add, reused_steps=1))))
+    reject(lambda: check_tree_reuse(old, unchanged, opened, (source, twin, replace(add, extension=False))))
+    reject(lambda: check_tree_reuse(old, unchanged, replace(opened, case="another"), longer))
+    reject(lambda: replace(peer, reused_steps=True))
+    reject(lambda: replace(peer, reused_steps=-1))
+    # Spending an unpaired final credit is a separate declaration.
+    final = replace(old, spent=(2, 0, 7), entries=(old.entries[0], replace(old.entries[1], visits=2, cost=5)))
+    one = (source, peer, replace(add, before=8, after=9))
+    reject(lambda: check_tree_reuse(old, unchanged, final, one))
+    require(check_tree_reuse(old, unchanged, final, one, last_opening=True)["votes"] == 1)
     reject(lambda: replace(partial, spent=(0, 0)))
     reject(lambda: replace(missing, spent=(0, 0, 1)))
 

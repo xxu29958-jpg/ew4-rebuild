@@ -74,6 +74,9 @@ struct Model {
         Command c{active.key, active.market.turn, active.market.actor(), m};
         if (submit(g, state, c) != Status::accepted) throw std::logic_error("unexecutable simulated dispatch");
         ++cost.simulated;
+        return assess(std::move(state), m, active);
+    }
+    Branch assess(State state, const Manifest& m, const View& active) {
         const auto* departures = !state.market.finished() && state.market.turn % 2 && active.market.actor() == v.market.actor()
             ? &prepare(active) : nullptr;
         const int outcome = balance(g, state, v.market.actor(), policy, cost, departures);

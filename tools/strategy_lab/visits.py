@@ -28,6 +28,7 @@ class Visit:
     composed_leaves: int = 0
     extension: bool = False
     pending_layer: int = 0
+    reused_steps: int = 0
 
     def __post_init__(self):
         if any(type(flag) is not bool for flag in (self.accepted, self.reply_cut, self.extension)):
@@ -35,7 +36,7 @@ class Visit:
         if any(not isinstance(t, tuple) or len(t) != 3 for t in (self.spent, self.choices, self.keys)):
             raise ValueError("bad tree dimensions")
         fields = (self.draw, self.before, self.limit, self.after, self.value, self.depth,
-                  self.composed_leaves, self.pending_layer)
+                  self.composed_leaves, self.pending_layer, self.reused_steps)
         if any(type(x) is not int for x in fields + self.spent + self.choices + self.keys):
             raise ValueError("expected integer visit data")
         if self.draw < 0 or not 0 <= self.before < self.after <= self.limit or not 1 <= self.depth <= 4:
@@ -50,6 +51,8 @@ class Visit:
                 raise ValueError("charge after a missing action")
         if self.reply_cut and (self.after != self.limit or any(self.spent[1:])):
             raise ValueError("invalid response cutoff")
+        if self.reused_steps < 0 or (self.reused_steps and self.depth < 2):
+            raise ValueError("invalid paired response count")
         if self.composed_leaves < 0 or (self.composed_leaves and self.depth < 3):
             raise ValueError("invalid paid leaves")
         if self.extension:
@@ -66,7 +69,7 @@ class Visit:
             raise ValueError("invalid response rollback")
 
 
-def ledger(d: Decision, paths: Iterable[Visit]) -> dict:
+def ledger(d: Decision, paths: Iterable[Visit], *, last_opening: bool = False) -> dict:
     """Reconcile a resolved tree decision with one screen per legal root."""
     if any(type(e.optional) is not bool or type(e.selected) is not bool for e in d.entries):
         raise ValueError("invalid root flags")
@@ -78,14 +81,25 @@ def ledger(d: Decision, paths: Iterable[Visit]) -> dict:
     out, paid, used, depth = {}, Counter(), Counter(), Counter()
     released = stopped = False
     savings = 0
+    sources = {}
+    if type(last_opening) is not bool:
+        raise ValueError("bad extension policy")
     for v in paths:
         if stopped or (released and not v.extension):
             raise ValueError("invalid extension order")
         if v.extension and not released:
-            if not savings or cursor + savings < d.budget - 1:
+            if (not savings and not (last_opening and cursor == d.budget - 1)) or cursor + savings < d.budget - 1:
                 raise ValueError("extension before the reference boundary")
             released = True
-        savings += v.composed_leaves
+        if v.reused_steps:
+            source = sources.get(v.draw)
+            if (source is None or source.root == v.root or not source.accepted or source.reply_cut
+                    or not source.spent[0] or not source.choices[0] or source.reused_steps):
+                raise ValueError("missing paid source in this draw")
+        # Only two monotone streams can use the same scenario here.
+        # A third record would have no unambiguous source.
+        sources[v.draw] = None if v.draw in sources else v
+        savings += v.composed_leaves + v.reused_steps
         stopped = v.pending_layer != 0
         key = v.root, v.draw
         if key in out or v.root not in keys or v.before != cursor or v.limit > d.budget:
@@ -104,6 +118,60 @@ def ledger(d: Decision, paths: Iterable[Visit]) -> dict:
                 or any(type(x) is not int for x in (e.stage, e.visits, e.cost))):
             raise ValueError("inconsistent per-root accounting")
     return out
+
+
+def check_tree_reuse(control: Decision, left: Iterable[Visit], treatment: Decision,
+                     right: Iterable[Visit], *, last_opening: bool = False) -> Counter:
+    """Compare one fixed schedule with its compressed run.
+
+    All original accepted events (including historical partial answers)
+    must retain their exact order and evidence. A rejected final extension
+    may finish. Only its complete levels have committed choices. Inputs
+    are ordered by execution, not by score or candidate ID. Rule-specific
+    reconstruction and the request stream within a level need an
+    independent witness.
+    """
+    def roots(d):
+        return tuple((e.key, e.optional) for e in d.entries)
+
+    if (control.case != treatment.case or control.budget != treatment.budget
+            or roots(control) != roots(treatment)):
+        raise ValueError("changed decision or portfolio")
+    before = list(ledger(control, left).values())
+    after = list(ledger(treatment, right, last_opening=last_opening).values())
+    if len(after) < len(before):
+        raise ValueError("lost attempt")
+    if any(t.reused_steps for t in before):
+        raise ValueError("expected a control without paired reads")
+    counts = Counter(prior=len(before), added=len(after) - len(before),
+                     saved=sum(t.reused_steps for t in after))
+    for x, y in zip(before, after):
+        if (x.root, x.draw, x.extension) != (y.root, y.draw, y.extension):
+            raise ValueError("changed tree order")
+        steps = y.spent[0] + y.reused_steps, *y.spent[1:]
+        if not x.pending_layer:
+            if ((x.value, x.accepted, x.depth, x.reply_cut, x.spent, x.choices, x.keys, x.composed_leaves)
+                    != (y.value, y.accepted, y.depth, y.reply_cut, steps, y.choices, y.keys, y.composed_leaves)):
+                raise ValueError("changed evidence before stop")
+            continue
+        completed = x.pending_layer - 2
+        if (x.keys[:completed] != y.keys[:completed] or x.choices[:completed] != y.choices[:completed]
+                or x.spent[:completed] != steps[:completed]
+                or (y.pending_layer and y.pending_layer < x.pending_layer)
+                or steps[completed] < x.spent[completed]
+                or y.composed_leaves < x.composed_leaves):
+            raise ValueError("discarded an earlier layer")
+        counts["completed"] += y.accepted
+    fresh = after[len(before):]
+    if any(not y.extension for y in fresh):
+        raise ValueError("unmarked additional visit")
+    counts["votes"] = counts["completed"] + sum(y.accepted for y in fresh)
+    counts["switched"] = int(control.winner.key != treatment.winner.key)
+    if counts["switched"] and not counts["votes"]:
+        raise ValueError("change without evidence")
+    if not counts["saved"] and not last_opening and before != after:
+        raise ValueError("changed tree without reuse")
+    return counts
 
 
 def compare_visits(control: Decision, left: Iterable[Visit], treatment: Decision, right: Iterable[Visit]) -> Counter:

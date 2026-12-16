@@ -26,7 +26,10 @@ def suite_cases():
     check_test_inputs(old)  # A previously issued kit has no such registration.
     no_stop_test = dict(files)
     del no_stop_test["tests/portable_stopping.py"]
-    for broken in (stripped, no_stop_test,
+    no_pair = dict(files)
+    del no_pair["tests/paired_replies_test.cpp"]
+    check_test_inputs({**no_pair, cmake: no_pair[cmake].replace(b" paired-replies ", b" ")})
+    for broken in (stripped, no_stop_test, no_pair,
                    {**files, cmake: old[cmake]},
                    {**files, cmake: files[cmake].replace(b"shared-draw", b"undisclosed-test")},
                    {**files, cmake: files[cmake].replace(b"shared-draw", b"${variable}")},
@@ -68,7 +71,7 @@ def subset_cases():
         raise AssertionError("the offline coupling comparator needs only its Python dependencies")
     _, exporter = select(files, ["strategy_lab/cpp_export.py"])
     if ("src/search/risk.hpp" not in picker or "src/search/results.hpp" not in picker or
-            "src/search/continuation.hpp" not in picker or
+            "src/search/continuation.hpp" not in picker or "src/search/paired_replies.hpp" not in picker or
             any(key.startswith("tools/") for key in picker) or "src/algorithms/bayesian.hpp" not in exporter or
             "tools/strategy_lab/bayesian.py" not in exporter):
         raise AssertionError("incomplete or unrelated dependencies")

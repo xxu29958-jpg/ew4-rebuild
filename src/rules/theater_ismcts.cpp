@@ -643,6 +643,12 @@ class TheaterModel {
         return Round{width, width > 1 && CandidateDecision::active(country) && algorithms::OrderedTerms::ordered,
                      SharedReactions{failures, config.reserve_reach_turns, &credits}};
     }
+    // Width and the selected response depend on the complete action
+    // set. The payment cap is used only to bill or interrupt a query.
+    bool tree_payments_only() const { return true; }
+    auto tree_round(search::ReuseCost& credits) const {
+        return contender_round(2, credits);
+    }
     auto final_round(int width) const {
         return Round{width, width > 1 && CandidateDecision::active(country) && algorithms::OrderedTerms::ordered,
                      SharedReactions{failures, config.reserve_reach_turns}};
@@ -743,6 +749,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
         // Reply caps only restrict fresh charges. Paid evidence is read
         // in place, and all effects belong to one decision.
         limits.extend_final_draws = true;
+        limits.share_tree_steps = true;
         search::schedule_portfolio(limits, trace.candidates, [&](std::size_t i, const JointCandidate& root) {
             if (!model.legal(root)) return search::Role::excluded;
             if (root.surge) return search::Role::optional;

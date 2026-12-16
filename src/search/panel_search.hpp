@@ -33,7 +33,17 @@ struct Limits {
     // Confirmation of available balance is independent of a payment cap.
     // An adapter can separately certify queries at the actual limit.
     bool extend_final_draws = false;
+    bool share_tree_steps = false; // Reserve matched first responses until the old policy stops.
+    bool last_tree_opening = false; // Independently test an opening with one remaining credit.
 };
+
+// The first unpaid transition must set a sticky cutoff, even if no
+// options are returned. A complete answer may itself be free.
+template<class Model>
+bool resolves_at_limit(const Model& model) {
+    if constexpr (requires { model.resolves_at_limit(); }) return model.resolves_at_limit();
+    else return false;
+}
 
 // The optional root competes under the same cut as everyone else. If it
 // qualifies, retain the ordinary roots that also qualified without it.
@@ -573,12 +583,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         // Some adapters can distinguish an empty answer from an unpaid
         // query even with no credit left. Every unpaid transition must
         // signal truncation. Keep the positive-balance guard otherwise.
-        const bool exact = [&] {
-            if constexpr (requires(const Model& m) { m.resolves_at_limit(); })
-                return config.extend_final_draws && config.reject_unresolved &&
-                       std::as_const(model).resolves_at_limit();
-            else return false;
-        }();
+        const bool exact = config.extend_final_draws && config.reject_unresolved && resolves_at_limit(model);
         const auto required = [exact](int n) { return n > 0 ? n + int(!exact) : 0; };
         auto run_ply4_draw_for_finalists = [&](int draw_idx, bool extension = false) -> bool {
             const bool query_at_limit = extension && exact;
