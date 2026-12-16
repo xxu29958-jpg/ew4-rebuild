@@ -275,6 +275,75 @@ void summary(const char* scenario, const Report& r, bool verbose) {
                   << p.size << ' ' << p.complete << '\n';
 }
 
+// Two optional entries can straddle a cut. Restoring the first
+// displaced ordinary entry must skip the second, unqualified probe.
+void joint_admission() {
+    Limits limits{96, 4, 8, 0, 25, 0, false, true, false, false};
+    std::vector<int> ranked, scores;
+    int examples = 0;
+    for (int n = 1; n <= 8; ++n) {
+        ranked.push_back(n - 1);
+        scores.push_back(-n * n);
+        for (int bits = 0; bits < (1 << n); ++bits) {
+            const auto marked = [&](int id) { return (bits & (1 << id)) != 0; };
+            schedule_portfolio(limits, ranked, [&](std::size_t, int id) {
+                return marked(id) ? Role::optional : Role::ordinary;
+            });
+            for (int id : ranked) require(limits.optional_root(id) == marked(id), "stale label");
+            for (int cap = 0; cap <= n + 1; ++cap) for (int base : {2, 4})
+                for (int gap : {0, 7, 13}) {
+                    const auto cut = [&](bool ordinary) {
+                        std::vector<int> result;
+                        for (int id : ranked) {
+                            if (ordinary && marked(id)) continue;
+                            const int k = static_cast<int>(result.size());
+                            if (k == cap || k > base || (k == base && scores[result.back()] - scores[id] > gap))
+                                break;
+                            result.push_back(id);
+                        }
+                        return result;
+                    };
+                    auto expected = cut(false);
+                    for (int required : cut(true)) {
+                        if (static_cast<int>(expected.size()) == cap) break;
+                        if (std::find(expected.begin(), expected.end(), required) == expected.end())
+                            expected.push_back(required);
+                    }
+                    require(panel_selection(ranked, scores, base, gap, true, cap, limits) == expected,
+                            "changed competitive cut");
+                    ++examples;
+                }
+        }
+    }
+    require(examples > 25000, "missing panel coverage");
+}
+
+void joint_streams() {
+    for (int cap : {64, 96, 128}) for (Load price : {Load::costless, Load::shuffled}) {
+        const auto evaluate = [&](bool reverse) {
+            Network model{price};
+            Report r;
+            r.candidates = {Job(1, 80), Job(2, 79, Role::optional), Job(3, 72, Role::optional),
+                            Job(4, 90), Job(5, 60), Job(6, 81), Job(7, 2000, Role::excluded)};
+            if (reverse) std::reverse(r.candidates.begin(), r.candidates.end());
+            Limits cfg{cap, 4, 8, 0, 25, 0, false, true, false, false};
+            schedule_portfolio(cfg, r.candidates, [](std::size_t, const Job& j) { return j.role; });
+            run(model, cfg, r.candidates.size(), r);
+            reconcile(r, cap);
+            int time = 0, ordinary = 0;
+            for (const auto& path : r.paths) {
+                const auto& v = path.attempt;
+                const bool extra = r.candidates.at(v.candidate).role == Role::optional;
+                require(v.draw == (extra ? time : ordinary++), "ordinary series shifted");
+                ++time;
+            }
+            require(ordinary >= 4 && time >= ordinary + 2, "missing participant");
+            return r;
+        };
+        same(evaluate(false), evaluate(true));
+    }
+}
+
 void boundary(bool verbose) {
     const auto a = solve(Load::boundary, 8, 8, 0, 0);
     const auto b = solve(Load::boundary, 8, 8, 68, 1);
@@ -1294,6 +1363,8 @@ void path_ownership() {
 
 int main(int argc, char**) {
     try {
+        joint_streams();
+        joint_admission();
         boundary(argc > 1);
         ordering(argc > 1);
         incomplete_reply();

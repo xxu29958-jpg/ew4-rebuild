@@ -25,7 +25,7 @@ struct Limits {
     bool use_tree;
     bool staged;
     bool diverse;
-    int probe_index = -1; // Optional extra root in the fixed-width comparison.
+    int probe_index = -1; // First optional root, also the legacy single-root interface.
     bool stable_roots = false; // Respect the prefix boundary, then order by the adapter's semantic key.
     bool reject_unresolved = true; // Legacy reproductions can opt out of the incomplete-response guard.
     bool finish_started = false; // Release unused screen slots inside a fixed final draw.
@@ -35,6 +35,12 @@ struct Limits {
     bool extend_final_draws = false;
     bool share_tree_steps = false; // Reserve matched first responses until the old policy stops.
     bool last_tree_opening = false; // Independently test an opening with one remaining credit.
+    std::vector<int> further_probes{}; // Sorted input indices from schedule_portfolio.
+
+    bool optional_root(int i) const {
+        return i == probe_index || (!further_probes.empty() &&
+                                    std::binary_search(further_probes.begin(), further_probes.end(), i));
+    }
 };
 
 // The first unpaid transition must set a sticky cutoff, even if no
@@ -65,6 +71,29 @@ inline int panel_cut(const std::vector<int>& ranked, const std::vector<int>& sco
     const int slot = static_cast<int>(pos - ranked.begin());
     const int ordinary = cut(size - 1, [&](int i) { return ranked[i + (i >= slot)]; });
     return std::min(capacity, std::max(mixed, ordinary + 1));
+}
+
+// The mixed cutoff is earned by rank. Restoring a missing ordinary
+// competitor may skip several lower-ranked offers. Extending a prefix by
+// the number of probes would either admit an unqualified probe or evict
+// the very competitor being restored. Do not reorder either fallback pool.
+inline std::vector<int> panel_selection(const std::vector<int>& ranked, const std::vector<int>& scores,
+                                        int base, int gap, bool allow_close, int capacity, const Limits& limits) {
+    if (capacity <= 0) return {};
+    const bool multiple = !limits.further_probes.empty();
+    const int mixed = panel_cut(ranked, scores, base, gap, allow_close, capacity,
+                                multiple ? -1 : limits.probe_index);
+    std::vector<int> result(ranked.begin(), ranked.begin() + mixed);
+    if (!multiple || mixed == capacity || result.size() == ranked.size()) return result;
+    std::vector<int> ordinary;
+    for (int i : ranked)
+        if (!limits.optional_root(i)) ordinary.push_back(i);
+    const int target = panel_cut(ordinary, scores, base, gap, allow_close, capacity, -1);
+    const int retained = static_cast<int>(std::count_if(result.begin(), result.end(),
+        [&](int i) { return !limits.optional_root(i); }));
+    const int end = std::min(target, retained + (capacity - mixed));
+    if (end > retained) result.insert(result.end(), ordinary.begin() + retained, ordinary.begin() + end);
+    return result;
 }
 
 // One path belongs to a single tree visit, or to a single projection
@@ -318,9 +347,10 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                               ? static_cast<int>(s1_pool.size())
                               : std::min(static_cast<int>(s1_pool.size()), std::clamp((ranked_width + 1) / 2, 3, 5));
     const int rem_after_s1 = budget - trace.nodes_evaluated;
-    const int k1 = panel_cut(s1_pool, s1_scores, mandatory, config.close_gap,
-                             mandatory < 6 && rem_after_s1 >= (mandatory + 1) * 11,
-                             rem_after_s1 / 6, config.probe_index);
+    auto admitted = panel_selection(s1_pool, s1_scores, mandatory, config.close_gap,
+                                    mandatory < 6 && rem_after_s1 >= (mandatory + 1) * 11,
+                                    rem_after_s1 / 6, config);
+    const int k1 = static_cast<int>(admitted.size());
     std::vector<int> s2_pool;
     if (k1 >= 2) {
         if (use_sig_div && k1 < static_cast<int>(s1_pool.size())) {
@@ -342,7 +372,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 s2_pool.push_back(idx);
             }
         } else {
-            s2_pool.assign(s1_pool.begin(), s1_pool.begin() + k1);
+            s2_pool = std::move(admitted);
             if (mode == 2 && k1 > mandatory)
                 s2_pool.back() = model.close_slot(candidates, s1_pool, s1_scores, static_cast<std::size_t>(mandatory));
         }
@@ -384,7 +414,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
     // are interchangeable. Include requests already answered by a route
     // cache in the producer's nominal cost. None of this bills a node.
     const auto reserve_avoided = [&](int i, int cost) {
-        auto& avoided = i == config.probe_index ? probe_avoided : ordinary_avoided;
+        auto& avoided = config.optional_root(i) ? probe_avoided : ordinary_avoided;
         avoided += std::min(limit - avoided, cost);
     };
     const auto admission_left = [&] {
@@ -469,7 +499,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             const int returned = credits.hits() - prior;
             const int spent = nominal - returned;
             deferred += returned;
-            if (i == config.probe_index) probe_deferred += returned;
+            if (config.optional_root(i)) probe_deferred += returned;
             if (spent > 0) {
                 trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
                 c.nodes_evaluated += spent;
@@ -556,14 +586,13 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         // search cursor. Every admitted finalist shares the actual draws.
         const int target = 3 * (stage2_draws * 5 + 13);
         bool allow_third = remaining >= target;
-        if (!allow_third && config.probe_index >= 0 && remaining / 9 >= 3 &&
-            std::find(s2_pool.begin(), s2_pool.end(), config.probe_index) != s2_pool.end()) {
-            const int extra = candidates[config.probe_index].nodes_evaluated - 1 + probe_deferred + probe_avoided;
+        if (!allow_third && config.probe_index >= 0 && remaining / 9 >= 3) {
+            int extra = probe_deferred + probe_avoided;
+            for (int i : s2_pool)
+                if (config.optional_root(i)) extra += candidates[i].nodes_evaluated - 1;
             allow_third = target - extra <= remaining;
         }
-        const int k2 = panel_cut(s2_pool, s2_scores, 2, 20, allow_third,
-                                 std::max(2, remaining / 9), config.probe_index);
-        finalists.assign(s2_pool.begin(), s2_pool.begin() + k2);
+        finalists = panel_selection(s2_pool, s2_scores, 2, 20, allow_third, std::max(2, remaining / 9), config);
         std::sort(finalists.begin(), finalists.end(), [&](int a, int b) {
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
         });

@@ -156,6 +156,22 @@ def paths():
     partial = Visit("x", 2, 8, 10, 10, 18, True, 3, True, (1, 0, 0), (1, 1, 0), (1, 7, 0))
     alt = (replace(first, before=3, after=6), replace(clear, before=6, after=7), missing, partial)
     treatment = replace(control, spent=(3, 0, 7), entries=(replace(x, cost=6), y, Entry("z", 1, 0, 2, False, True)))
+    from strategy_lab.visits import first_fork
+
+    def fork(rows=alt, d=treatment):
+        return first_fork(control, iter(events), d, iter(rows))
+
+    split = fork()
+    require((split.reason, split.common, split.before, split.after) == ("path", 2, second, partial))
+    require((split.prior_paid, split.ordinary_paid, split.optional_paid) == (6, 6, 2))
+    require(fork((replace(alt[0], draw=3), *alt[1:])).reason == "draw")
+    require(fork((replace(alt[0], value=0), *alt[1:])).reason == "value")
+    require(fork(events, control).reason == "same")
+    sooner = (replace(alt[1], before=3, after=4), replace(alt[0], before=4, after=7), *alt[2:])
+    require(fork(sooner).reason == "allocation")
+    ended = replace(treatment, spent=(3, 0, 5), entries=(replace(x, visits=1, cost=4), *treatment.entries[1:]))
+    require(fork(alt[:-1], ended).reason == "stop" and fork(alt[:-1], ended).optional_paid == 2)
+    reject(lambda: fork(alt, replace(treatment, case="unpaired")))
     counts = compare_visits(control, events, treatment, alt)
     require(counts["matched"] == counts["valid"] == 3 and counts["new_cut"] == 1)
     require(counts["changed_return"] == counts["changed_reply_key"] == 1)

@@ -244,3 +244,7 @@ python -B -I -S examples/dispatch/study.py build/relay.exe experiment --select-o
 python -B -I -S examples/dispatch/study.py build/relay.exe experiment
 python -B -I -S examples/dispatch/study.py build/relay.exe experiment --verify
 ```
+
+### 同时比较两个附加报价
+
+运行 `relay_regions networks.txt` 核对[两区实验](regions_test.cpp)。两家公司轮流提交订单，两个区域只能从当前可见的合法报价中各提出一个不同方案。普通名单、两项额外提议和调度方式固定，单次最多 96 次转移。分别记录深入机会、共同轮数、付款、预测、实际双方送达与利润。只在两项都有资格时作成对比较。改选后各自实际提交一次，后续由相同的普通策略结算。用 `--keys` 从标准输入读取自己的独立初始键。正常决策入口维持原来的单项生成器。

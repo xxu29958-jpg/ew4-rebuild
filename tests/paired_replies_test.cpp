@@ -189,7 +189,7 @@ struct Result {
 };
 
 Result execute(std::uint64_t seed, int cap, bool enable, bool exact, bool last, bool fixed = true,
-               int minimum = 0) {
+               int minimum = 0, bool multiple = false) {
     Audit log;
     Rates model{seed, exact, fixed};
     const int count = 2 + model.at(0, 3, 5) % 6;
@@ -199,6 +199,10 @@ Result execute(std::uint64_t seed, int cap, bool enable, bool exact, bool last, 
     Limits cfg{cap, 6, count, minimum, 25, 0, false, true, false, false};
     cfg.stable_roots = true;
     cfg.probe_index = index;
+    if (multiple) {
+        cfg.probe_index = std::min(index, (index + 1) % prefix);
+        cfg.further_probes = {std::max(index, (index + 1) % prefix)};
+    }
     cfg.share_tree_steps = enable;
     cfg.last_tree_opening = last;
     run(model, cfg, prefix, log);
@@ -315,6 +319,27 @@ void experiment(std::uint64_t seed, int cap, Summary& counts) {
     }
 }
 
+// Marking a second prefix entry must not create a third sample stream.
+// With no ordinary entry in the prefix we revert to the real clock.
+void multiple_proposals() {
+    int reads = 0, pairs = 0, additional = 0, votes = 0;
+    for (std::uint64_t seed = 95100; seed < 96124; ++seed) {
+        const auto control = execute(seed, 96, false, true, false, true, 0, true);
+        const auto active = execute(seed, 96, true, true, false, true, 0, true);
+        votes += prefix(control, active);
+        std::array<int, 512> counts{};
+        for (const auto& v : active.log.path) {
+            check(++counts.at(v.attempt.draw) <= (active.width == 2 ? 1 : 2), "third vote in paired draw");
+            reads += v.attempt.reused_steps;
+            pairs += counts.at(v.attempt.draw) == 2;
+        }
+        additional += static_cast<int>(active.log.path.size() - control.log.path.size());
+    }
+    check(pairs && reads && votes, "missing paired evidence");
+    std::cout << "joint 1024 pairs " << pairs << " reads " << reads << " added " << additional
+              << " votes " << votes << '\n';
+}
+
 // Direct API users can ask for several passes before the ordinary UCB
 // allocator takes over. This produces a strict extension with local
 // quotas, even when the default consumer has already finished its pass.
@@ -355,6 +380,11 @@ int main(int argc, char** argv) try {
         reserved_extensions();
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--multiple") {
+        multiple_proposals();
+        return 0;
+    }
+    if (argc == 1) multiple_proposals();
     Summary s;
     if (argc == 2 && std::string_view(argv[1]) == "--keys") {
         std::uint64_t seed;

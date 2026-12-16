@@ -107,21 +107,24 @@ template<class Candidates, class Classify>
 void schedule_portfolio(Limits& config, const Candidates& candidates, Classify classify) {
     config.stable_roots = config.use_tree;
     config.probe_index = -1;
-    int width = 0, probe = -1, probes = 0;
+    config.further_probes.clear();
+    int width = 0;
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         const auto role = classify(i, candidates[i]);
         if (role == Role::ordinary) ++width;
         if (role == Role::optional) {
-            ++probes;
-            probe = static_cast<int>(i);
+            if (config.probe_index < 0) config.probe_index = static_cast<int>(i);
+            else config.further_probes.push_back(static_cast<int>(i));
         }
     }
     schedule_crowded_pool(config, width);
     const bool fixed_screen = config.staged && config.screen_mode == 1 && !config.diverse;
     const bool automatic_tree = !config.staged && config.use_tree && !config.single_ply &&
                                 config.min_canonical_root_visits == 0 && config.max_node_budget >= 64;
-    if (probes == 1 && (fixed_screen || automatic_tree))
-        config.probe_index = probe;
+    if (!fixed_screen && !automatic_tree) {
+        config.probe_index = -1;
+        config.further_probes.clear();
+    }
 }
 
 // A paid reply may still have unexamined follow-ups. An older adapter
@@ -249,11 +252,15 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         auto transitions = config;
         transitions.max_node_budget = budget;
         int iterations = 0;
-        // A single optional prefix entry participates in the ordinary UCB
-        // comparison but cannot advance another proposal's sample series.
-        const bool paired = config.probe_index >= 0 && canonical > 1 &&
-                            static_cast<std::size_t>(config.probe_index) < canonical_count &&
-                            std::find(legal.begin(), legal.end(), config.probe_index) != legal.end();
+        // Optional prefix entries share the real clock. Every other root
+        // uses one ordinary stream. UCB availability and widening are real
+        // opportunities even when an optional entry wins this iteration.
+        const auto optional_prefix = [&](int i) {
+            return static_cast<std::size_t>(i) < canonical_count && config.optional_root(i);
+        };
+        const int extras = config.probe_index < 0 ? 0 :
+            static_cast<int>(std::count_if(legal.begin(), legal.end(), optional_prefix));
+        const bool paired = extras > 0 && canonical > extras;
         int ordinary_draw = 0;
         int deferred = 0; // reserved slices must see the original logical cursor
         bool additional = false;
@@ -324,7 +331,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             const auto [action, root] = select_child(arena, 0, width, [&](int j) { return legal[j]; }, true);
             const int i = legal[action];
             int draw = iterations;
-            if (paired && i != config.probe_index) {
+            if (paired && !optional_prefix(i)) {
                 if (roots[i] < 0 && action >= canonical) {
                     // Inverse of floor(sqrt(iterations) / 2). A newly
                     // exposed root cannot use a sample from before it

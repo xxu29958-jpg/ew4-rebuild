@@ -174,13 +174,69 @@ def check_tree_reuse(control: Decision, left: Iterable[Visit], treatment: Decisi
     return counts
 
 
-def compare_visits(control: Decision, left: Iterable[Visit], treatment: Decision, right: Iterable[Visit]) -> Counter:
-    """Align by ordinary action and draw. Count changes even on equal headline totals."""
+def _matched_ledgers(control, left, treatment, right):
     comparison = compare(control, treatment)
     roots = tuple(e.key for e in control.entries)
     if comparison.removed or comparison.added or roots != tuple(e.key for e in treatment.entries if not e.optional):
         raise ValueError("ordinary portfolio changed")
     a, b = ledger(control, left), ledger(treatment, right)
+    return comparison, frozenset(roots), a, b
+
+
+@dataclass(frozen=True)
+class FirstFork:
+    """First change in ordinary evidence, plus the separate bill at that point.
+
+    The bill is through the matched prefix. It includes intervening optional
+    attempts before the next ordinary one, even if that attempt never starts.
+    A changed limit alone need not have changed any evidence. Likewise, two
+    unchanged recorded paths need not have identical unrecorded requests.
+    """
+    reason: str
+    common: int
+    before: Visit | None
+    after: Visit | None
+    prior_paid: int
+    ordinary_paid: int
+    optional_paid: int
+
+
+def first_fork(control: Decision, left: Iterable[Visit], treatment: Decision,
+               right: Iterable[Visit]) -> FirstFork:
+    """Compare chronological attempts, without aligning away a change of order."""
+    _, roots, a, b = _matched_ledgers(control, left, treatment, right)
+    prior = iter(a.values())
+    current = iter(b.values())
+    common = 0
+    extra = len(treatment.entries) - len(roots)
+    while True:
+        x, y = next(prior, None), next(current, None)
+        while y is not None and y.root not in roots:
+            extra += y.after - y.before
+            y = next(current, None)
+        if x is None or y is None:
+            reason = "same" if x is y else "stop"
+        elif x.root != y.root:
+            reason = "allocation"
+        elif x.draw != y.draw:
+            reason = "draw"
+        elif x.accepted != y.accepted:
+            reason = "support"
+        elif ((x.depth, x.choices, x.keys, x.reply_cut, x.pending_layer) !=
+              (y.depth, y.choices, y.keys, y.reply_cut, y.pending_layer)):
+            reason = "path"
+        elif x.value != y.value:
+            reason = "value"
+        else:
+            common += 1
+            continue
+        return FirstFork(reason, common, x, y, x.before if x else sum(control.spent),
+                         (y.before if y else sum(treatment.spent)) - extra, extra)
+
+
+def compare_visits(control: Decision, left: Iterable[Visit], treatment: Decision, right: Iterable[Visit]) -> Counter:
+    """Align by ordinary action and draw. Count changes even on equal headline totals."""
+    comparison, roots, a, b = _matched_ledgers(control, left, treatment, right)
     ordinary = {k for k in b if k[0] in roots}
     counts = Counter(removed=len(a.keys() - ordinary), added=len(ordinary - a.keys()))
     old = {e.key: e.stage for e in control.entries}
