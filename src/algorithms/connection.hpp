@@ -8,6 +8,15 @@
 
 namespace ew4::algorithms {
 
+// Necessary condition for a strict intermediate point of a walk of at
+// most 'hops' edges to affect a site within 'radius' edges. The two
+// distances must be lower bounds in an undirected relaxation. A positive
+// answer is not a witness. Handle the endpoint's own effect separately.
+constexpr bool possible_interior_effect(int hops, int from, int to, int radius) noexcept {
+    if (hops < 0 || from < 0 || to < 0 || radius < 0) return true;
+    return std::max(1, from - radius) <= hops - std::max(1, to - radius);
+}
+
 // Reverse search for ONE target with a cap on the accumulated price at
 // each vertex. All fees are positive integers except the source price,
 // which may be zero. The caller provides the complete incoming arcs of

@@ -729,9 +729,13 @@ bool ply2_has_active_threat(const ClusterContext& ctx, const LocalClusterState& 
 bool ply3_has_continuation_opportunity(const ClusterContext& ctx, const LocalClusterState& s2) noexcept;
 // Decision-local, one entry per endpoint. Keys describe only the
 // optimistic supply network, not a state, action or full settlement.
+// Destinations are one-based. Zero means stationary. A negative first
+// entry relaxes every territorial restriction (e.g. possible transfers).
+using SupplyMoves = std::array<std::int8_t, kMaxClusterFriendly>;
 struct SupplyMemo {
     struct Result {
         std::uint16_t occupied = 0, screens = 0;
+        SupplyMoves moves{};
         std::optional<bool> possible;
     };
     std::array<Result, kMaxClusterTiles> at{};

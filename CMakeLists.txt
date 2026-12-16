@@ -94,6 +94,13 @@ add_library(ew4_rules STATIC
     src/rules/battle_outcome.cpp
 )
 option(EW4_1805_CANDIDATE "Use the integrated policy for enhanced 1805 decisions" OFF)
+# Reject misspelled or unexpanded shell arguments before a control
+# silently acquires the candidate policy. Keep the common boolean forms.
+string(TOUPPER "${EW4_1805_CANDIDATE}" ew4_candidate_mode)
+if(NOT ew4_candidate_mode MATCHES "^(ON|OFF|YES|NO|TRUE|FALSE|Y|N|1|0)$")
+    message(FATAL_ERROR "EW4_1805_CANDIDATE requires a boolean (ON or OFF)")
+endif()
+unset(ew4_candidate_mode)
 if(EW4_1805_CANDIDATE)
     target_compile_definitions(ew4_rules PUBLIC EW4_1805_CANDIDATE=1)
 endif()

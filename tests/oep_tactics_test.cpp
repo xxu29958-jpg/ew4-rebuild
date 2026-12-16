@@ -1849,6 +1849,192 @@ void test_first_ply_supply(const CombatDefinitions& defs) {
 }
 
 
+// Identical target, screens and surviving opponents. A different route
+// by a different actor can reconnect an isolated formation. No route
+// details or resulting territory are copied into the real position.
+void test_route_supply(const CombatDefinitions& base) {
+    using namespace oep_detail;
+    auto defs = base;
+    defs.terrain_movement[0] = 1;
+    const CandidateDecision active(0, true);
+    auto original = make_board(19, 3, true);
+    auto& b = original.pos;
+    constexpr int depot = 19, end = 27, start = 23, bank = 24;
+    for (int i = 0; i < b.grid.tile_count(); ++i) b.tiles[i].active = i >= depot && i <= end;
+    b.tiles[depot].construction = ConstructionSnapshot{0, 1};
+    b.tiles[end].unit = make_unit(b, defs, 0, 100);
+    b.tiles[end].unit->turns_isolated = 2;
+    b.tiles[start].unit = make_unit(b, defs, 0, 100);
+    b.tiles[start].unit->movement = 2;
+    change_territory_owner(b, bank, 1);
+    b.tiles[28].construction = ConstructionSnapshot{0, 1}; // Other country survives a capture.
+    b.tiles[28].active = true;
+    ClusterContext ctx{};
+    ctx.board = &b;
+    ctx.defs = &defs;
+    ctx.grid = b.grid;
+    ctx.country = 0;
+    ctx.inf_move_cost = 1;
+    ctx.theater_rollout = CandidateDecision::built;
+    auto& st = ctx.initial_state;
+    for (int id = depot; id <= end; ++id) {
+        const auto slot = static_cast<std::int8_t>(st.tile_count++);
+        ctx.tile_map.insert(id, slot);
+        st.tiles[slot].world_tile = id;
+        st.tiles[slot].owner_side = id == bank ? 2 : 1;
+        // Even an unobserved land flag is public.
+        ctx.observed[slot] = id != bank;
+    }
+    for (int id : {end, start}) {
+        const auto slot = static_cast<std::int8_t>(id - depot);
+        const auto f = static_cast<std::int8_t>(st.friendly_count++);
+        st.friendlies[f] = make_sim_unit(b, defs, id, slot, *b.tiles[id].unit, 0, true, false, ctx.theater_rollout);
+        st.tiles[slot].occupant_side = 1;
+        st.tiles[slot].occupant_slot = f;
+    }
+    SupplyMemo cache{};
+    const auto trial = [&](int to, bool open) {
+        const auto initial = b;
+        auto live = original;
+        auto s1 = st;
+        if (to != start) {
+            check(sim_execute_move(ctx, s1, 1, 1, ctx.tile_map.find(to)), "Forecast route");
+            const auto status = execute_movement(live.pos, defs, 0, start, to, live.battle, live.battle_rng,
+                                                 live.platform_rng, true, &live.hq).status;
+            check(status == MovementStatus::applied, "Real route");
+        }
+        settle_theater_support(live.pos, defs, 0);
+        const auto& actual = *live.pos.tiles[end].unit;
+        check((actual.supply_cost == 8) == open && (actual.supply_cost < 0) != open, "Unexpected settlement");
+        const auto before = s1;
+        LocalClusterState reused{}, fresh{};
+        prepare_opponent_state(ctx, s1, reused, &cache);
+        prepare_opponent_state(ctx, s1, fresh, nullptr);
+        if (CandidateDecision::built)
+            s1.friendlies[0].max_movement = static_cast<std::int16_t>(refreshed_movement(actual, defs));
+        check(fresh == reused && fresh == s1, "Wrong transfer envelope or memo key");
+        check(initial == b && before.friendlies[0] == st.friendlies[0], "Forecast modified original");
+    };
+    trial(start, false);
+    trial(25, true);  // Cross the bank, no flag on either endpoint changes.
+    trial(21, false); // Same actor moves the same distance the other way.
+    trial(bank, true);
+    trial(start, false);
+
+    auto lost = st;
+    lost.friendlies[1].alive = false;
+    lost.friendlies[1].tile_idx = -1;
+    LocalClusterState out{};
+    prepare_opponent_state(ctx, lost, out, &cache);
+    check(out == lost, "Country transfer cannot be excluded");
+    // A zero cost away from the bank can defeat the bound on step count.
+    ctx.inf_move_cost = 0;
+    auto moved = st;
+    check(sim_execute_move(ctx, moved, 1, 1, 2), "Free route");
+    cache = {};
+    prepare_opponent_state(ctx, moved, out, &cache);
+    check(out == moved, "Unknown length must not imply a closed gate");
+    b.diplomacy.at(make_diplomatic_key(0, 1)).status = DiplomaticStatus::neutral;
+    cache = {};
+    prepare_opponent_state(ctx, moved, out, &cache);
+    check(!CandidateDecision::built || out.friendlies[0].max_movement == 2, "Neutral land cannot be claimed");
+    b.diplomacy.at(make_diplomatic_key(0, 1)).status = DiplomaticStatus::military_access;
+    cache = {};
+    prepare_opponent_state(ctx, moved, out, &cache);
+    check(out == moved, "Passage does not require ownership");
+
+    // Same adjacent endpoint. A river on the direct edge lets the
+    // previously discovered bank improve the pending movement label.
+    b.diplomacy.at(make_diplomatic_key(0, 1)).status = DiplomaticStatus::war;
+    ctx.inf_move_cost = 1;
+    b.tiles[start].unit->movement = st.friendlies[1].movement = 3;
+    constexpr int across = 43;
+    b.tiles[across].active = true;
+    const auto slot = static_cast<std::int8_t>(st.tile_count);
+    ctx.tile_map.insert(across, slot);
+    ctx.observed[slot] = true;
+    st.tiles[slot].world_tile = across;
+    st.tiles[slot].owner_side = 1;
+    st.tile_count = slot + 1;
+    cache = {};
+    trial(across, false);
+    b.tiles[across].river_edges = 1 << 4;
+    b.tiles[start].river_edges = 1 << 1;
+    cache = {};
+    trial(across, true);
+    b.tiles[across].bridge_edges[0] = 1 << 4;
+    b.tiles[start].bridge_edges[0] = 1 << 1;
+    cache = {};
+    trial(across, false);
+
+    // A free suffix starts one tile beyond a one-point paid prefix.
+    // The first free tile is not in the radius-one square.
+    b.tiles[across].active = false;
+    b.tiles[start].unit = make_unit(b, defs, 2, 100);
+    b.tiles[start].unit->movement = 1;
+    st.friendlies[1] = make_sim_unit(b, defs, start, 4, *b.tiles[start].unit, 0, true, false, ctx.theater_rollout);
+    b.tiles[bank].movement_cost = 1;
+    b.tiles[25].movement_cost = b.tiles[26].movement_cost = 0;
+    cache = {};
+    trial(26, true);
+
+    // A public dock with no host cannot be used for transshipment,
+    // whereas lack of a visible ship at sea cannot prove passage.
+    auto sea = make_board(19, 3, true);
+    auto& ocean = sea.pos;
+    for (int id = 0; id < ocean.grid.tile_count(); ++id) {
+        auto& cell = ocean.tiles[id];
+        cell.active = id >= depot && id <= end;
+        if (id > depot && id <= end) {
+            cell.terrain_id = 1;
+            change_territory_owner(ocean, id, {});
+        }
+    }
+    ocean.tiles[depot].construction = ConstructionSnapshot{0, 1};
+    ocean.tiles[20].construction = ConstructionSnapshot{3, 1};
+    change_territory_owner(ocean, end, 0);
+    ocean.tiles[end].unit = make_unit(ocean, defs, 4, 100);
+    ocean.tiles[end].unit->turns_isolated = 2;
+    ctx = ClusterContext{};
+    ctx.board = &ocean;
+    ctx.defs = &defs;
+    ctx.grid = ocean.grid;
+    ctx.country = 0;
+    ctx.theater_rollout = CandidateDecision::built;
+    for (int id = depot; id <= end; ++id) {
+        const auto index = static_cast<std::int8_t>(st.tile_count++);
+        st.tiles[index].world_tile = id;
+        ctx.tile_map.insert(id, index);
+        ctx.observed[index] = id != bank;
+    }
+    st.friendly_count = 1;
+    st.friendlies[0] = make_sim_unit(ocean, defs, end, 8, *ocean.tiles[end].unit, 0, true, false, ctx.theater_rollout);
+    const auto decide = [&] {
+        auto live = ocean;
+        settle_theater_support(live, defs, 0);
+        prepare_opponent_state(ctx, st, out, nullptr);
+        return std::pair{out.friendlies[0].max_movement, live.tiles[end].unit->supply_cost};
+    };
+    const auto closed = decide();
+    check(closed.second < 0 && (!CandidateDecision::built || closed.first == st.friendlies[0].isolated_reset),
+          "Unowned dock diverted supplies");
+    change_territory_owner(ocean, 20, 0);
+    ocean.tiles[20].industry_disrupted = true; // This port cannot itself supply.
+    const auto own = decide();
+    // The legacy binary predates the own-port correction (3f0f162).
+    check(own.second == (CandidateDecision::built ? 8 : -1), "Own dock baseline changed");
+    // Use the same passage rule in both binaries for the actual fog pair.
+    ocean.countries[2].relationship_group = 1;
+    ocean.diplomacy[make_diplomatic_key(0, 2)].status = DiplomaticStatus::military_access;
+    change_territory_owner(ocean, 20, 2);
+    const auto permitted = decide();
+    check(permitted.second == 8 && permitted.first == st.friendlies[0].max_movement, "Shared dock closed");
+    change_territory_owner(ocean, bank, 1);
+    ocean.tiles[bank].unit = make_unit(ocean, defs, 4, 100);
+    const auto unseen = decide();
+    check(unseen.first == permitted.first && unseen.second < 0, "Hidden ship leaked through a sea flag");
+}
+
 void test_theater_reset_phase(const CombatDefinitions& base) {
     using namespace oep_detail;
     if (!CandidateDecision::built) return;
@@ -3845,6 +4031,7 @@ int main() {
     if (CandidateDecision::built) run("test_clear_then_blitz", [&] { test_clear_then_blitz(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
+    run("test_route_supply", [&] { test_route_supply(defs); });
     run("test_first_ply_supply", [&] { test_first_ply_supply(defs); });
     run("test_theater_reset_phase", [&] { test_theater_reset_phase(defs); });
     run("test_conditional_turn_refresh", [&] { test_conditional_turn_refresh(defs); });

@@ -93,6 +93,13 @@ void dependence() {
 } // namespace
 
 int main() {
+    using ew4::algorithms::possible_interior_effect;
+    static_assert(!possible_interior_effect(1, 1, 1, 1));
+    static_assert(possible_interior_effect(2, 2, 2, 1));
+    static_assert(!possible_interior_effect(2, 2, 3, 1));
+    static_assert(possible_interior_effect(-1, 0, 0, 0));
+    static_assert(!possible_interior_effect(5, 3, 3, 0));
+    static_assert(!possible_interior_effect(5, INT32_MAX, INT32_MAX, 0));
     amendments();
     bands();
     dependence();
