@@ -252,6 +252,12 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         auto transitions = config;
         transitions.max_node_budget = budget;
         int iterations = 0;
+        // A panel certificate alone cannot close a tree: even a fixed
+        // world can expose new responses under UCB. Require an explicit
+        // adapter proof, two consistent complete terminal visits per
+        // legal root (including widening), and no visit-count obligation.
+        [[maybe_unused]] int unconfirmed = config.reject_unresolved && !min_canon_visits
+                            ? static_cast<int>(legal.size()) : 0;
         // Optional prefix entries share the real clock. Every other root
         // uses one ordinary stream. UCB availability and widening are real
         // opportunities even when an optional entry wins this iteration.
@@ -452,6 +458,18 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 {depth > 1 ? arena[path[1]].key : 0, depth > 2 ? arena[path[2]].key : 0,
                  depth > 3 ? arena[path[3]].key : 0}, cut, additional, pending});
             ++iterations;
+            if constexpr (requires { model.fixed_terminal_tree(); }) {
+                if (unconfirmed) {
+                    const auto& n = arena[root];
+                    if (cut || pending || depth != 1 || spent != 1 || hits ||
+                        n.sum != static_cast<std::int64_t>(value) * n.visits ||
+                        (iterations == 1 && !model.fixed_terminal_tree())) {
+                        unconfirmed = 0;
+                    } else if (n.visits == 2 && --unconfirmed == 0) {
+                        break; // Do not invent samples, reassign credit or skip unseen roots.
+                    }
+                }
+            }
             const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
             const int physical = budget - trace.nodes_evaluated;
             if (pending || !physical) break;

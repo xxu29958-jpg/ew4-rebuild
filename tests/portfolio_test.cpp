@@ -885,6 +885,92 @@ struct Delayed : Network {
     }
 };
 
+// A fixed price list is not a proof about the rest of the decision.
+// A provider may explicitly certify the complete terminal tree contract.
+struct FixedDispatch : Network {
+    bool proof = false;
+    int variant = 0;
+    bool fixed_terminal_tree() const { return proof; }
+    bool constant_panel() const { return true; }
+    std::pair<State, int> play(State s, const Job& j, Notes& notes) const {
+        auto v = Network::play(s, j, notes);
+        if (variant == 1 && s.draw == 2) --v.second;
+        if (variant == 2 && s.draw > 10 && j.id == 0) v.second -= 80;
+        return v;
+    }
+    std::vector<Response> responses(State s, int base, int cap, int& cursor, bool* cut) const {
+        if (variant == 3 && s.job == 1 && charge_node(cursor, cap, cut)) return {{s, base - 3, 0}};
+        if (variant == 4) (void)charge_node(cursor, cap, cut);
+        if (variant == 5 && s.draw == 0 && cut) *cut = true;
+        return {};
+    }
+};
+
+void fixed_dispatch() {
+    const auto dispatch = [](bool proof, int n, int prefix, int variant, int low, int seed) {
+        FixedDispatch field{{Load::costless}, proof, variant};
+        Report report;
+        Limits limits{96, 4, 8, low, 25, 0, false, true, false, false};
+        limits.stable_roots = true;
+        for (int j = 0; j < n; ++j) {
+            const int ordinary = (seed * (j + 7) + j * 31) % 15 - 7;
+            report.candidates.emplace_back(j, variant ? 23 : ordinary);
+        }
+        if (!variant && (seed % 5 == 1)) report.candidates.back().benefit = 15;
+        if (!variant && (seed % 7 == 2)) {
+            report.candidates.front().benefit = top_value;
+            report.candidates.back().benefit = low_value;
+        }
+        if (n > 3 && seed % 3 == 0) report.candidates[1].role = Role::excluded;
+        if (prefix > 2 && seed % 4 == 1) {
+            limits.probe_index = 2;
+            report.candidates[2].role = Role::optional;
+        }
+        run(field, limits, static_cast<std::size_t>(prefix), report);
+        reconcile(report, 96);
+        return report;
+    };
+    int saved = 0, unchanged = 0;
+    for (int seed = 0; seed < 1024; ++seed) {
+        const int n = 2 + seed % 7;
+        const int prefix = 2 + ((seed / 7) % (n - 1));
+        const auto full = dispatch(false, n, prefix, 0, 0, seed);
+        const auto less = dispatch(true, n, prefix, 0, 0, seed);
+        require(less.chosen_candidate_id == full.chosen_candidate_id &&
+                less.adjudicated == full.adjudicated && less.nodes_evaluated <= full.nodes_evaluated,
+                "dispatch changed winner, eligibility or cap");
+        const bool stopped = less.nodes_evaluated < full.nodes_evaluated;
+        if (stopped) ++saved;
+        else ++unchanged;
+        for (int i = 0; i < n; ++i) {
+            const auto& a = full.candidates[i];
+            const auto& b = less.candidates[i];
+            require(a.total_score == b.total_score && a.expected_belief_score == b.expected_belief_score &&
+                    a.worst_belief_score == b.worst_belief_score && a.search_horizon == b.search_horizon &&
+                    a.risk_support >= b.risk_support && b.risk_support == b.root_visits,
+                    "dispatch changed score or padded visits");
+            if (stopped && b.role != Role::excluded) require(b.root_visits >= 2, "forgot a late or optional root");
+        }
+        for (std::size_t i = 0; i < less.trials.size(); ++i) {
+            const auto& a = full.trials[i];
+            const auto& b = less.trials[i];
+            require(a.phase == b.phase && a.draw == b.draw && a.candidate == b.candidate && a.value == b.value &&
+                    a.before == b.before && a.after == b.after && a.complete == b.complete, "dispatch prefix");
+        }
+    }
+    require(saved > 0 && unchanged > 0, "missing widening or fixed cases");
+    for (int kind : {1, 2, 3, 4, 5}) {
+        // A third draw contradicts the claim, an uncertified late strike,
+        // an actual branch, a charged failed request and an interrupted visit.
+        const auto base = dispatch(false, 3, 3, kind, 0, 4);
+        const auto test = dispatch(kind != 2, 3, 3, kind, 0, 4);
+        require(base.nodes_evaluated == test.nodes_evaluated && base.chosen_candidate_id == test.chosen_candidate_id &&
+                base.nodes_evaluated >= 94, "terminal proof overreach");
+        if (kind == 2) require(base.winner() != 0, "late evidence was ignored");
+    }
+    require(dispatch(true, 3, 3, 0, 2, 4).nodes_evaluated >= 94, "explicit visit schedule");
+}
+
 void small_ledgers() {
     struct Direct : Network {
         void deepen(int cap, int& cursor, Screen&, Job&) const {
@@ -1382,6 +1468,7 @@ int main(int argc, char**) {
         shared_bookings();
         first_sweep();
         small_ledgers();
+        fixed_dispatch();
         extreme_quotes();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

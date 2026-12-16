@@ -1,0 +1,222 @@
+{
+ "controls": {
+  "count": 183,
+  "graph": [
+   [
+    4180,
+    634,
+    67159,
+    24216,
+    319,
+    6961,
+    227485,
+    3414283
+   ],
+   [
+    4180,
+    634,
+    67159,
+    24216,
+    319,
+    6961,
+    227485,
+    3414283
+   ]
+  ],
+  "nodes": [
+   17506,
+   17506
+  ],
+  "review": {
+   "faster": 109,
+   "median_delta_ns": -38950.0,
+   "median_ns": [
+    3166050.0,
+    3107650.0
+   ],
+   "sum_medians_ns": [
+    863801600.0,
+    860074150.0
+   ]
+  },
+  "search": {
+   "faster": 96,
+   "median_delta_ns": -750.0,
+   "median_ns": [
+    307600.0,
+    303300.0
+   ],
+   "sum_medians_ns": [
+    112357800.0,
+    111065250.0
+   ]
+  }
+ },
+ "events": {
+  "core0.events": "4cd7af49b2182adffcb7ada16ceea2a6ee1b4ffb09cb88a4831b66c5eaceaab9",
+  "core1.events": "062b8d6535e7bfe9cbb41e6bf64bc87470ccc74ab30f0cbed1d0a749eeb9a02e",
+  "fresh0.events": "b0dc4102f8eed514cb6941e39754f062e62c31a756e23ce419249637f2d4cf6d",
+  "fresh1.events": "1946dbe1faec7e89a474b995d7687b970068b416e55ed1ec6dd85e7e5fb592aa",
+  "held0.events": "f489cf3d2eb45c35723927975a75dda5149c6afc0904a3bc36550651355bf072",
+  "held1.events": "71c677f7a0b770568a6add3e1f0326f3b0d8f992c72552bbf2262e31350b5afb"
+ },
+ "groups": {
+  "core": {
+   "after": 5511,
+   "before": 6859,
+   "count": 72,
+   "fixed": 20,
+   "new_affected": 267,
+   "offers": 266,
+   "old_affected": 1615,
+   "roots": 60,
+   "saved": 1348,
+   "short": 17,
+   "tree": 72
+  },
+  "fresh": {
+   "after": 17005,
+   "before": 17074,
+   "count": 195,
+   "fixed": 1,
+   "new_affected": 26,
+   "offers": 1108,
+   "old_affected": 95,
+   "roots": 7,
+   "saved": 69,
+   "short": 1,
+   "tree": 129
+  },
+  "held": {
+   "after": 9702,
+   "before": 9702,
+   "count": 102,
+   "offers": 1210
+  }
+ },
+ "receipts": {
+  "core0.tsv": {
+   "code": 0,
+   "ns": 8359000000,
+   "peak": 91623424,
+   "sha": "f81ac2b40650dd9d647cc456dad0cb1b5f86d4ccee424bf9440cd74c73514428",
+   "stderr": 15
+  },
+  "core1.tsv": {
+   "code": 0,
+   "ns": 9531000000,
+   "peak": 91635712,
+   "sha": "e7d18b6ed40e6ee9eaa2522316bffec6786d63d855cc3d2894d962164ed16fa4",
+   "stderr": 15
+  },
+  "coreafter.tsv": {
+   "code": 0,
+   "ns": 8172000000,
+   "peak": 91193344,
+   "sha": "99a015c9fe00af9e6f525ed2cf4507964e291ddb2b8023af2421b0f1469c935d",
+   "stderr": 15
+  },
+  "corebefore.tsv": {
+   "code": 0,
+   "ns": 8656000000,
+   "peak": 91455488,
+   "sha": "4d5ed0e8591be61fc33984b7c77b9d3e5ff35608cfa1ad744701adf22ae1db27",
+   "stderr": 15
+  },
+  "fresh0.tsv": {
+   "code": 0,
+   "ns": 21797000000,
+   "peak": 89292800,
+   "sha": "c3e4c8f331a1d4906c17d813441f82fec74b3d6d825037920b81571ae13fbeaf",
+   "stderr": 15
+  },
+  "fresh1.tsv": {
+   "code": 0,
+   "ns": 21156000000,
+   "peak": 89407488,
+   "sha": "c61de35cd1535e3c2843f1fe7feb67c57a424574449fdd891b5b3ffd810cce26",
+   "stderr": 15
+  },
+  "graph.txt": {
+   "code": 0,
+   "ns": 8140000000,
+   "peak": 54620160,
+   "sha": "39afb8b4a54457b237d2591bbd3c786df381049f2fcd00843df62b2227d7fb23",
+   "stderr": 15
+  },
+  "held0.tsv": {
+   "code": 0,
+   "ns": 12547000000,
+   "peak": 78348288,
+   "sha": "7b2adb6c6a77277f7d5ee688353fa76df41dc4ede0e7e6a71f24d4816c656a97",
+   "stderr": 15
+  },
+  "held1.tsv": {
+   "code": 0,
+   "ns": 12437000000,
+   "peak": 78884864,
+   "sha": "614e469db3830a26e9bbc9c042b514e4331aa1478894e3522ac2bc952ba69954",
+   "stderr": 15
+  },
+  "price.txt": {
+   "code": 0,
+   "ns": 26265000000,
+   "peak": 55410688,
+   "sha": "72c7759007437d0e3c147af6c94f4335ed5768fc7eb5830d44dbb74247724f46",
+   "stderr": 15
+  }
+ },
+ "short": {
+  "count": 18,
+  "graph": [
+   [
+    0,
+    0,
+    12600,
+    1574,
+    0,
+    752,
+    10966,
+    521879
+   ],
+   [
+    0,
+    0,
+    3674,
+    1574,
+    0,
+    752,
+    10966,
+    521879
+   ]
+  ],
+  "nodes": [
+   1710,
+   293
+  ],
+  "review": {
+   "faster": 13,
+   "median_delta_ns": -186525.0,
+   "median_ns": [
+    4424900.0,
+    4334450.0
+   ],
+   "sum_medians_ns": [
+    98432300.0,
+    93761600.0
+   ]
+  },
+  "search": {
+   "faster": 18,
+   "median_delta_ns": -167400.0,
+   "median_ns": [
+    253775.0,
+    44325.0
+   ],
+   "sum_medians_ns": [
+    5083550.0,
+    1295450.0
+   ]
+  }
+ }
+}

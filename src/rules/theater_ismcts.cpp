@@ -558,6 +558,12 @@ class TheaterModel {
         // nor the lower tail. A tied binding retains its first witness.
         return fixed_draws && CandidateDecision::active(country);
     }
+    // All sampled worlds are then identical. An exact empty response
+    // remains empty at every larger allowance. A smaller allowance can
+    // only reject it, not create an action. Repeated equal returns leave
+    // the mean, lower tail, switching cost and canonical tie order fixed.
+    // No reply or actor is bound; the screen already owns the notes.
+    bool fixed_terminal_tree() const { return constant_panel(); }
     Screen screen(JointCandidate& c) {
         return screen_candidate_ply1(board, defs, round, country, visible, initial, reserves, by_id, routes, config, c);
     }
