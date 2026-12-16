@@ -90,6 +90,15 @@ struct Model {
     }
     void deepen(int, int&, Screen&, Offer&) const { throw std::logic_error("unsupported non-tree profile"); }
 
+    // A completed market needs no reply. Otherwise the catalog always
+    // contains at least the idle offer. Branches bill each transition
+    // or mark the query incomplete, including exactly at the cap.
+    bool resolves_at_limit() const { return true; }
+    int minimum_panel_cost(const State& s, int distinct) const {
+        // Each action consumes one shift. Fresh finalists have no
+        // prepaid successors and the forecast ends after four shifts.
+        return distinct * std::clamp(2 * days - s.market.turn, 0, 4);
+    }
     std::vector<Branch> branches(const State& s, int cap, int& cursor, bool* truncated) {
         std::vector<Branch> out;
         if (s.market.finished()) return out;

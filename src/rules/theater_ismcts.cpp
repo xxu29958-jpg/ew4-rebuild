@@ -564,6 +564,10 @@ class TheaterModel {
     void deepen(int limit, int& cursor, Screen& state, JointCandidate& c) {
         deepen_candidate_adversarial(board, defs, country, by_id, routes, capped(limit), cursor, state, c);
     }
+    // Response and counter enumeration charge before every new simulation.
+    // At zero credit paid reads remain valid, and the first unfunded
+    // transition sets the sticky truncation flag, even with no results.
+    bool resolves_at_limit() const { return true; }
     auto checkpoint(JointCandidate& c) const {
         // A rejected trial cannot publish changes to the candidate's charge.
         return [&c, penalty = c.switch_penalty] { c.switch_penalty = penalty; };

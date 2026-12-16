@@ -548,6 +548,8 @@ struct Manifests : Network {
     bool duplicate;
     int risk = 0;
     std::array<int, 3> last{};
+    bool exact = false;
+    bool resolves_at_limit() const { return exact; }
     int producer(int id) const { return duplicate && id == 2 ? 1 : id; }
     bool same_projection(const Job& a, const Job& b) const {
         return producer(a.id) == producer(b.id);
@@ -573,8 +575,10 @@ struct Manifests : Network {
     }
 };
 
-Report manifests(int balance, int a, int b, bool extend, bool duplicate = false, int risk = 0) {
+Report manifests(int balance, int a, int b, bool extend, bool duplicate = false, int risk = 0,
+                 bool exact = false) {
     Manifests m{{Load::costless}, balance, a, b, duplicate, risk};
+    m.exact = exact;
     Limits lim{96, 4, 3, 0, 25, 0, false, true, true, false};
     lim.extend_final_draws = extend;
     Report r;
@@ -668,6 +672,81 @@ void last_paid_quote() {
                 r.trials[r.trials.size() - 1 - reuse].composed_leaves == int(reuse) &&
                 r.panels.back().complete == reuse, "lost paid quote or funded an unpaid one");
     }
+}
+
+// A no-cost answer can itself be nonempty. A new paid request must
+// still set the incomplete flag, even after a complete partial answer.
+struct LastRequest : Manifests {
+    enum class Pending { none, response, counter, end };
+    Pending pending;
+    bool resolves_at_limit() const { return true; }
+    Counter best(Response r, int cap, int& cursor, bool* cut) const {
+        if (pending == Pending::counter) (void)charge_node(cursor, cap, cut);
+        return {r.state, r.score, 0};
+    }
+    struct ReplyPath {
+        std::vector<Response> responses(LastRequest& m, State s, int base, int cap,
+                                        int& cursor, bool* cut) {
+            auto out = m.Manifests::responses(s, base, cap, cursor, cut);
+            if (s.draw == 4 && s.job == 1) {
+                require(cursor == 96 && cap == cursor, "wrong end of invoice");
+                // The dispatch already bought the contract's delay value.
+                out.push_back({s, base, 0});
+                if (m.pending == Pending::response) (void)charge_node(cursor, cap, cut);
+            }
+            return out;
+        }
+        std::vector<Response> leaves(LastRequest& m, State, Response quote, Counter, int cap,
+                                     int& cursor, bool* cut, TerminalCost& cost) {
+            if (m.pending == Pending::end || !cost.reuse(cursor, cap)) {
+                (void)charge_node(cursor, cap, cut);
+                return {};
+            }
+            return {quote};
+        }
+    };
+};
+
+void boundary_queries() {
+    using P = LastRequest::Pending;
+    for (auto pending : {P::none, P::response, P::counter, P::end}) {
+        LastRequest model{{{Load::costless}, 2, 1, 1, false}, pending};
+        Limits lim{96, 4, 2, 0, 25, 0, false, true, true, false};
+        lim.extend_final_draws = true;
+        Report r;
+        r.candidates = {Job(0, 10), Job(1, 10)};
+        halving(model, lim, {0, 1}, r);
+        reconcile(r, 96);
+        const bool ok = pending == P::none;
+        require(r.nodes_evaluated == 96 && r.panels.back().complete == ok &&
+                r.adjudication_panel_draws == 4 + ok && r.trials.back().composed_leaves == int(ok),
+                "unknown reply used at zero balance");
+        for (const auto& c : r.candidates)
+            require(c.effective_visits == 4 + ok && model.last[c.id] == 3 + ok, "unfunded result bound");
+    }
+
+    // Online credit is compared to the full invoice, including exact
+    // exhaustion. A protected cap can only eliminate failed charges.
+    int extra = 0, full = 0;
+    for (bool duplicate : {false, true}) for (int rest = 1; rest < 18; ++rest)
+        for (int a = 1; a <= 12; ++a) for (int b = 1; b <= 12; ++b) {
+            const auto now = manifests(rest, a, b, true, duplicate, 0, true);
+            int n = 4, left = rest;
+            while (left >= 2) {
+                const int x = n < 8 ? a : 8, y = n < 8 ? b : 8;
+                if (x + y > left) {
+                    left = int(x >= left);
+                    break;
+                }
+                left -= x + y;
+                ++n;
+            }
+            require(now.nodes_evaluated == 96 - left && now.adjudication_panel_draws == n,
+                    "paid or lost an unfunded query");
+            if (n > 4 && rest == a + b && b == 1) ++extra;
+            ++full;
+        }
+    require(full == 4896 && extra == 24, "inadequate boundary coverage");
 }
 
 // An adapter can fail without exhausting every credit. Such a draw
@@ -1222,6 +1301,7 @@ int main(int argc, char**) {
         residual_draws();
         interrupted_draw();
         last_paid_quote();
+        boundary_queries();
         constant_schedules();
         path_ownership();
         local_pricing();

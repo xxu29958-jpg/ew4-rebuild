@@ -185,6 +185,16 @@ class StagedEvidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replace(run, charges=tuple(changed)).support()
 
+        # A distinct adapter proves a definitive reply at the real limit.
+        # Its live last producer spends the seventh credit, C is still free.
+        issued = tuple(replace(r, limit=min(r.limit, 7)) for r in events)
+        exact = replace(run, decision=replace(decision, budget=7), charges=issued, resolves_at_limit=True)
+        self.assertEqual(exact.support().values, run.support().values)
+        for changed in (replace(exact, resolves_at_limit=False), replace(exact, resolves_at_limit=1),
+                        replace(exact, extend_final_draws=False), replace(run, resolves_at_limit=True)):
+            with self.assertRaises(ValueError):
+                changed.support()
+
         # A fails while holding the final producer's charge and check.
         failed = replace(run, decision=Decision("suffix", 8, (3, 2, 1), 3, 1, (
             Entry("A", 3, 3, 3, True), Entry("B", 3, 3, 2, False), Entry("C", 3, 3, 1, False))),

@@ -31,6 +31,7 @@ struct Limits {
     bool finish_started = false; // Release unused screen slots inside a fixed final draw.
     // Opt in only if the supplied cap limits payments, never the policy.
     // Confirmation of available balance is independent of a payment cap.
+    // An adapter can separately certify queries at the actual limit.
     bool extend_final_draws = false;
 };
 
@@ -569,7 +570,18 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
         // draw has started its cohort is fixed, so it can use those slots
         // to finish. The old start gate governs the original prefix.
         const int final_limit = mode == 1 && config.finish_started ? limit : budget;
+        // Some adapters can distinguish an empty answer from an unpaid
+        // query even with no credit left. Every unpaid transition must
+        // signal truncation. Keep the positive-balance guard otherwise.
+        const bool exact = [&] {
+            if constexpr (requires(const Model& m) { m.resolves_at_limit(); })
+                return config.extend_final_draws && config.reject_unresolved &&
+                       std::as_const(model).resolves_at_limit();
+            else return false;
+        }();
+        const auto required = [exact](int n) { return n > 0 ? n + int(!exact) : 0; };
         auto run_ply4_draw_for_finalists = [&](int draw_idx, bool extension = false) -> bool {
+            const bool query_at_limit = extension && exact;
             int unseen = final_width;
             const auto &det = get_det(draw_idx);
             auto round = final_round(model, final_width);
@@ -590,12 +602,10 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                                               ce.final_value, true, ce.final_source});
                     continue;
                 }
-                // A fresh producer pays one forward step, then needs a
-                // nonempty balance to check for replies. For q later
-                // producers hold q+1 payments back when q>0. A free
-                // check still sees the real balance. Aliases bypass this.
+                // Each fresh producer pays one opening. Only hold the
+                // extra confirmation credit if the adapter needs it.
                 --unseen;
-                const int charge_limit = extension && unseen > 0 ? final_limit - unseen - 1 : final_limit;
+                const int charge_limit = final_limit - (extension ? required(unseen) : 0);
                 bool trunc = false;
 
                 const int reused = ce.has_ply3 ? 3 : ce.has_ply1 ? 1 : 0;
@@ -618,7 +628,8 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                             if (reused) return ce.path.responses(model, ce.after, ce.base, charge_limit, cursor, &trunc);
                             return round.responses(ce.path, model, ce.after, ce.base, charge_limit, cursor, &trunc);
                         };
-                        auto rxs = cursor < final_limit ? responses() : (trunc = true, std::vector<Response>{});
+                        auto rxs = (cursor < final_limit || query_at_limit) ? responses()
+                            : (trunc = true, std::vector<Response>{});
                         const int rc2 = static_cast<int>(rxs.size());
                         if (!trunc) {
                             if (const auto *wrx = pick_worst_rx(rxs)) {
@@ -643,9 +654,9 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
 
                 int val = ce.ply3_val;
                 int rep_tot = ce.ply3_replies;
-                TerminalCost terminal(false, charge_limit < final_limit);
+                TerminalCost terminal(false, charge_limit < final_limit || query_at_limit);
                 if (!trunc && ce.has_rx) {
-                    auto next = cursor < final_limit
+                    auto next = (cursor < final_limit || query_at_limit)
                         ? terminal_responses(ce.path, model, ce.after, ce.worst_rx, ce.best_counter,
                                              charge_limit, cursor, &trunc, terminal)
                         : (trunc = true, std::vector<Response>{});
@@ -720,7 +731,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 // contender draw or change the allowance of the old prefix.
                 if (extension && (!config.extend_final_draws || !config.reject_unresolved ||
                                   next_draw != static_cast<int>(dets.size()) ||
-                                  final_limit - trace.nodes_evaluated <= final_width)) break;
+                                  final_limit - trace.nodes_evaluated < required(final_width))) break;
                 // Preserve the first two complete comparisons when affordable.
                 // The adapter must prove that all remaining trials are constant,
                 // including bindings, tie order and score under repetition.
@@ -735,7 +746,9 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 // A rule may certify a stronger lower bound from the
                 // sampled view alone. Never ask for a transition or a score
                 // to calculate it. Keep the original prefix unconditionally.
-                if constexpr (requires(const Model& m) { m.minimum_panel_cost(observed, final_width); }) {
+                if constexpr (requires(const Model& m, const State& state) {
+                    m.minimum_panel_cost(state, final_width);
+                }) {
                     if (extension && std::as_const(model).minimum_panel_cost(get_det(next_draw), final_width) >
                                          final_limit - trace.nodes_evaluated) break;
                 }

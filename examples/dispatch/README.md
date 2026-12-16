@@ -229,6 +229,8 @@ python -B -I -S examples/dispatch/fit.py --events trips.tsv --emit new.hpp --rep
 cmake -S examples/dispatch -B rebuilt -G Ninja -DCMAKE_BUILD_TYPE=Release -DRELAY_MODEL:FILEPATH=new.hpp
 ```
 
+用 `cmake --build build --target relay_balances` 编译，再执行 `ctest --test-dir build --no-tests=error -R ^relay_balances$` 可核对[余量和分步付费](../../evidence/ai-coordination-20261212/balance224.md)。四臂采用同一决策输入，变更的订单各自提交后交由原策略走到结算。实验不更改默认配送策略。
+
 若只想采集，可设 `-DRELAY_COLLECT_ONLY=ON`。要做一份新的配送研究才运行下面的命令。每次使用同一个程序和目录。第一行会计算 1,152 局选参，第二行复用选参并做 512 局留出，第三行只核查现有记录。换程序、种子或协议后，旧记录不可作为同一实验复用。
 
 ```text

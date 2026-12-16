@@ -30,7 +30,7 @@ def expand(base, treatment):
     return [list(index.values()), n, events + extra, panels + ends]
 
 
-def ledger(case, raw, extension):
+def ledger(case, raw, extension, *, resolves_at_limit=False):
     roots, n, events, panels = raw
     paid = Counter()
     entries = []
@@ -61,7 +61,7 @@ def ledger(case, raw, extension):
     dem = Decision(
         case, 96, tuple(paid[x] for x in (0, 3, 4)), sum(e.stage == 3 for e in entries), n, tuple(entries)
     )
-    run = PanelRun(dem, tuple(trials), batches, proof, True, counts, extension)
+    run = PanelRun(dem, tuple(trials), batches, proof, True, counts, extension, resolves_at_limit)
     support = run.support()
     assert support.depth == 4 and support.draws[1] == n
     totals = {r[0]: r[6] for r in roots if r[0] in support.eligible}

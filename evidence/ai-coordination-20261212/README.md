@@ -222,6 +222,8 @@
 
 [223 余额开轮、实令和另一套规则](residual223.md) · 旧前缀保留，配置间的竞争仍在。
 
+[零余额确认与跨规则下界](balance224.md)保留免费答案之后欠费和规则分离视图的反例。
+
 当前试玩见 [06f202a](release220.md)。上一版见 [7fefbbf 双端、埃及调度与两段损耗](release206.md)及[核验程序](verify-release206.py)。
 
 前版 [d24a490 双端、同分裁决与局部压力](release123.md)和[公开复核](verify-release123.py)。
