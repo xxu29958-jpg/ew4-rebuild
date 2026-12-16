@@ -32,7 +32,8 @@ INCLUDE = {"cmake/StrategyLab.cmake", "tools/export_strategy_lab.py", "tests/por
 ADDITIONAL_TESTS = {"tests/portable_resupply.py", "tests/portable_timeline.py",
                     "tests/recourse_test.cpp", "tests/portable_contingent.py",
                     "tests/shared_draw_test.cpp", "tests/portable_stopping.py", "tests/paired_replies_test.cpp",
-                    "tests/conditional_paths_test.cpp", "tests/connection_test.cpp", "tests/replenishment_test.cpp"}
+                    "tests/conditional_paths_test.cpp", "tests/connection_test.cpp", "tests/replenishment_test.cpp",
+                    "tests/matching_test.cpp", "tests/portable_staffing.py"}
 FAIR = {"examples/fair/" + filename for filename in
         ("CMakeLists.txt", "README.md", "audit.py", "changes.cpp", "days.tsv", "fair.html.in",
          "illustrate.py", "market.py", "planner.py", "sample.py")}

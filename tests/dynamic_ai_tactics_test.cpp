@@ -4,6 +4,7 @@
 #include "rules/ai_execution.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_food_renewal.hpp"
+#include "rules/ai_service.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_plan.hpp"
@@ -370,6 +371,90 @@ void test_reviewed_turn_handoff(const CombatDefinitions& definitions) {
     }
     check(rejected && broken == before && !CandidateDecision::active(0), "Failed handoff leaked state");
     if constexpr (CandidateDecision::built) check(seeds == 1, "Handoff failure triggered another decision");
+}
+
+void test_supplemental_service(CombatDefinitions cfg) {
+    auto game = make_board();
+    auto& b = game.position;
+    auto& n = b.countries.at(1);
+    n.army_technology.fill(0);
+    n.resources = {500, 100, 250};
+    n.sector_budgets[0] = {340, 50, 0};
+    n.sector_budgets[1] = {160, 50, 0};
+    b.tiles[9].construction = ConstructionSnapshot{0, 2, -1, false, 1};
+    b.tiles[11].unit = make_unit(b,1,100);
+    b.tiles[11].unit->command_sector = 1;
+    b.tiles[11].unit->movement = 0;
+    cfg.armies[0].consumption = 4;
+    cfg.armies[1].consumption = 184;
+    cfg.cards[0] = {CardKind::recruit, 0, 0, 40, 10, 0};
+    cfg.construction_income[0][1] = {150, 20, 0};
+    initialize_dynamic_battlefield(b, cfg);
+    const CandidateDecision scope(1,true);
+    std::vector<std::uint8_t> visible(b.tiles.size(),1);
+    auto test = [&]() { return service::evaluate(b,cfg,1,game.battle.round,n.front,visible); };
+    check(!test(), "No service demand");
+    b.tiles[8].unit = make_unit(b,0,100);
+    const auto before = b;
+    auto grant = test();
+    check(b == before, "Service query changed source");
+    if constexpr (!CandidateDecision::built) {
+        check(!grant, "Inactive service");
+        return;
+    }
+    check(grant && grant->source == 9 && grant->card == 0, "No cover for a directly exposed payer");
+    visible[8] = 0;
+    check(!test(), "Read a hidden threat");
+    auto foe = b.tiles[8].unit;
+    b.tiles[8].unit.reset();
+    check(!test(), "Absence incorrectly generated a defense order");
+    b.tiles[8].unit = foe;
+    visible[8] = 1;
+    n.sector_budgets[1].money = 159;
+    check(!test(), "Repeated a unit of cash");
+    n.sector_budgets[1].money = 160;
+    n.theater_directives[1].budget_floor.industry = 41;
+    check(!test(), "Spent earmarked industry");
+    n.theater_directives.clear();
+    n.ai_controlled = false;
+    check(!test(), "Advice used excluded command");
+    b.delegated_turn = true;
+    check(test().has_value(), "Delegation did not enable protected service");
+    b.delegated_turn = false;
+    n.ai_controlled = true;
+    n.resources.food = 187;
+    check(!test(), "One short under market closure");
+    n.resources.food = 250;
+    // A hostile empty payer can receive its first order only after a
+    // refresh. Repeated references to the same site do not double it.
+    b.tiles[8].unit.reset();
+    b.tiles[8].construction = ConstructionSnapshot{0,2,-1,false,0};
+    n.front = {FrontMission::advance,8,1,game.battle.round,game.battle.round};
+    auto& d = n.theater_directives[1];
+    d.sector = 1;
+    d.target = 8;
+    d.mission = FrontMission::advance;
+    d.reviewed_round = game.battle.round;
+    check(service::mandates(b,cfg,1,game.battle.round,n.front,visible).size() == 1, "Repeated priority");
+    const auto entry = test();
+    check(entry && entry->source == 9, "Lost next-turn capture offer");
+    b.tiles[10].unit = std::move(b.tiles[11].unit);
+    b.tiles[11].unit.reset();
+    check(!test(), "Already covered by a closer worker");
+    b.tiles[11].unit = std::move(b.tiles[10].unit);
+    b.tiles[10].unit.reset();
+    visible[8] = 0;
+    check(!test(), "Hidden vacancy");
+    visible[8] = 1;
+    --d.reviewed_round;
+    --n.front.reviewed_round;
+    check(!test(), "Unreviewed order");
+    ++n.front.reviewed_round;
+    b.tiles[8].unit = foe;
+    b.tiles[9].construction->level = 1;
+    cfg.construction_income[0][0] = {9,20,0};
+    b.tiles[15].construction = ConstructionSnapshot{0,2,-1,false,0};
+    check(!test(), "Charge exceeds service proceeds");
 }
 
 void test_replacement_purchase(CombatDefinitions cfg) {
@@ -1234,6 +1319,8 @@ int main() {
         test_regular_recruit_upkeep(defs);
         stage = "test_replacement_purchase";
         test_replacement_purchase(defs);
+        stage = "test_supplemental_service";
+        test_supplemental_service(defs);
         stage = "test_sector_purchase_without_national_target";
         test_sector_purchase_without_national_target(defs);
         stage = "test_settled_followup";

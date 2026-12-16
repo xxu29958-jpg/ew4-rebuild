@@ -1,6 +1,6 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 34 个 C++20 头文件和 30 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 36 个 C++20 头文件和 32 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
 
 ## 决策与搜索
 
@@ -35,6 +35,8 @@
 | [algorithms/graph.hpp](../src/algorithms/graph.hpp) | 连通、可达、半径与有界距离 | [theater_belief_propagation](../src/rules/theater_belief_propagation.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
 | [algorithms/distance_snapshot.hpp](../src/algorithms/distance_snapshot.hpp) | 有界距离的增量变化、可达终点 | 公开可见范围内的单点封闭 | 有向路网时间变化 | [条件复核](../evidence/ai-coordination-20261212/future161.md) |
 | [algorithms/ordered_terms.hpp](../src/algorithms/ordered_terms.hpp) | 按原顺序重组已付的独立分量 | [局部效果](../src/rules/theater_forward_internal.hpp) | [市集](../examples/fair/changes.cpp) | [顺序对照](../tests/shared_draw_test.cpp) |
+| [algorithms/replenishment.hpp](../src/algorithms/replenishment.hpp) | 离散补货、分账、现金前缀和中断 | [购粮试验](../src/rules/ai_food_renewal.hpp) | [装运成本](../examples/dispatch/working_capital_test.cpp) | [整批采购](../evidence/ai-coordination-20261212/liquidity236.md) |
+| [algorithms/matching.hpp](../src/algorithms/matching.hpp) | 一对一分配的移除损失、增量与改派见证 | [经济条件试验](../src/rules/ai_service.hpp) | [临时调度](../examples/dispatch/matching_test.cpp) | [报价边界](../evidence/ai-coordination-20261212/service237.md) |
 | [algorithms/connection.hpp](../src/algorithms/connection.hpp) | 单目标逆向费用上界与未知 | [下次恢复](../src/rules/ai_oep_supply.cpp) | [发货截止](../examples/dispatch/deadline.hpp) | [双域对照](../evidence/ai-coordination-20261212/allowance231.md) |
 | [algorithms/conditional_paths.hpp](../src/algorithms/conditional_paths.hpp) | 按原始条件求最低费用及全部并列末边，区分未求完与不可达 | [通路恢复](../src/rules/supply_projection.cpp) | [配送延误与通行](../evidence/ai-coordination-20261212/compare229.cpp) | [独立夹具](../tests/conditional_paths_test.cpp)和[复核](../evidence/ai-coordination-20261212/links229.md) |
 | [algorithms/partition.hpp](../src/algorithms/partition.hpp) | 带权二中心与局部归属 | [theater_scsa](../src/rules/theater_scsa.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
@@ -59,6 +61,8 @@
 | [strategy_lab/partial_pooling.py](../tools/strategy_lab/partial_pooling.py) | 分组估计与部分共享 | 单位观测 | 配送数据 | [共同对照](../evidence/ai-coordination-20261212/sharing142.md) |
 | [strategy_lab/continuation.py](../tools/strategy_lab/continuation.py) | 联合延续的条件最优值、替换与误差 | 国家、战区、目标和指派 | 车队、任务和用车 | [共同延续](../evidence/ai-coordination-20261212/hierarchy150.md) |
 | [strategy_lab/contingent.py](../tools/strategy_lab/contingent.py) | 角色权限、联合可执行性、完整见证与中断边界 | [交接反例](../evidence/ai-coordination-20261212/freedom233.md) | [同表复核](../examples/dispatch/recourse.py) | [处方测试](../tests/portable_contingent.py) |
+| [strategy_lab/resupply.py](../tools/strategy_lab/resupply.py) | 跨期支付、限量补货与可行收据 | 仅离线验证 | 同左 | [补货测试](../tests/portable_resupply.py) |
+| [strategy_lab/staffing.py](../tools/strategy_lab/staffing.py) | 身份互斥、共享费用、必做和并列分配 | 仅离线验证 | [共同容量](../evidence/ai-coordination-20261212/clear237.py) | [联合测试](../tests/portable_staffing.py) |
 | [strategy_lab/timeline.py](../tools/strategy_lab/timeline.py) | 按时序联检独占资源、资金前缀和改派 | [授权分层](../evidence/ai-coordination-20261212/issues234.py)，旧记录缺少部分回执 | [逐单结算](../examples/dispatch/replan.py) | [历法对照](../evidence/ai-coordination-20261212/redirect234.md) |
 | [strategy_lab/experiments.py](../tools/strategy_lab/experiments.py) | 联合终值下的试算、带价信号、静态风险与剩余上界 | 没有给定完整先验，不作在线调度 | 同左 | [独立枚举](../evidence/ai-coordination-20261212/oracle234.py) |
 | [strategy_lab/recourse.py](../tools/strategy_lab/recourse.py) | 可见历史、整策约束和根风险损失 | 既有联合表的信息上限 | 配送、分阶段树与[市集实令](../examples/fair/planner.py) | [复核口径](../evidence/ai-coordination-20261212/recourse159.md) |
