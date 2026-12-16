@@ -1690,6 +1690,54 @@ void test_order_time_threat(const CombatDefinitions& defs) {
     }
 }
 
+void test_primary_site_observations(const CombatDefinitions& defs) {
+    using namespace theater_joint_detail;
+    auto s = make_grid_state(32, 6, {64});
+    auto& board = s.position;
+    const auto topology = theater_connectivity(board);
+    std::vector<std::uint8_t> visible(board.tiles.size(), 1);
+    ReachabilityCache routes(board, defs, visible, 4);
+    // The ranking over the entire sector and the urgency of the two axes
+    // disagree. Moving the second axis must not move the first one's facts.
+    for (int swap : {0, 1}) {
+        for (int distance : {1, 2, 3, 7, 8}) {
+            for (int hidden : {0, 57}) {
+                const int a = swap ? 94 : 65;
+                const int b = swap ? 65 : 94;
+                const int step = swap ? -1 : 1;
+                const ScsaTargetSite local{a + step * distance, 100, 20, hidden, distance};
+                const ScsaTargetSite general{b - 4 * step, 25, 40, 70 - hidden, 4};
+                const std::vector<OwnUnitEntity> units{{a, 0, 11, 120, 120}, {b, 0, 12, 150, 150}};
+                std::vector<ScoredTargetEntity> targets{general, local};
+                if (swap) std::reverse(targets.begin(), targets.end());
+                for (int perspective : {0, 1}) {
+                    CandidateDecision decision(perspective, true);
+                    SectorData sec;
+                    sec.summary.sector = 0;
+                    sec.summary.own_units = 2;
+                    sec.summary.own_strength = 270;
+                    sec.summary.target_tile = general.tile;
+                    sec.select_attack(general);
+                    populate_sector_scsa_subfronts(board, defs, s.battle, 0, visible, topology->land, topology->sea,
+                                                    units, {}, {}, targets, {}, routes, sec);
+                    expect(sec.summary.subfront_count == 2 && sec.best_attack_target == local.tile &&
+                               sec.summary.target_tile == local.tile, "Need a genuine two-axis change");
+                    const auto& facts = CandidateDecision::built && perspective == 0 ? local : general;
+                    expect(sec.best_target_distance == facts.min_d && sec.attack_value == facts.value &&
+                               sec.target_unobserved_prior == facts.unobserved_prior,
+                           "A primary objective must carry its distance, value and hidden-site prior");
+                    const std::vector<SectorData> inputs{sec};
+                    const auto initial = build_initial_world(board, defs, 0, inputs);
+                    const auto& area = initial.sectors.at(0);
+                    expect(area.best_attack_target == local.tile && area.best_target_distance == facts.min_d &&
+                               area.target_unobserved_prior == facts.unobserved_prior &&
+                               area.attack_target_value == facts.value, "The planner must consume the same row");
+                }
+            }
+        }
+    }
+}
+
 void test_retarget_site_prior(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto s = make_grid_state(12, 6, {24});
@@ -4132,6 +4180,7 @@ int main(int argc, char** argv) {
         run("test_order_time_threat", test_order_time_threat);
         run("test_forward_order_equivalence", test_forward_order_equivalence);
         run("test_funded_support", test_funded_support);
+        run("test_primary_site_observations", test_primary_site_observations);
         run("test_retarget_site_prior", test_retarget_site_prior);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);

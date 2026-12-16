@@ -864,10 +864,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 ScoredTargetEntity{tgt.tile, tgt.value, score, tgt.unobserved_prior, min_d});
             if (score > best_target_score) {
                 best_target_score = score;
-                sec.best_attack_target = tgt.tile;
-                sec.attack_value = tgt.value;
-                sec.best_target_distance = min_d;
-                sec.target_unobserved_prior = tgt.unobserved_prior;
+                sec.select_attack(sec_targets[static_cast<std::size_t>(s)].back());
             }
         }
 

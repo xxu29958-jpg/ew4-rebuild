@@ -84,6 +84,15 @@ struct SectorData {
     int attack_value = 0;
     int best_target_distance = 4;
     int target_unobserved_prior = 0;
+
+    // These are observations of one site. Replacing the destination without
+    // its tuple would price a different march and a different information set.
+    void select_attack(const ScsaTargetSite& site) noexcept {
+        best_attack_target = site.tile;
+        attack_value = site.value;
+        best_target_distance = site.min_d;
+        target_unobserved_prior = site.unobserved_prior;
+    }
     int observed_enemy_strength = 0;
     int hidden_stddev = 0;
     int unobserved_site_strength = 0;

@@ -1,5 +1,6 @@
 #include "algorithms/allocation.hpp"
 #include "rules/theater_joint_internal.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/ai_garrison.hpp"
@@ -85,7 +86,13 @@ bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
             sec.best_defend_city = pri.best_defend_city;
         } else if (pri.suggested_mission == FrontMission::advance && pri.target_tile >= 0) {
             sec.summary.target_tile = pri.target_tile;
-            sec.best_attack_target = pri.target_tile;
+            if (CandidateDecision::active(country) && !sec.summary.player_owned) {
+                const auto axis = static_cast<std::size_t>(sec.summary.primary_subfront);
+                sec.select_attack({pri.target_tile, pri.attack_target_value, 0,
+                                   sec.subfront_target_unobserved_prior[axis], pri.best_target_distance});
+            } else {
+                sec.best_attack_target = pri.target_tile;
+            }
         } else if (pri.key_city_tile >= 0) {
             sec.summary.target_tile = pri.key_city_tile;
         }
