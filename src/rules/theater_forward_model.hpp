@@ -114,6 +114,11 @@ struct AbstractSectorState {
     bool supply_cut = false;
     bool national_shortage = false;
     int advance_momentum = 0;
+    // The primary order has already paid for its movement estimate. Reactions
+    // change force and pressure, not the age or distance of the same order.
+    int order_march_turns = 0;
+    bool order_stalled = false;
+    bool order_naval_barrier = false;
     // Frozen at the decision, before replacement by any sampled contacts.
     int home_threat_at_order = 0;
     std::array<int, 2> local_funds{}; // Available money and industry from this decision's sector summary.

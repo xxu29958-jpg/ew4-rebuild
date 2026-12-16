@@ -793,19 +793,9 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
         hyst_pen += dir_switch;
 
         const bool has_valid_target = dir.target >= 0 && dir.target < board.grid.tile_count();
-        const bool land_target = has_valid_target && board.tiles[dir.target].terrain_id != 1;
-        bool target_near_sea = !land_target;
-        if (calibrated && land_target && st->land_own_strength <= 0) {
-            for (int nb : board.grid.neighbors(dir.target)) {
-                if (nb >= 0 && board.tiles[nb].active && board.tiles[nb].terrain_id == 1) {
-                    target_near_sea = true;
-                    break;
-                }
-            }
-        }
         const bool pure_naval_vs_land =
-            calibrated && dir.mission == FrontMission::advance && land_target && st->land_own_strength <= 0 &&
-            !target_near_sea;
+            calibrated && dir.mission == FrontMission::advance && st->land_own_strength <= 0 &&
+            inland_target(board, dir.target);
         const int target_dist =
             (dir.target == st->best_attack_target)
                 ? st->best_target_distance
@@ -817,12 +807,16 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
         if (world.use_bayesian_eval && !world.legacy_eval) {
             const int n_sf = std::clamp(st->subfront_count, 1, 2);
             const int pri_idx = std::clamp(st->primary_subfront, 0, n_sf - 1);
+            if (active) {
+                st->order_march_turns = march_turns;
+                st->order_stalled = stalled_same_target;
+                st->order_naval_barrier = pure_naval_vs_land;
+            }
             for (int k = 0; k < n_sf; ++k) {
                 auto& ssf = st->sim_subfronts[static_cast<std::size_t>(k)];
                 ssf.commander_attack_mod = (k == pri_idx) ? st->commander_attack_mod : 0;
                 ssf.commander_defense_mod = (k == pri_idx) ? st->commander_defense_mod : 0;
-                const int other_foe =
-                    (n_sf == 2) ? st->sim_subfronts[static_cast<std::size_t>(1 - k)].state.enemy_strength : 0;
+                const int other_foe = opening_peer_pressure(*st, k, active);
                 if (k == pri_idx) {
                     ssf.mission = dir.mission;
                     if (!CandidateDecision::active(country) && dir.mission == FrontMission::advance &&

@@ -26,7 +26,26 @@ inline int reserve_source_front(const CombatSnapshot& board, const AbstractTheat
     return -1;
 }
 
+// A land objective with no active sea neighbor. Terrain only.
+inline bool inland_target(const CombatSnapshot& board, int target) {
+    if (target < 0 || target >= board.grid.tile_count() || board.tiles[target].terrain_id == 1) return false;
+    for (int nb : board.grid.neighbors(target)) {
+        if (nb >= 0 && board.tiles[nb].active && board.tiles[nb].terrain_id == 1) return false;
+    }
+    return true;
+}
+
+// The two opening predictions share the state *before either* takes losses.
+// A later response instead sees the then-current strength on the other line.
+inline int opening_peer_pressure(const AbstractSectorState& sector, int index, bool simultaneous) noexcept {
+    if (sector.subfront_count != 2) return 0;
+    const auto& peer = sector.sim_subfronts[static_cast<std::size_t>(1 - index)];
+    return simultaneous ? peer.initial_enemy_strength : peer.state.enemy_strength;
+}
+
 void sync_sector_totals_from_subfronts(AbstractSectorState& st) noexcept;
+void refresh_sector_bayes(AbstractSectorState& sector, int index) noexcept;
+void shift_landing_force(const CombatSnapshot& board, AbstractSectorState& sector, int delta);
 void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondary_enemy_pressure,
                               int march_turns, bool pure_naval_vs_land, bool stalled_same_target,
                               bool apply_attrition) noexcept;

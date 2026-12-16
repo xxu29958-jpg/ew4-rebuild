@@ -46,6 +46,98 @@ void test_counterfactual_binding() {
     expect(intervention(sample, sample.mission, 7).value().target == 44, "Regroup fallback");
 }
 
+// The two subfronts are simultaneous. Updating either one first must not
+// let the other one see casualties from the very interval being predicted.
+void test_same_interval() {
+    using namespace theater_search;
+    auto roll = [](bool reverse, bool snapshot) {
+        AbstractSectorState s;
+        s.subfront_count = 2;
+        for (int k = 0; k < 2; ++k) {
+            auto& v = s.sim_subfronts[k];
+            v.mission = FrontMission::advance;
+            v.state.key_city_tile = k + 5;
+            v.state.target_tile = k + 1;
+            v.state.enemy_strength = v.state.enemy_arms.inf_strength = v.initial_enemy_strength = 164 + 60 * k;
+            v.state.own_strength = v.state.own_arms.inf_strength = 220 - 50 * k;
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            const int k = reverse ? 1 - pass : pass;
+            auto& v = s.sim_subfronts[k];
+            const auto& peer = s.sim_subfronts[1 - k];
+            const int pressure = opening_peer_pressure(s, k, snapshot);
+            if (snapshot) expect(pressure == 164 + 60 * (1 - k), "mixed forecast intervals");
+            else expect(pressure == peer.state.enemy_strength, "response needs current pressure");
+            update_subfront_bayesian(v, 2, pressure, 2, false, false, true);
+        }
+        sync_sector_totals_from_subfronts(s);
+        return s;
+    };
+    const auto current = roll(false, true);
+    expect(current == roll(true, true), "a label cannot grant a first move");
+    expect(roll(false, false) != roll(true, false), "fixture must catch the sequential leak");
+    expect(opening_peer_pressure(AbstractSectorState{}, 0, true) == 0, "no peer");
+}
+
+void test_order_context() {
+    using namespace theater_search;
+    AbstractSectorState s;
+    s.mission = FrontMission::advance;
+    s.order_stalled = true;
+    s.order_naval_barrier = true;
+    s.order_march_turns = 6;
+    s.subfront_count = 2;
+    s.primary_subfront = 1;
+    auto& line = s.sim_subfronts[1];
+    line.mission = s.mission;
+    line.state.target_tile = s.target_tile = 4;
+    line.state.best_target_distance = 2;
+    line.state.own_strength = line.state.own_arms.navy_strength = 250;
+    line.state.enemy_strength = 110;
+    line.state.attack_target_value = 88;
+    s.sim_subfronts[0].initial_enemy_strength = 240;
+    s.sim_subfronts[0].state.enemy_strength = 93;
+    auto check = [&](int turns, bool naval, bool stalled) {
+        auto expected = line;
+        update_subfront_bayesian(expected, 2, 93, turns, naval, stalled, false);
+        const auto before = line.state;
+        refresh_sector_bayes(s, 1);
+        expect(line == expected && before == line.state, "wrong context or duplicate attrition");
+    };
+    check(6, true, true);
+    const float restricted = line.p_siege_capture;
+    check(6, true, true);
+    CombatSnapshot b;
+    b.grid = {5, 1};
+    b.tiles.resize(5);
+    for (auto& t : b.tiles) { t.active = true; t.terrain_id = 0; }
+    shift_landing_force(b, s, 20);
+    check(6, false, true);
+    expect(line.p_siege_capture > restricted && s.land_own_strength == 20, "real arrival must relax the barrier");
+    s.order_stalled = false;
+    const auto previous = line.p_siege_capture;
+    check(6, false, false);
+    expect(line.p_siege_capture > previous, "old stall must be a live constraint");
+    shift_landing_force(b, s, -20);
+    check(6, true, false);
+    b.tiles[3].terrain_id = 1;
+    expect(!inland_target(b, 4) && !inland_target(b, 3) && !inland_target(b, -1), "coast and invalid targets");
+    b.tiles[3].active = false;
+    expect(inland_target(b, 4), "inactive sea neighbor");
+    s.order_stalled = true;
+    line.state.target_tile = 0;
+    check(1, false, false);
+    line.state.target_tile = 4;
+    line.mission = FrontMission::defend;
+    check(1, false, false);
+    line.mission = FrontMission::advance;
+    s.order_march_turns = 0;
+    check(1, false, false);
+    s.order_march_turns = 6;
+    s.primary_subfront = 0;
+    check(1, false, false);
+}
+
 void test_low_hold_interval() {
     theater_search::SimSubFront s{};
     auto& v = s.state;
@@ -284,6 +376,8 @@ int main() {
         test_packed_cholesky_quadratic_form();
         test_mackay_probit_and_ridge_uncertainty();
         test_default_embedded_model_invariants();
+        test_same_interval();
+        test_order_context();
         test_low_hold_interval();
         test_counterfactual_binding();
         return 0;

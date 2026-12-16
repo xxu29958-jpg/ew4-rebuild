@@ -14,6 +14,27 @@
 
 namespace ew4::rules::theater_search {
 
+void refresh_sector_bayes(AbstractSectorState& sector, int index) noexcept {
+    const int n = std::clamp(sector.subfront_count, 1, 2);
+    const int k = std::clamp(index, 0, n - 1);
+    auto& line = sector.sim_subfronts[static_cast<std::size_t>(k)];
+    const bool same_order = sector.order_march_turns > 0 && k == sector.primary_subfront &&
+                            line.mission == sector.mission &&
+                            (line.mission != FrontMission::advance || line.state.target_tile == sector.target_tile);
+    const int turns = same_order ? sector.order_march_turns : std::max(1, (line.state.best_target_distance + 2) / 3);
+    update_subfront_bayesian(line, n, opening_peer_pressure(sector, k, false), turns,
+                             same_order && sector.order_naval_barrier, same_order && sector.order_stalled, false);
+    sync_sector_totals_from_subfronts(sector);
+}
+
+void shift_landing_force(const CombatSnapshot& board, AbstractSectorState& sector, int delta) {
+    if (sector.order_march_turns <= 0 || !delta) return;
+    const int before = sector.land_own_strength;
+    sector.land_own_strength = sat_add_int(before, delta);
+    if (sector.mission != FrontMission::advance || (before > 0) == (sector.land_own_strength > 0)) return;
+    sector.order_naval_barrier = sector.land_own_strength <= 0 && inland_target(board, sector.target_tile);
+}
+
 constexpr unsigned require_arrival = 1u, require_credit = 2u;
 
 template<class Routes>
@@ -180,17 +201,6 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             sec_st.sim_subfronts[static_cast<std::size_t>(k)].pre_reaction_own_strength =
                 sec_st.sim_subfronts[static_cast<std::size_t>(k)].state.own_strength;
         }
-    };
-
-    auto refresh_sector_bayes = [](AbstractSectorState& sec_st, int sf_idx) {
-        const int n_sf = std::clamp(sec_st.subfront_count, 1, 2);
-        const int idx = std::clamp(sf_idx, 0, n_sf - 1);
-        auto& ssf = sec_st.sim_subfronts[static_cast<std::size_t>(idx)];
-        const int other_foe =
-            (n_sf == 2) ? sec_st.sim_subfronts[static_cast<std::size_t>(1 - idx)].state.enemy_strength : 0;
-        const int march_turns = std::max(1, (ssf.state.best_target_distance + 2) / 3);
-        update_subfront_bayesian(ssf, n_sf, other_foe, march_turns, false, false, false);
-        sync_sector_totals_from_subfronts(sec_st);
     };
 
     std::vector<std::size_t> sector_order(post_action.sectors.size());
@@ -587,17 +597,6 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     const bool bayes = reaction.world.use_bayesian_eval && !reaction.world.legacy_eval;
     const int sec_pri_idx = std::clamp(sec->primary_subfront, 0, std::clamp(sec->subfront_count, 1, 2) - 1);
 
-    auto refresh_sector_bayes = [](AbstractSectorState& sec_st, int sf_idx) {
-        const int n_sf = std::clamp(sec_st.subfront_count, 1, 2);
-        const int idx = std::clamp(sf_idx, 0, n_sf - 1);
-        auto& ssf = sec_st.sim_subfronts[static_cast<std::size_t>(idx)];
-        const int other_foe =
-            (n_sf == 2) ? sec_st.sim_subfronts[static_cast<std::size_t>(1 - idx)].state.enemy_strength : 0;
-        const int march_turns = std::max(1, (ssf.state.best_target_distance + 2) / 3);
-        update_subfront_bayesian(ssf, n_sf, other_foe, march_turns, false, false, false);
-        sync_sector_totals_from_subfronts(sec_st);
-    };
-
     // Counter 1: Commit available uncommitted operational reserves from another safe AI sector
     // (never double-counting units already fighting in `sec_id`; always debits donor `own_strength`).
     {
@@ -676,6 +675,9 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         if (available_pool > 0 && donor_sector >= 0) {
             if (search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) {
             AbstractTheaterWorld w = reaction.world;
+            const bool landing = active && bayes &&
+                ((donor_cat != ArmyCategory::navy && donor_cat != ArmyCategory::fort) ||
+                 (board.tiles[donor_from_tile].unit && board.tiles[donor_from_tile].unit->transported));
             if (auto* src = w.find(donor_sector)) {
                 src->own_strength = std::max(0, src->own_strength - available_pool);
                 src->uncommitted_reserve_strength = std::max(0, src->uncommitted_reserve_strength - available_pool);
@@ -686,6 +688,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                     src_ssf.state.own_strength = std::max(0, src_ssf.state.own_strength - available_pool);
                     src_ssf.initial_own_strength = std::max(0, src_ssf.initial_own_strength - available_pool);
                     adjust_arms_for_reserve(src_ssf.state.own_arms, donor_cat, -available_pool);
+                    if (landing) shift_landing_force(board, *src, -available_pool);
                     refresh_sector_bayes(*src, dsf);
                 }
             }
@@ -699,6 +702,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                     pri.initial_own_strength = sat_add_int(pri.initial_own_strength, add_str);
                     pri.state.geometry.flank_exposure_pct = std::max(0, pri.state.geometry.flank_exposure_pct - 15);
                     adjust_arms_for_reserve(pri.state.own_arms, donor_cat, add_str);
+                    if (landing) shift_landing_force(board, *tgt, add_str);
                     refresh_sector_bayes(*tgt, sec_pri_idx);
                 } else {
                     const bool was_held = tgt->key_city_held;
