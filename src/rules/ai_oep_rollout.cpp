@@ -58,6 +58,19 @@ static auto include_spent_defenders(LocalClusterState& state) noexcept {
     return sources;
 }
 
+int projected_station_recovery(const ClusterContext& ctx, const SimUnit& u, const SimTile& site) noexcept {
+    if (!u.alive || u.tile_idx < 0 || u.tile_idx >= ctx.initial_state.tile_count) return 0;
+    if (ctx.theater_rollout) {
+        if (u.morale_pressure || !resting_for_recovery(u.fort_cooldown, u.attack_blocked, u.recovery_requested))
+            return 0;
+        // Compare hosts at the landing, never the origin. During this
+        // first ply all acting formations are ours. A prior friendly
+        // capture still interrupts service even if its mover has left.
+        if (site.transfer_disrupts && ctx.initial_state.tiles[u.tile_idx].host != site.host) return 0;
+    }
+    return std::min(static_cast<int>(u.max_strength - u.strength), static_cast<int>(site.supply_value));
+}
+
 Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& g,
                                     LocalClusterState& out_state) noexcept {
     out_state = ctx.initial_state;
@@ -283,7 +296,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         const bool wounded = static_cast<int>(f1.strength) * 100 <= static_cast<int>(f1.max_strength) * 40;
         const bool supplied = ctx.passage.supplies_our_force(t1);
         if (wounded && t1.fire == 0 && supplied) {
-            const int rec = std::min(static_cast<int>(f1.max_strength - f1.strength), static_cast<int>(t1.supply_value));
+            const int rec = projected_station_recovery(ctx, f1, t1);
             score += static_cast<double>(rec) * 1.4 * ctx.w_def;
             // Reward wounded unit moving away from adjacent enemies.
             int adj_e0 = 0, adj_e1 = 0;

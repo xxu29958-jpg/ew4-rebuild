@@ -245,7 +245,8 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
         unit.turns_isolated = next_isolation(unit.turns_isolated, unit.supply_cost >= 0);
         if (unit.supply_cost < 0) continue;
         if (sources[id] < 0) continue;
-        if (nation.morale_pressure || (!unit.recovery_requested && (unit.attack_blocked || unit.fort_cooldown > 0))) continue;
+        if (nation.morale_pressure ||
+            !resting_for_recovery(unit.fort_cooldown, unit.attack_blocked, unit.recovery_requested)) continue;
         // Units resting on a functioning facility retain the original station recovery.
         // Replacement from a workshop is for troops in the field and consumes its budget.
         if (!tile.industry_disrupted && construction_supply(tile,defs) > 0) continue;

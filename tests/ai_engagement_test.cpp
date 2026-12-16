@@ -1,5 +1,7 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_candidate.hpp"
+#include "rules/ai_garrison.hpp"
+#include "rules/territory.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/ai_strategy.hpp"
 #include "rules/attack_action.hpp"
@@ -659,6 +661,72 @@ void cavalry_and_rockets(const CombatDefinitions& d) {
             "Rocket impact differed from the planned line of fire");
 }
 
+void station_alternatives(CombatDefinitions d) {
+    d.construction_maximum_level[0] = 1;
+    d.construction_income[0] = {{0,0,0}};
+    const auto board = [] {
+        auto p = line(5);
+        p.city_industry = p.dynamic_battlefield = true;
+        p.geographic_sectors.assign(9,0);
+        p.diplomacy[{0,1}].status = DiplomaticStatus::war;
+        place(p,4,0,15,3);
+        place(p,5,0,100,3);
+        return p;
+    };
+    const CandidateDecision active(0,true);
+    // All shelters stay legal. Only one can pay a station benefit.
+    const auto fallback = [&](int host, bool interrupted) {
+        auto p = board();
+        p.countries.emplace(2,CombatCountrySnapshot{3,false,0});
+        p.diplomacy[{0,2}].status = DiplomaticStatus::allied;
+        change_territory_owner(p,2,host < 0 ? std::nullopt : std::optional<int>{host});
+        p.tiles[2].construction = ConstructionSnapshot{0,1};
+        p.tiles[2].industry_disrupted = interrupted;
+        const auto move = decide(p,d);
+        require(move.kind == AiPlanKind::move_or_wait, "Expected a retreat comparison");
+        // Check actual access on an independent legal branch, regardless of what won.
+        BattleRandom war(7);
+        PlatformRandom platform(11);
+        BattleRulesContext battle{1,2,20,1,{}};
+        require(execute_movement(p,d,0,4,2,battle,war,platform,false).status == MovementStatus::applied,
+                "Potential shelter not legally reachable");
+        require(p.tiles[2].industry_disrupted == (interrupted || host < 0),
+                "Visit and transfer have different service status");
+        finish_tile_turn(p,d,2,war,0);
+        require(p.tiles[2].unit->strength == ((interrupted || host < 0) ? 15 : 30),
+                "Shelter did not settle the expected rest");
+        return move.intermediate;
+    };
+    const int working = fallback(0,false);
+    const int no_payment = fallback(0,true);
+    require(working == 2 && no_payment != working && fallback(2,false) == working,
+            "Owner and admitted guest should both be able to rest");
+    require(fallback(-1,false) == (CandidateDecision::built ? no_payment : working),
+            "A vacant facility cannot pay at the instant of transfer");
+
+    const auto turn = [&](bool pressure, bool spent, bool requested, bool disrupted) {
+        auto p = board();
+        place(p,3,0,100,3);
+        p.tiles[4].unit->attack_blocked = spent;
+        p.tiles[4].unit->recovery_requested = requested;
+        p.countries.at(0).morale_pressure = pressure ? 2 : 0;
+        p.tiles[4].construction = ConstructionSnapshot{0,1};
+        p.tiles[2].construction = ConstructionSnapshot{0,1};
+        p.tiles[2].industry_disrupted = disrupted;
+        const std::vector<std::uint8_t> visibility(9,1);
+        const auto relieved = relieve_besieged_city(p,d,0,4,{0,0,9,1},p.tiles[3].unit->identity,visibility);
+        require(relieved && relieved->source == 4, "Loss of station payment cannot prevent rotation");
+        return relieved->intermediate;
+    };
+    const int available = turn(false,false,false,false);
+    const int unavailable = turn(false,false,false,true);
+    require(available == 2 && unavailable != available, "Expected distinct shelter options");
+    require(turn(false,true,true,false) == available, "Requested rest still qualifies");
+    const int restricted = CandidateDecision::built ? unavailable : available;
+    require(turn(true,false,false,false) == restricted && turn(false,true,false,false) == restricted &&
+            turn(true,true,true,false) == restricted, "Ineligible shelter recovery changed the relief choice");
+}
+
 void supply_and_capture(const CombatDefinitions& d) {
     auto p = line(4);
     place(p,3,0,15,1);
@@ -758,6 +826,7 @@ int main() {
         artillery_and_garrison(d);
         last_grain_market(d);
         cavalry_and_rockets(d);
+        station_alternatives(d);
         supply_and_capture(d);
         coordinated_fire(d);
         std::cout << "Firing range, objective garrison, scripted guard, cavalry follow-up, coordinated fire, rocket splash, "

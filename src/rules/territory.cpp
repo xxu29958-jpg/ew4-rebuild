@@ -41,7 +41,7 @@ std::optional<TerritoryChange> change_territory_owner(CombatSnapshot& position, 
     if (tile.country) std::erase(position.countries.at(*tile.country).territory_order,id);
     tile.country = owner;
     if (tile.guest_country && tile.guest_country == owner) set_guest_country(position, id, std::nullopt);
-    if (position.city_industry && tile.construction && tile.construction->type != 255)
+    if (transfer_disrupts_industry(position.city_industry, tile))
         tile.industry_disrupted = true;
     if (owner && !position.consignments.empty()) {
         std::erase_if(position.consignments,[&](const Consignment& cargo) {

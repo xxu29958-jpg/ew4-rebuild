@@ -49,6 +49,7 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
         const int reset = is_friendly_side ? supplied_movement(u, defs) : refreshed_movement(u, defs);
         su.max_movement = static_cast<std::int16_t>(std::clamp(reset, 0, 120));
         if (is_friendly_side) {
+            su.recovery_requested = u.recovery_requested;
             const int lost = movement_after_isolation(reset, next_isolation(u.turns_isolated, false));
             su.isolated_reset = static_cast<std::int16_t>(std::clamp(lost, 0, 120));
         }

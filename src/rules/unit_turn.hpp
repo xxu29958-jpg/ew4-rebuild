@@ -7,6 +7,13 @@ namespace ew4::rules {
 
 std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit);
 std::int32_t construction_supply(const CombatTileSnapshot& tile, const CombatDefinitions& definitions);
+// This is the common rest gate, independent of station access, supply
+// settlement and any other source of recovery. A submitted wait can set
+// the lock after requesting recovery.
+inline constexpr bool resting_for_recovery(int cooldown, bool blocked, bool requested) noexcept {
+    return requested || (cooldown <= 0 && !blocked);
+}
+
 // Facility contribution at a post, before the unit's own eligibility and missing strength.
 // A guest keeps its command affiliation when access lapses, but loses station supply.
 std::int32_t station_supply(const CombatSnapshot& position, const CombatTileSnapshot& tile,

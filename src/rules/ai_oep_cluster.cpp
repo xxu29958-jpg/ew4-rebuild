@@ -1,6 +1,7 @@
 #include "rules/ai_oep_internal.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_candidate.hpp"
+#include "rules/territory.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/attack_action.hpp"
@@ -423,6 +424,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         if (cell.construction) {
             CombatTileSnapshot observed{};
             observed.construction = cell.construction;
+            t.transfer_disrupts = ctx.theater_rollout && transfer_disrupts_industry(position.city_industry, cell);
             if (candidate) observed.construction->durability = t.construction_durability;
             // Facility condition is an observation. Passage depends on the simulated host.
             observed.industry_disrupted = candidate && directly_vis && cell.industry_disrupted;

@@ -2,6 +2,11 @@
 #include "rules/combat_inputs.hpp"
 
 namespace ew4::rules {
+// Only applies on an actual ownership change. A visit keeps the host.
+inline bool transfer_disrupts_industry(bool city_industry, const CombatTileSnapshot& site) noexcept {
+    return city_industry && site.construction && site.construction->type != 255;
+}
+
 struct TerritoryChange {
     std::int32_t tile;
     std::optional<std::int32_t> before;

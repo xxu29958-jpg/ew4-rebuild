@@ -255,7 +255,11 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
         if (site.country != country || site.terrain_id == 1 || site.fire > 0) continue;
         const int pressure = ai_nearby_threat(position,definitions,tile,bounds,vis);
         if (pressure >= siege_pressure) continue;
-        const int recovery = std::min(holder->maximum_strength-holder->strength,station_supply(position,site,definitions));
+        const bool denied = position.city_industry && CandidateDecision::active(country) &&
+            (position.countries.at(country).morale_pressure ||
+             !resting_for_recovery(holder->fort_cooldown, holder->attack_blocked, holder->recovery_requested));
+        const int recovery = denied ? 0 : std::min(holder->maximum_strength - holder->strength,
+                                                   station_supply(position, site, definitions));
         const int value = siege_pressure - pressure + 2 * recovery;
         if (decision_observer && value > 0) eligible_shelters.push_back(tile);
         if (value > best) {

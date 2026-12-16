@@ -1,4 +1,6 @@
 #include "rules/ai_engagement.hpp"
+#include "rules/ai_candidate.hpp"
+#include "rules/territory.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/ai_combat_forecast.hpp"
@@ -418,9 +420,16 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 consider(position_gain - 5 * danger, {-1, source, landing, -1, AiPlanKind::move_or_wait});
             if (wounded && (!tile.country || countries_allied(position, country, *tile.country)) && exposure_gain >= 0) {
                 const int supply = recovery(landing);
-                if (supply > origin_supply || exposure_gain > 0)
-                    consider(position_gain + 16 * exposure_gain + supply * 2 - 1,
+                // The prospect of a shelter still admits the move. Only the
+                // immediate recovery component requires uninterrupted service.
+                if (supply > origin_supply || exposure_gain > 0) {
+                    const bool interrupted = supply && CandidateDecision::active(country) &&
+                        transfer_disrupts_industry(position.city_industry, tile) && tile.country != country &&
+                        can_claim_territory(position, country, tile);
+                    const int available = interrupted ? 0 : supply;
+                    consider(position_gain + 16 * exposure_gain + available * 2 - 1,
                              {-1, source, landing, -1, AiPlanKind::move_or_wait});
+                }
             }
         }
         if (!can_attack) continue;

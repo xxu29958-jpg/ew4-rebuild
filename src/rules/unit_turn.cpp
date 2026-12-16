@@ -169,7 +169,7 @@ void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definit
         auto& unit = *next.unit;
         const auto& country = position.countries.at(*next.force_country());
         if (country.morale_pressure == 0 && unit.turns_isolated < 2) {
-            const bool resting = (unit.fort_cooldown <= 0 && !unit.attack_blocked) || unit.recovery_requested;
+            const bool resting = resting_for_recovery(unit.fort_cooldown, unit.attack_blocked, unit.recovery_requested);
             if (resting) {
                 restore_unit_strength(unit,supply);
                 unit.recovery_requested = false;

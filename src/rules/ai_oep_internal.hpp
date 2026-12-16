@@ -134,6 +134,7 @@ struct SimTile {
     bool is_capital = false;
     bool is_coastal = false;
     SiteThreat initial_site_threat = SiteThreat::none;
+    bool transfer_disrupts = false;
     std::int16_t supply_value = 0;
     std::int16_t city_value = 0;
     std::int16_t choke_val = 0;
@@ -178,6 +179,7 @@ struct SimUnit {
     OrdnanceId equipment = OrdnanceId::none;
     bool alive = true;
     bool attack_blocked = false;
+    bool recovery_requested = false;
     bool transported = false;
     bool has_commander = false;
     bool is_objective = false;
@@ -723,6 +725,9 @@ void rank_wavefront_leaf(const RootPotential&, OepGenome&, const LeafEndpoints&)
 
 // --- ai_oep_rollout.cpp ---
 std::uint64_t compute_genome_signature(const OepGenome& g, int n_units) noexcept;
+// Wounded-unit station component only. Supply after all movements is
+// conditional. This cannot spend a workshop balance or restore strength.
+int projected_station_recovery(const ClusterContext&, const SimUnit&, const SimTile&) noexcept;
 Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& g,
                                     LocalClusterState& out_state) noexcept;
 bool ply2_has_active_threat(const ClusterContext& ctx, const LocalClusterState& s1) noexcept;

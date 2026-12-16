@@ -2249,6 +2249,100 @@ void test_passage(const CombatDefinitions& defs) {
           "A later move must use the new owner");
 }
 
+void test_station_settlement(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    using enum DiplomaticStatus;
+    const CandidateDecision active(0, true);
+    // One service point, no workshop money, no veteran, commander or adjacent heal.
+    // Hold site quality fixed and vary admissibility of the station component.
+    for (int host : {0, 1, 2, -1}) {
+        auto original = make_board(9, 5, true);
+        auto& b = original.pos;
+        b.countries[0].resources.industry = 0;
+        b.countries[2].relationship_group = 3;
+        b.diplomacy[{0, 2}].status = military_access;
+        b.diplomacy[{1, 2}].status = neutral;
+        b.tiles[12].unit = make_unit(b, defs, 0, 25);
+        b.tiles[23].unit = make_unit(b, defs, 0, 100);
+        change_territory_owner(b, 22, host < 0 ? std::nullopt : std::optional<int>{host});
+        b.tiles[22].construction = ConstructionSnapshot{0, 1, -1, false, 0, 0, 100, 100};
+        b.tiles[22].industry_disrupted = false;
+        const auto vis = compute_theater_visibility(b, defs, 0);
+        const auto scan = scan_board_tactically(b, defs, 0, original.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, original.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, original.bounds, nullptr, vis, scan, tiers, 12, false, {}, ctx),
+              "Wounded mover must have a local context");
+        auto& st = ctx.initial_state;
+        const auto start = ctx.tile_map.find(12), post = ctx.tile_map.find(22);
+        check(st.friendly_count == 1 && start >= 0 && post >= 0 && st.tiles[post].supply_value == 10,
+              "Expected observed station at the destination");
+        const auto pristine = st;
+        // Price a legal move as a test input. Never ask the policy to prefer it.
+        ctx.actions[0][0] = {OepActionKind::move_only, post};
+        OepGenome move{};
+        LocalClusterState end{};
+        auto moved = original;
+        check(execute_movement(moved.pos, defs, 0, 12, 22, moved.battle,
+                               moved.battle_rng, moved.platform_rng).status == MovementStatus::applied,
+              "Station move must actually settle");
+        const bool transfer = host == 1 || host < 0;
+        check(moved.pos.tiles[22].industry_disrupted == transfer &&
+              moved.pos.tiles[22].country == (host == 2 ? 2 : 0), "Host or interruption mismatch");
+        for (int flags = 0; flags < 32; ++flags) {
+            auto actual = moved;
+            auto& nation = actual.pos.countries.at(0);
+            auto& u = actual.pos.tiles[22].unit.value();
+            nation.morale_pressure = (flags & 1) ? 2 : 0;
+            u.attack_blocked = (flags & 2) != 0;
+            u.fort_cooldown = (flags & 4) ? 1 : 0;
+            u.recovery_requested = (flags & 8) != 0;
+            u.turns_isolated = (flags & 16) ? 3 : 0;
+            st = pristine;
+            st.friendlies[0] = make_sim_unit(actual.pos, defs, 12, start, u, 0, true, false, true);
+            st.friendlies[0].movement = pristine.friendlies[0].movement;
+            const auto price = simulate_ply1_genome(ctx, move, end).score;
+            check(end.friendlies[0].tile_idx == post, "Station probe did not move");
+            const auto quoted = projected_station_recovery(ctx, end.friendlies[0], end.tiles[post]);
+            check(end.friendlies[0].strength == 25, "A prediction spent recovery");
+            st.tiles[post].supply_value = 0;
+            const auto empty = simulate_ply1_genome(ctx, move, end).score;
+            finish_country_turn(actual.pos, defs, 0, actual.battle_rng);
+            const auto& after = actual.pos.tiles[22].unit.value();
+            const int expected = !transfer && !(flags & 1) && (!(flags & 6) || (flags & 8)) ? 10 : 0;
+            check(after.strength == 25 + expected && quoted == expected,
+                  "Station quote disagrees with authoritative support and rest");
+            check(expected ? price > empty : price == empty, "Lost a legitimate quote or priced unavailable rest");
+            if (!transfer) check(!after.turns_isolated, "A working hub refreshes supply before the rest check");
+        }
+    }
+    // A locked actor is different from someone who submitted a wait.
+    // A later occupant cannot turn an interrupted site into an intact one.
+    ClusterContext ctx{};
+    ctx.initial_state.tile_count = 1;
+    auto& site = ctx.initial_state.tiles[0];
+    site.supply_value = 10;
+    site.host = 2;
+    site.transfer_disrupts = true;
+    SimUnit unit{};
+    unit.tile_idx = 0;
+    unit.strength = 98;
+    unit.attack_blocked = true;
+    check(projected_station_recovery(ctx, unit, site) == 2, "Preserve legacy evaluation outside theater");
+    ctx.theater_rollout = true;
+    check(!projected_station_recovery(ctx, unit, site), "Ordinary attack has already spent rest");
+    unit.recovery_requested = true;
+    check(projected_station_recovery(ctx, unit, site) == 2, "Rest request or deficit cap lost");
+    auto visited = site;
+    visited.host = 1;
+    check(!projected_station_recovery(ctx, unit, visited), "Following formation used an interrupted facility");
+    visited.transfer_disrupts = false;
+    check(projected_station_recovery(ctx, unit, visited) == 2, "Site without disruption was closed");
+    unit.alive = false;
+    unit.tile_idx = -1;
+    check(!projected_station_recovery(ctx, unit, visited), "Removed unit received a quote");
+}
+
 void test_guest_station_score(const CombatDefinitions& defs) {
     using namespace oep_detail;
     using enum DiplomaticStatus;
@@ -4024,6 +4118,7 @@ int main() {
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
+    if (CandidateDecision::built) run("test_station_settlement", [&] { test_station_settlement(defs); });
     if (CandidateDecision::built) run("test_guest_station_score", [&] { test_guest_station_score(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
     if (CandidateDecision::built) run("test_entry_bound", test_entry_bound);
