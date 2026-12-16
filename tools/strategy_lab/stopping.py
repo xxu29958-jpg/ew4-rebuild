@@ -65,6 +65,28 @@ class Bill:
         )
 
 
+def ordered_bill(requests: tuple[Bill, ...], *, seen: frozenset = frozenset()):
+    """Compose an observed, ordered transcript at one fixed evidence set.
+
+    Return its resolved bill and the resulting evidence. The returned bill
+    has no symbolic first-use charges and must not be reused with another
+    initial set. A zero-price check can require a positive balance. This is
+    an exact audit of a known path, not a quote for an unobserved draw.
+    """
+    _require(type(requests) is tuple and all(isinstance(x, Bill) for x in requests),
+             "ordered bills required")
+    _require(type(seen) is frozenset and all(k is not None and k != "" for k in seen),
+             "invalid initial evidence")
+    known = set(seen)
+    spent = needed = 0
+    for request in requests:
+        cost = request.charge(known)
+        spent += cost
+        needed = max(needed, spent + request.probe)
+        known.update(request.once)
+    return Bill(spent, needed - spent), frozenset(known)
+
+
 def _horizon(credit, gate, maximum, ceiling):
     if not ceiling.private:
         return maximum if credit >= max(gate, ceiling.probe) else 0

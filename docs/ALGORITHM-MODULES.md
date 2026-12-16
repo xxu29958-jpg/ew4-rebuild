@@ -47,6 +47,7 @@
 | 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
 |---|---|---|---|---|
 | [strategy_lab/batches.py](../tools/strategy_lab/batches.py) | 分组计费、复用后实付、可比样本与整数下尾 | [联合决策审计](../evidence/ai-coordination-20261212/audit145.py) | [adapter](../examples/dispatch/adapter.py) | [分流和费用](../evidence/ai-coordination-20261212/budget145.md) |
+| [strategy_lab/stopping.py](../tools/strategy_lab/stopping.py) | 首用费用、有序最低起额和提前停止 | [穷举](../evidence/ai-coordination-20261212/atom222.py) | [独立对照](../tests/portable_stopping.py) | [计费与反例](../evidence/ai-coordination-20261212/prefix222.md) |
 | [strategy_lab/visits.py](../tools/strategy_lab/visits.py) | 逐访路径、部分回应和费用 | [联合决策审计](../evidence/ai-coordination-20261212/audit145.py) | 独立路径观测 | [逐访](../evidence/ai-coordination-20261212/visits137.md) |
 | [strategy_lab/slices.py](../tools/strategy_lab/slices.py) | 单轮未知需求的最坏缺口 | [诊断](../evidence/ai-coordination-20261212/slices138.md) | 未改变配送调度 | 仅离线 |
 | [strategy_lab/partial_pooling.py](../tools/strategy_lab/partial_pooling.py) | 分组估计与部分共享 | 单位观测 | 配送数据 | [共同对照](../evidence/ai-coordination-20261212/sharing142.md) |

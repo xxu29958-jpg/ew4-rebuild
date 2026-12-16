@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from strategy_lab.continuation import WorldSet
-from strategy_lab.stopping import Bill, Exposure, PaidOrder, safe_weights
+from strategy_lab.stopping import Bill, Exposure, PaidOrder, ordered_bill, safe_weights
 
 
 def panel(bills, *, available=96, gate=32, stop="gate", limit=12, wasted=0):
@@ -92,6 +92,76 @@ def dynamic(markov=False):
 
     visit(b, [], [], Q(1))
     return tuple(ret)
+
+
+class OrderAndRisk(unittest.TestCase):
+    def test_fresh_openings_and_order(self):
+        a, b = Bill(2), Bill(1, 1)
+        self.assertEqual(ordered_bill(())[0], Bill(0))
+        self.assertEqual(ordered_bill((a, b))[0], Bill(3, 1))
+        self.assertEqual(ordered_bill((b, a))[0], Bill(3))
+        self.assertEqual(ordered_bill((b, a, Bill(0, 1)))[0], Bill(3, 1))
+        self.assertEqual(ordered_bill((b, a, Bill(0)))[0], Bill(3))
+        self.assertEqual(ordered_bill((b, b))[0], Bill(2, 1))
+        for bad in ([a], {b}, (None,)):
+            with self.assertRaises(ValueError):
+                ordered_bill(bad)
+        with self.assertRaises(ValueError):
+            ordered_bill((a,), seen={"mutable"})
+
+    def test_resolve_shared_evidence_at_its_actual_position(self):
+        first = Bill(1, 1)
+        shared = Bill(0, 0, frozenset({"load"}))
+        charged, facts = ordered_bill((first, shared))
+        free, after = ordered_bill((first, shared), seen=facts)
+        self.assertEqual((charged, free), (Bill(2), Bill(1, 1)))
+        self.assertEqual(after, facts)
+        self.assertEqual(ordered_bill((shared, first))[0], Bill(2, 1))
+        self.assertEqual(ordered_bill((charged, free))[0], ordered_bill((first, shared) * 2)[0])
+        self.assertEqual(ordered_bill((shared, shared, shared))[0], Bill(1))
+
+    def test_more_common_draws_can_reverse_tail_preference(self):
+        def score(xs):
+            n = len(xs)
+            return Q(3 * sum(xs) + sum(sorted(xs * 4)[:n]), 4 * n)
+
+        # Even identical future results can change the rank when they
+        # differ from the prefix and move the lower-tail cutoff.
+        self.assertLess(score([0, 3, 3, 3]), score([2] * 4))
+        self.assertGreater(score([0, 3, 3, 3] + [0] * 4), score([2] * 4 + [0] * 4))
+
+        # Two equally likely futures following the same four draws.
+        # Both arms have 12 left of 96. The shared baseline is worth 3.
+        a = [0, 4, 4, 4]
+        cheap = ordered_bill((Bill(1, 1), Bill(1, 1)))[0]
+        costly = ordered_bill((Bill(11), Bill(1, 1)))[0]
+        self.assertLessEqual(ordered_bill((cheap,) * 4)[0].needs(()), 12)
+        self.assertGreater(costly.needs(()), 12)
+        true = [score(a + [8] * 4), score(a + [-8] * 4)]
+        observed = [true[0], score(a)]
+        self.assertEqual(sum(true) / 2, Q(3, 8))
+        self.assertEqual(sum(observed) / 2, Q(55, 16))
+        self.assertLess(score(a), 3)
+        self.assertEqual(sum(v > 3 for v in observed), 1)
+
+    def test_selection_frequency_is_not_monotone(self):
+        # Two priced proposals, the second always returning zero.
+        def policy(gate, cash=22, history=()):
+            def leaf():
+                n = len(history)
+                self.assertTrue(n)
+                total = sum(history)
+                risk = 3 * total + sum(sorted(history * 4)[:n])
+                self.assertNotEqual(risk, 0)
+                return Q(n), Q(risk > 0)
+            if cash < gate:
+                return leaf()
+            high = policy(gate, cash - 14, history + (40,)) if cash >= 14 else leaf()
+            low = policy(gate, cash - 4, history + (-20,)) if cash >= 4 else leaf()
+            return tuple((x + y) / 2 for x, y in zip(high, low))
+
+        self.assertEqual(policy(18), (Q(3, 2), Q(3, 4)))
+        self.assertEqual(policy(3), (Q(75, 32), Q(1, 2)))
 
 
 class Stopping(unittest.TestCase):
