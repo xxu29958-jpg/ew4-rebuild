@@ -7,7 +7,10 @@ import re
 if not __debug__:
     raise RuntimeError("assertions required")
 raw = Path(__file__).with_name("actors181.json").read_bytes()
-assert sha256(raw).hexdigest() == "5e4bbadf5b2fc5acfde162658b8de76212f7b933fe1f6f0e56138f6aea28edb9"
+# The original local receipt ended in CRLF. Pin the exact committed LF
+# bytes, tolerating only this single, final checkout difference.
+canonical = raw[:-2] + b"\n" if raw.endswith(b"\r\n") else raw
+assert sha256(canonical).hexdigest() == "f205cf8fa1d7035ad952d8f7c19b473180a31e6e25a72d4d351f6a9dac9d7759"
 evidence = json.loads(raw)
 cases, changed = {}, set()
 for key, exposed, size, events, cost, choice, difference, digest in evidence["arms"]:
