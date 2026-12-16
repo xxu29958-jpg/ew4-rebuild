@@ -1,0 +1,590 @@
+{
+  "bills": {
+    "again.tsv.bill": {
+      "code": 0,
+      "ns": 187000000,
+      "peak": 56500224,
+      "sha": "d29f96b44ae4a0517037a497cf181379da6d93e2325a3f47187f36f30e761d69",
+      "stderr": 0
+    },
+    "changes.tsv.bill": {
+      "code": 0,
+      "ns": 13843000000,
+      "peak": 57597952,
+      "sha": "ed9b4913316fbb96a23838aa44a8e8a509f43776879bc02cae504701f07d5c46",
+      "stderr": 0
+    },
+    "decision-cli.json.bill": {
+      "code": 0,
+      "ns": 1282000000,
+      "peak": 17932288,
+      "sha": "10e2256d096ff821573abbb4d609dccf96656471dad097014177c7c51d8ca7b7",
+      "stderr": 0
+    },
+    "latent.json.bill": {
+      "code": 0,
+      "ns": 1672000000,
+      "peak": 22679552,
+      "sha": "6586da4ae7a1a2ce44935213bca87f18f8b7433c3402dff5325b72547326537e",
+      "stderr": 0
+    },
+    "relay.tsv.bill": {
+      "code": 0,
+      "ns": 1406000000,
+      "peak": 6320128,
+      "sha": "866ec1e13af1e48773e67dbe43d134b8f0c91a71962bf84c021da171e795aeba",
+      "stderr": 0
+    },
+    "start.tsv.bill": {
+      "code": 0,
+      "ns": 437000000,
+      "peak": 52318208,
+      "sha": "9aa39e9bfed542957bf74edfc90aa5a3b75b2fc2477e7d0497eac56dcce3603e",
+      "stderr": 0
+    }
+  },
+  "decision": {
+    "ambiguous": 297,
+    "flip": 280,
+    "identified": 232,
+    "incompatible": 302,
+    "laws": 124838,
+    "roots": 1024,
+    "strict preference": 193
+  },
+  "follow": {
+    "sia": {
+      "equal": [],
+      "pair": [
+        {
+          "commands": 910,
+          "exchanges": 165,
+          "final": {
+            "bur": [
+              10,
+              9,
+              666,
+              640
+            ],
+            "sia": [
+              4,
+              3,
+              248,
+              340
+            ],
+            "vnm": [
+              8,
+              9,
+              900,
+              504
+            ]
+          },
+          "involved": 16,
+          "loss": 310,
+          "nodes": 10106,
+          "peak": 96,
+          "peer_loss": 168,
+          "reviews": 106,
+          "steps": 2597
+        },
+        {
+          "commands": 935,
+          "exchanges": 180,
+          "final": {
+            "bur": [
+              11,
+              9,
+              785,
+              550
+            ],
+            "sia": [
+              3,
+              5,
+              414,
+              373
+            ],
+            "vnm": [
+              8,
+              9,
+              873,
+              504
+            ]
+          },
+          "involved": 10,
+          "loss": 195,
+          "nodes": 10110,
+          "peak": 96,
+          "peer_loss": 71,
+          "reviews": 106,
+          "steps": 2638
+        }
+      ]
+    },
+    "usa": {
+      "equal": [
+        "cities",
+        "exchanges",
+        "unit-lineage"
+      ],
+      "pair": [
+        {
+          "commands": 1027,
+          "exchanges": 204,
+          "final": {
+            "gbr": [
+              32,
+              20,
+              2268,
+              423
+            ],
+            "usa": [
+              14,
+              10,
+              975,
+              352
+            ]
+          },
+          "involved": 5,
+          "loss": 140,
+          "nodes": 11429,
+          "peak": 96,
+          "peer_loss": 152,
+          "reviews": 120,
+          "steps": 2883
+        },
+        {
+          "commands": 1027,
+          "exchanges": 204,
+          "final": {
+            "gbr": [
+              32,
+              20,
+              2268,
+              423
+            ],
+            "usa": [
+              14,
+              10,
+              975,
+              356
+            ]
+          },
+          "involved": 5,
+          "loss": 140,
+          "nodes": 11421,
+          "peak": 96,
+          "peer_loss": 152,
+          "reviews": 120,
+          "steps": 2883
+        }
+      ]
+    }
+  },
+  "history": [
+    {
+      "actual": 56,
+      "actual_change": 56,
+      "actual_mode": 41,
+      "drift": 1634,
+      "entropy": 1678,
+      "max": 96,
+      "mode": 116,
+      "moved": 145,
+      "nodes": 12284,
+      "peak_tv": 474,
+      "roots": 148,
+      "sectors": 2812,
+      "strength": 1138,
+      "uncertainty": 1582
+    },
+    {
+      "action": 1,
+      "actual": 39,
+      "actual_change": 39,
+      "actual_mode": 38,
+      "choice": 1,
+      "drift": 2489,
+      "entropy": 2489,
+      "hash_moved": 0,
+      "max": 96,
+      "menu_moved": 0,
+      "mode": 478,
+      "moved": 131,
+      "nodes": 10668,
+      "peak_tv": 477,
+      "roots": 131,
+      "same_menu_score": 64,
+      "sectors": 2489,
+      "seed_moved": 0,
+      "strength": 950,
+      "uncertainty": 2488
+    },
+    {
+      "action": 1,
+      "actual": 39,
+      "actual_change": 39,
+      "actual_mode": 23,
+      "choice": 6,
+      "drift": 1317,
+      "entropy": 1375,
+      "hash_moved": 130,
+      "max": 96,
+      "menu_moved": 7,
+      "mode": 57,
+      "moved": 127,
+      "nodes": 8347,
+      "peak_tv": 519,
+      "roots": 130,
+      "same_menu_score": 68,
+      "sectors": 2470,
+      "seed_moved": 130,
+      "strength": 822,
+      "uncertainty": 1275
+    },
+    {
+      "action": 1,
+      "actual": 39,
+      "actual_change": 39,
+      "actual_mode": 39,
+      "choice": 7,
+      "drift": 2470,
+      "entropy": 2470,
+      "hash_moved": 130,
+      "max": 96,
+      "menu_moved": 6,
+      "mode": 471,
+      "moved": 130,
+      "nodes": 8341,
+      "peak_tv": 322,
+      "roots": 130,
+      "same_menu_score": 68,
+      "sectors": 2470,
+      "seed_moved": 130,
+      "strength": 935,
+      "uncertainty": 2465
+    }
+  ],
+  "paths": {
+    "applied": 7906,
+    "paths": 1786986,
+    "roots": 2048,
+    "silent": 1022,
+    "switches": 1319,
+    "unsupported": 160
+  },
+  "relay": {
+    "panels": {
+      "catalogs": 5862,
+      "estimates": 32183,
+      "menu": 37475,
+      "paired": 17458,
+      "panels": 5862,
+      "peak": 78,
+      "quotes": 8094600,
+      "segments": 6105,
+      "us": 935578,
+      "visible": 16873,
+      "work": 277224
+    },
+    "results": [
+      {
+        "outcomes": {
+          "adaptive_beaten": 3,
+          "adaptive_better": 17,
+          "adaptive_cost": 66,
+          "adaptive_fork": 32,
+          "adaptive_late": 4,
+          "adaptive_other": -358,
+          "adaptive_own": -108,
+          "adaptive_peer_beaten": 0,
+          "adaptive_peer_cost": 27,
+          "adaptive_peer_late": 4,
+          "adaptive_peer_served": -10,
+          "adaptive_served": -9,
+          "adaptive_worse": 15,
+          "fixed_beaten": 1,
+          "fixed_better": 31,
+          "fixed_cost": 28,
+          "fixed_fork": 59,
+          "fixed_late": -6,
+          "fixed_other": -382,
+          "fixed_own": 24,
+          "fixed_peer_beaten": -3,
+          "fixed_peer_cost": -75,
+          "fixed_peer_late": -2,
+          "fixed_peer_served": -17,
+          "fixed_served": -7,
+          "fixed_worse": 28,
+          "lost_support": 0,
+          "markets": 128
+        },
+        "profile": 0,
+        "signal": [
+          {
+            "different": 13,
+            "eligible": 512,
+            "empty": 169.12791205662697,
+            "failure": 0,
+            "fixed": 132.1014300448208,
+            "mixed": 141.09667822784223,
+            "out": 0,
+            "signals": 244,
+            "supported": 512,
+            "vs_fixed": 16
+          },
+          {
+            "different": 28,
+            "eligible": 512,
+            "empty": 194.08121055678507,
+            "failure": 0,
+            "fixed": 123.86236393006699,
+            "mixed": 135.6946371488337,
+            "out": 0,
+            "signals": 280,
+            "supported": 512,
+            "vs_fixed": 23
+          }
+        ]
+      },
+      {
+        "outcomes": {
+          "adaptive_beaten": -5,
+          "adaptive_better": 12,
+          "adaptive_cost": -57,
+          "adaptive_fork": 29,
+          "adaptive_late": 1,
+          "adaptive_other": 188,
+          "adaptive_own": -63,
+          "adaptive_peer_beaten": -8,
+          "adaptive_peer_cost": 14,
+          "adaptive_peer_late": 0,
+          "adaptive_peer_served": 9,
+          "adaptive_served": -4,
+          "adaptive_worse": 17,
+          "fixed_beaten": -4,
+          "fixed_better": 15,
+          "fixed_cost": -76,
+          "fixed_fork": 41,
+          "fixed_late": 1,
+          "fixed_other": 630,
+          "fixed_own": -273,
+          "fixed_peer_beaten": -27,
+          "fixed_peer_cost": 34,
+          "fixed_peer_late": 2,
+          "fixed_peer_served": 28,
+          "fixed_served": -15,
+          "fixed_worse": 26,
+          "lost_support": 0,
+          "markets": 128
+        },
+        "profile": 1,
+        "signal": [
+          {
+            "different": 11,
+            "eligible": 512,
+            "empty": 158.73070434822776,
+            "failure": 0,
+            "fixed": 133.39993036426168,
+            "mixed": 138.47060072967048,
+            "out": 0,
+            "signals": 229,
+            "supported": 512,
+            "vs_fixed": 11
+          },
+          {
+            "different": 22,
+            "eligible": 512,
+            "empty": 190.61547465398533,
+            "failure": 0,
+            "fixed": 101.44213976494345,
+            "mixed": 124.37952528985696,
+            "out": 0,
+            "signals": 275,
+            "supported": 512,
+            "vs_fixed": 9
+          }
+        ]
+      },
+      {
+        "outcomes": {
+          "adaptive_beaten": 3,
+          "adaptive_better": 11,
+          "adaptive_cost": -9,
+          "adaptive_fork": 25,
+          "adaptive_late": 4,
+          "adaptive_other": -102,
+          "adaptive_own": -308,
+          "adaptive_peer_beaten": -12,
+          "adaptive_peer_cost": 10,
+          "adaptive_peer_late": 10,
+          "adaptive_peer_served": -2,
+          "adaptive_served": -17,
+          "adaptive_worse": 14,
+          "fixed_beaten": 3,
+          "fixed_better": 23,
+          "fixed_cost": -47,
+          "fixed_fork": 56,
+          "fixed_late": -1,
+          "fixed_other": -65,
+          "fixed_own": -345,
+          "fixed_peer_beaten": -20,
+          "fixed_peer_cost": -60,
+          "fixed_peer_late": 7,
+          "fixed_peer_served": -4,
+          "fixed_served": -21,
+          "fixed_worse": 33,
+          "lost_support": 0,
+          "markets": 128
+        },
+        "profile": 2,
+        "signal": [
+          {
+            "different": 13,
+            "eligible": 512,
+            "empty": 169.12791205662697,
+            "failure": 0,
+            "fixed": 132.1014300448208,
+            "mixed": 141.09667822784223,
+            "out": 0,
+            "signals": 244,
+            "supported": 512,
+            "vs_fixed": 16
+          },
+          {
+            "different": 14,
+            "eligible": 512,
+            "empty": 188.5360331123055,
+            "failure": 0,
+            "fixed": 383.64458502072364,
+            "later_right": 97,
+            "later_signals": 148,
+            "later_static_right": 31,
+            "mixed": 231.8592508396224,
+            "out": 0,
+            "signals": 272,
+            "supported": 512,
+            "vs_fixed": 40
+          }
+        ]
+      },
+      {
+        "outcomes": {
+          "adaptive_beaten": 1,
+          "adaptive_better": 7,
+          "adaptive_cost": -27,
+          "adaptive_fork": 20,
+          "adaptive_late": 7,
+          "adaptive_other": 90,
+          "adaptive_own": -230,
+          "adaptive_peer_beaten": -6,
+          "adaptive_peer_cost": -11,
+          "adaptive_peer_late": 0,
+          "adaptive_peer_served": 4,
+          "adaptive_served": -12,
+          "adaptive_worse": 13,
+          "fixed_beaten": 3,
+          "fixed_better": 18,
+          "fixed_cost": -4,
+          "fixed_fork": 41,
+          "fixed_late": 9,
+          "fixed_other": -106,
+          "fixed_own": -405,
+          "fixed_peer_beaten": -2,
+          "fixed_peer_cost": -44,
+          "fixed_peer_late": 0,
+          "fixed_peer_served": -5,
+          "fixed_served": -20,
+          "fixed_worse": 23,
+          "lost_support": 0,
+          "markets": 128
+        },
+        "profile": 3,
+        "signal": [
+          {
+            "different": 11,
+            "eligible": 512,
+            "empty": 164.27588179270734,
+            "failure": 0,
+            "fixed": 238.37631177967762,
+            "mixed": 195.5457884546438,
+            "out": 0,
+            "signals": 237,
+            "supported": 512,
+            "vs_fixed": 14
+          },
+          {
+            "different": 11,
+            "eligible": 512,
+            "empty": 186.45659157062565,
+            "failure": 0,
+            "fixed": 331.5164835611957,
+            "mixed": 232.2967371455327,
+            "out": 0,
+            "signals": 269,
+            "supported": 512,
+            "vs_fixed": 24
+          }
+        ]
+      },
+      {
+        "outcomes": {
+          "adaptive_beaten": 2,
+          "adaptive_better": 2,
+          "adaptive_cost": -14,
+          "adaptive_fork": 7,
+          "adaptive_late": -2,
+          "adaptive_other": 199,
+          "adaptive_own": -4,
+          "adaptive_peer_beaten": -4,
+          "adaptive_peer_cost": 2,
+          "adaptive_peer_late": 0,
+          "adaptive_peer_served": 8,
+          "adaptive_served": 0,
+          "adaptive_worse": 5,
+          "fixed_beaten": 0,
+          "fixed_better": 4,
+          "fixed_cost": -34,
+          "fixed_fork": 9,
+          "fixed_late": -1,
+          "fixed_other": 17,
+          "fixed_own": -34,
+          "fixed_peer_beaten": -3,
+          "fixed_peer_cost": -30,
+          "fixed_peer_late": 1,
+          "fixed_peer_served": -1,
+          "fixed_served": -3,
+          "fixed_worse": 5,
+          "lost_support": 128,
+          "markets": 128
+        },
+        "profile": 4,
+        "signal": [
+          {
+            "different": 6,
+            "eligible": 512,
+            "empty": 47.13400827807628,
+            "failure": 120,
+            "fixed": 53.3107596860993,
+            "mixed": 49.097561463777815,
+            "out": 253,
+            "signals": 68,
+            "supported": 238,
+            "vs_fixed": 4
+          },
+          {
+            "different": 2,
+            "eligible": 512,
+            "empty": 2.0794415416798357,
+            "failure": 8,
+            "fixed": 4.699631411187878,
+            "mixed": 3.2737518049400522,
+            "out": 281,
+            "signals": 3,
+            "supported": 14,
+            "vs_fixed": 4
+          }
+        ]
+      }
+    ]
+  }
+}
