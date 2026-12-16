@@ -1,0 +1,1032 @@
+{
+ "tests": [
+  {
+   "capped": 18,
+   "complete": 4096,
+   "complete deployed scores": 3469,
+   "complete duplicates": 14369,
+   "complete evaluations": 49564,
+   "complete joins": 387678,
+   "complete joint attempts": 5075,
+   "complete joint incompatible": 2179,
+   "complete joint infeasible-root": 468,
+   "complete joint witness": 467,
+   "complete probes": 55842,
+   "complete restricted infeasible": 887,
+   "complete restricted optimal": 6323,
+   "complete roots": 7210,
+   "complete transitions": 221656,
+   "full trials": 126,
+   "graph bounded": 10,
+   "graph impossible": 478,
+   "graph optimal": 1560,
+   "information destroys feasibility": 343,
+   "max transitions": 90,
+   "minimum": 1024,
+   "minimum 1": 155,
+   "minimum 2": 221,
+   "minimum 3": 270,
+   "minimum 4": 122,
+   "minimum 5": 17,
+   "minimum None": 239,
+   "partial": 2048,
+   "partial deployed scores": 2147,
+   "partial duplicates": 5389,
+   "partial evaluations": 14448,
+   "partial joins": 24141,
+   "partial joint attempts": 208,
+   "partial joint incompatible": 57,
+   "partial joint infeasible-root": 3,
+   "partial joint unknown": 1475,
+   "partial joint witness": 24,
+   "partial probes": 26822,
+   "partial restricted feasible": 1462,
+   "partial restricted infeasible": 3,
+   "partial restricted optimal": 495,
+   "partial restricted unresolved": 1571,
+   "partial restricted value": 76,
+   "partial roots": 3607,
+   "partial transitions": 109356,
+   "positive implementation gap": 2466,
+   "positive representation gap": 1858,
+   "program fails": 2854
+  },
+  {
+   "capped": 0,
+   "complete": 512,
+   "complete deployed scores": 450,
+   "complete duplicates": 1826,
+   "complete evaluations": 6243,
+   "complete joins": 48237,
+   "complete joint attempts": 613,
+   "complete joint incompatible": 258,
+   "complete joint infeasible-root": 66,
+   "complete joint witness": 68,
+   "complete probes": 6818,
+   "complete restricted infeasible": 115,
+   "complete restricted optimal": 789,
+   "complete roots": 904,
+   "complete transitions": 27758,
+   "full trials": 0,
+   "graph impossible": 108,
+   "graph optimal": 404,
+   "information destroys feasibility": 33,
+   "max transitions": 90,
+   "minimum": 256,
+   "minimum 1": 53,
+   "minimum 2": 62,
+   "minimum 3": 59,
+   "minimum 4": 27,
+   "minimum 5": 1,
+   "minimum None": 54,
+   "partial": 256,
+   "partial deployed scores": 256,
+   "partial duplicates": 688,
+   "partial evaluations": 1746,
+   "partial joins": 2833,
+   "partial joint attempts": 22,
+   "partial joint incompatible": 3,
+   "partial joint unknown": 171,
+   "partial joint witness": 6,
+   "partial probes": 3272,
+   "partial restricted feasible": 183,
+   "partial restricted optimal": 53,
+   "partial restricted unresolved": 188,
+   "partial restricted value": 12,
+   "partial roots": 436,
+   "partial transitions": 13452,
+   "positive implementation gap": 305,
+   "positive representation gap": 226,
+   "program fails": 339
+  }
+ ],
+ "relay": [
+  {
+   "cases": 256,
+   "choice higher": 3,
+   "choice lower": 2,
+   "compared profiles": 4518,
+   "exercise higher": 6,
+   "exercise lower": 3,
+   "exercised": 9,
+   "incompatible 0": 108,
+   "incompatible 1": 35,
+   "incompatible 2": 0,
+   "joins": 30168,
+   "largest regret": 326,
+   "missing signal": 106,
+   "opposing profit": -43,
+   "own profit": -33,
+   "paid": 13124,
+   "regret joins": 60138,
+   "root switches": 5,
+   "roots": 1676,
+   "sum regret": 7507,
+   "total higher": 8,
+   "total lower": 4
+  },
+  {
+   "cases": 64,
+   "choice higher": 3,
+   "choice lower": 0,
+   "compared profiles": 1224,
+   "exercise higher": 1,
+   "exercise lower": 0,
+   "exercised": 1,
+   "incompatible 0": 26,
+   "incompatible 1": 6,
+   "incompatible 2": 0,
+   "joins": 7992,
+   "largest regret": 195,
+   "missing signal": 28,
+   "opposing profit": -68,
+   "own profit": 83,
+   "paid": 3451,
+   "regret joins": 15994,
+   "root switches": 3,
+   "roots": 444,
+   "sum regret": 1360,
+   "total higher": 3,
+   "total lower": 0
+  }
+ ],
+ "cost": {
+  "checks": {
+   "reused zero pre": 262,
+   "reused zero named": 274,
+   "reused zero order": 284,
+   "reused zero order_all": 284,
+   "reused zero local": 283,
+   "reused zero local_all": 283,
+   "reused zero shared": 288,
+   "tested": 44216,
+   "admitted": 242,
+   "joins": 308,
+   "risk per program": 84,
+   "tuples": 218,
+   "positive pre": 26,
+   "positive named": 14,
+   "positive order": 4,
+   "positive order_all": 0,
+   "positive local": 5,
+   "positive local_all": 0
+  },
+  "gaps": [
+   {
+    "cost": {
+     "pre": 1,
+     "named": 1
+    },
+    "least_loss_at_original_choice": {
+     "pre": 1,
+     "named": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 3
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 1,
+     "named": 1
+    },
+    "least_loss_at_original_choice": {
+     "pre": 1,
+     "named": 1
+    }
+   },
+   {
+    "cost": {
+     "pre": 1,
+     "named": 1
+    },
+    "least_loss_at_original_choice": {
+     "pre": 1,
+     "named": 1
+    }
+   },
+   {
+    "cost": {
+     "pre": 20,
+     "named": 17
+    },
+    "least_loss_at_original_choice": {
+     "pre": 20,
+     "named": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 1
+    },
+    "least_loss_at_original_choice": {
+     "pre": 1
+    }
+   },
+   {
+    "cost": {
+     "pre": 3,
+     "named": 3
+    },
+    "least_loss_at_original_choice": {
+     "pre": 3,
+     "named": 3
+    }
+   },
+   {
+    "cost": {
+     "pre": 4,
+     "named": 4
+    },
+    "least_loss_at_original_choice": {
+     "pre": 4,
+     "named": 4
+    }
+   },
+   {
+    "cost": {
+     "pre": 1,
+     "named": 1,
+     "order": 1,
+     "order_all": 0,
+     "local": 1,
+     "local_all": 0
+    },
+    "least_loss_at_original_choice": {
+     "pre": 1,
+     "named": 1,
+     "order": 1,
+     "order_all": 0,
+     "local": 1,
+     "local_all": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 26
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 23
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 28,
+     "named": 28
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0,
+     "named": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 32,
+     "named": 2
+    },
+    "least_loss_at_original_choice": {
+     "pre": 3,
+     "named": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 30
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 2,
+     "named": 2,
+     "order": 2,
+     "order_all": 0,
+     "local": 2,
+     "local_all": 0
+    },
+    "least_loss_at_original_choice": {
+     "pre": 2,
+     "named": 2,
+     "order": 2,
+     "order_all": 0,
+     "local": 2,
+     "local_all": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 12,
+     "named": 5,
+     "order": 5,
+     "order_all": 0,
+     "local": 5,
+     "local_all": 0
+    },
+    "least_loss_at_original_choice": {
+     "pre": 12,
+     "named": 0,
+     "order": 0,
+     "order_all": 0,
+     "local": 0,
+     "local_all": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 34
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 6
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 6,
+     "named": 6
+    },
+    "least_loss_at_original_choice": {
+     "pre": 3,
+     "named": 0
+    }
+   },
+   {
+    "cost": {
+     "local": 1,
+     "local_all": 0
+    },
+    "least_loss_at_original_choice": {
+     "local": 1,
+     "local_all": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 26,
+     "named": 26
+    },
+    "least_loss_at_original_choice": {
+     "pre": 26,
+     "named": 26
+    }
+   },
+   {
+    "cost": {
+     "pre": 30
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 2,
+     "named": 2,
+     "order": 2,
+     "order_all": 0,
+     "local": 2,
+     "local_all": 0
+    },
+    "least_loss_at_original_choice": {
+     "pre": 2,
+     "named": 2,
+     "order": 2,
+     "order_all": 0,
+     "local": 2,
+     "local_all": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 3
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 31
+    },
+    "least_loss_at_original_choice": {
+     "pre": 0
+    }
+   },
+   {
+    "cost": {
+     "pre": 14
+    },
+    "least_loss_at_original_choice": {
+     "pre": 13
+    }
+   },
+   {
+    "cost": {
+     "pre": 3
+    },
+    "least_loss_at_original_choice": {
+     "pre": 3
+    }
+   }
+  ]
+ },
+ "arithmetic": {
+  "rounding checks": 1716,
+  "joins": 108100,
+  "arithmetic": 52066,
+  "solutions": 1646,
+  "common attempts": 3722,
+  "symbol arithmetic": 2434
+ },
+ "traced": {
+  "roots": 66,
+  "draws": 430,
+  "nonidle draws": 80,
+  "with response": 17,
+  "requests": 17,
+  "acted": 13,
+  "moved": 13,
+  "named": 1,
+  "named target": 0,
+  "reached": 0,
+  "attacked target": 0,
+  "assigned later or now": 1,
+  "four reviews": 17,
+  "available afterwards": 17
+ },
+ "initial": {
+  "inputs": 66,
+  "nodes": 5887,
+  "active": 27,
+  "roles": 36,
+  "roots": {
+   "count": 167,
+   "draws": 1072,
+   "signals": {
+    "1": 163,
+    "2": 2,
+    "impossible": 2
+   },
+   "status": [
+    {
+     "optimal": 141,
+     "feasible": 13,
+     "unresolved": 4,
+     "value": 9
+    },
+    {
+     "optimal": 142,
+     "feasible": 13,
+     "value": 10,
+     "unresolved": 2
+    },
+    {
+     "optimal": 142,
+     "feasible": 13,
+     "value": 10,
+     "unresolved": 2
+    }
+   ],
+   "differences": {
+    "pre/null": {
+     "0": 138,
+     "1": 8,
+     "3": 5,
+     "4": 4,
+     "17": 1,
+     "20": 1,
+     "2": 4,
+     "26": 1,
+     "23": 1,
+     "34": 2,
+     "28": 1,
+     "32": 1
+    },
+    "local/pre": {
+     "0": 165,
+     "1": 1,
+     "11": 1
+    },
+    "shared/local": {
+     "0": 167
+    },
+    "oracle/shared": {
+     "0": 167
+    },
+    "official/pre": {
+     "0": 163,
+     "1": 1,
+     "-1": 2,
+     "11": 1
+    },
+    "official/shared": {
+     "0": 165,
+     "-1": 2
+    }
+   }
+  },
+  "winner": {
+   "count": 66,
+   "draws": 430,
+   "signals": {
+    "1": 64,
+    "impossible": 1,
+    "2": 1
+   },
+   "status": [
+    {
+     "optimal": 55,
+     "feasible": 6,
+     "value": 3,
+     "unresolved": 2
+    },
+    {
+     "optimal": 56,
+     "feasible": 6,
+     "value": 3,
+     "unresolved": 1
+    },
+    {
+     "optimal": 56,
+     "feasible": 6,
+     "value": 3,
+     "unresolved": 1
+    }
+   ],
+   "differences": {
+    "pre/null": {
+     "0": 54,
+     "1": 5,
+     "4": 2,
+     "20": 1,
+     "3": 3,
+     "34": 1
+    },
+    "local/pre": {
+     "0": 65,
+     "11": 1
+    },
+    "shared/local": {
+     "0": 66
+    },
+    "oracle/shared": {
+     "0": 66
+    },
+    "official/pre": {
+     "0": 63,
+     "-1": 2,
+     "11": 1
+    },
+    "official/shared": {
+     "0": 64,
+     "-1": 2
+    }
+   }
+  },
+  "failed": {
+   "pre": 13,
+   "named": 9,
+   "order": 1,
+   "local": 1,
+   "shared": 0
+  },
+  "lost": {
+   "pre": 0,
+   "local": 0,
+   "shared": 0,
+   "null": 0,
+   "oracle": 0
+  }
+ },
+ "next": {
+  "inputs": 222,
+  "nodes": 20973,
+  "active": 41,
+  "roles": 45,
+  "roots": {
+   "count": 581,
+   "draws": 3268,
+   "signals": {
+    "1": 567,
+    "2": 12,
+    "impossible": 2
+   },
+   "status": [
+    {
+     "optimal": 548,
+     "feasible": 13,
+     "unresolved": 14,
+     "value": 6
+    },
+    {
+     "optimal": 554,
+     "feasible": 18,
+     "value": 6,
+     "unresolved": 3
+    },
+    {
+     "optimal": 554,
+     "feasible": 18,
+     "value": 7,
+     "unresolved": 2
+    }
+   ],
+   "differences": {
+    "pre/null": {
+     "0": 522,
+     "34": 12,
+     "14": 5,
+     "30": 12,
+     "2": 3,
+     "9": 3,
+     "12": 1,
+     "5": 1,
+     "11": 1,
+     "10": 2,
+     "6": 3,
+     "3": 5,
+     "31": 5,
+     "26": 1,
+     "35": 3,
+     "13": 1,
+     "7": 1
+    },
+    "local/pre": {
+     "0": 572,
+     "1": 3,
+     "15": 3,
+     "24": 1,
+     "21": 2
+    },
+    "shared/local": {
+     "0": 581
+    },
+    "oracle/shared": {
+     "0": 580,
+     "4": 1
+    },
+    "official/pre": {
+     "0": 569,
+     "1": 3,
+     "15": 3,
+     "24": 1,
+     "21": 2,
+     "-1": 1,
+     "-4": 1,
+     "4": 1
+    },
+    "official/shared": {
+     "0": 578,
+     "-1": 1,
+     "-4": 1,
+     "4": 1
+    }
+   }
+  },
+  "winner": {
+   "count": 222,
+   "draws": 1236,
+   "signals": {
+    "1": 216,
+    "2": 5,
+    "impossible": 1
+   },
+   "status": [
+    {
+     "optimal": 207,
+     "feasible": 7,
+     "unresolved": 6,
+     "value": 2
+    },
+    {
+     "optimal": 208,
+     "feasible": 10,
+     "value": 2,
+     "unresolved": 2
+    },
+    {
+     "optimal": 208,
+     "feasible": 10,
+     "value": 3,
+     "unresolved": 1
+    }
+   ],
+   "differences": {
+    "pre/null": {
+     "0": 200,
+     "14": 2,
+     "2": 2,
+     "9": 1,
+     "12": 1,
+     "10": 2,
+     "34": 2,
+     "3": 3,
+     "30": 3,
+     "26": 1,
+     "35": 2,
+     "13": 1,
+     "7": 1,
+     "31": 1
+    },
+    "local/pre": {
+     "0": 219,
+     "1": 2,
+     "15": 1
+    },
+    "shared/local": {
+     "0": 222
+    },
+    "oracle/shared": {
+     "0": 221,
+     "4": 1
+    },
+    "official/pre": {
+     "0": 217,
+     "1": 2,
+     "-4": 1,
+     "4": 1,
+     "15": 1
+    },
+    "official/shared": {
+     "0": 220,
+     "-4": 1,
+     "4": 1
+    }
+   }
+  },
+  "failed": {
+   "pre": 13,
+   "named": 5,
+   "order": 3,
+   "local": 4,
+   "shared": 0
+  },
+  "lost": {
+   "pre": 0,
+   "local": 0,
+   "shared": 0,
+   "null": 1,
+   "oracle": 0
+  }
+ },
+ "combined": {
+  "inputs": 288,
+  "nodes": 26860,
+  "active": 68,
+  "roles": 81,
+  "roots": {
+   "count": 748,
+   "draws": 4340,
+   "signals": {
+    "1": 730,
+    "2": 14,
+    "impossible": 4
+   },
+   "status": [
+    {
+     "optimal": 689,
+     "feasible": 26,
+     "unresolved": 18,
+     "value": 15
+    },
+    {
+     "optimal": 696,
+     "feasible": 31,
+     "value": 16,
+     "unresolved": 5
+    },
+    {
+     "optimal": 696,
+     "feasible": 31,
+     "value": 17,
+     "unresolved": 4
+    }
+   ],
+   "differences": {
+    "pre/null": {
+     "0": 660,
+     "1": 8,
+     "3": 10,
+     "4": 4,
+     "17": 1,
+     "20": 1,
+     "2": 7,
+     "26": 2,
+     "23": 1,
+     "34": 14,
+     "28": 1,
+     "32": 1,
+     "14": 5,
+     "30": 12,
+     "9": 3,
+     "12": 1,
+     "5": 1,
+     "11": 1,
+     "10": 2,
+     "6": 3,
+     "31": 5,
+     "35": 3,
+     "13": 1,
+     "7": 1
+    },
+    "local/pre": {
+     "0": 737,
+     "1": 4,
+     "11": 1,
+     "15": 3,
+     "24": 1,
+     "21": 2
+    },
+    "shared/local": {
+     "0": 748
+    },
+    "oracle/shared": {
+     "0": 747,
+     "4": 1
+    },
+    "official/pre": {
+     "0": 732,
+     "1": 4,
+     "-1": 3,
+     "11": 1,
+     "15": 3,
+     "24": 1,
+     "21": 2,
+     "-4": 1,
+     "4": 1
+    },
+    "official/shared": {
+     "0": 743,
+     "-1": 3,
+     "-4": 1,
+     "4": 1
+    }
+   }
+  },
+  "winner": {
+   "count": 288,
+   "draws": 1666,
+   "signals": {
+    "1": 280,
+    "impossible": 2,
+    "2": 6
+   },
+   "status": [
+    {
+     "optimal": 262,
+     "feasible": 13,
+     "value": 5,
+     "unresolved": 8
+    },
+    {
+     "optimal": 264,
+     "feasible": 16,
+     "value": 5,
+     "unresolved": 3
+    },
+    {
+     "optimal": 264,
+     "feasible": 16,
+     "value": 6,
+     "unresolved": 2
+    }
+   ],
+   "differences": {
+    "pre/null": {
+     "0": 254,
+     "1": 5,
+     "4": 2,
+     "20": 1,
+     "3": 6,
+     "34": 3,
+     "14": 2,
+     "2": 2,
+     "9": 1,
+     "12": 1,
+     "10": 2,
+     "30": 3,
+     "26": 1,
+     "35": 2,
+     "13": 1,
+     "7": 1,
+     "31": 1
+    },
+    "local/pre": {
+     "0": 284,
+     "11": 1,
+     "1": 2,
+     "15": 1
+    },
+    "shared/local": {
+     "0": 288
+    },
+    "oracle/shared": {
+     "0": 287,
+     "4": 1
+    },
+    "official/pre": {
+     "0": 280,
+     "-1": 2,
+     "11": 1,
+     "1": 2,
+     "-4": 1,
+     "4": 1,
+     "15": 1
+    },
+    "official/shared": {
+     "0": 284,
+     "-1": 2,
+     "-4": 1,
+     "4": 1
+    }
+   }
+  },
+  "failed": {
+   "pre": 26,
+   "named": 14,
+   "order": 4,
+   "local": 5,
+   "shared": 0
+  },
+  "lost": {
+   "pre": 0,
+   "local": 0,
+   "shared": 0,
+   "null": 1,
+   "oracle": 0
+  }
+ },
+ "receipts": {
+  "run0.json": {
+   "code": 0,
+   "ns": 6250000000,
+   "peak": 19935232,
+   "sha": "42387285bb77ae01ee7c353e07b27c43f25d840525673d417210e7b9da376eb8",
+   "stderr": 0
+  },
+  "run1.json": {
+   "code": 0,
+   "ns": 875000000,
+   "peak": 19480576,
+   "sha": "f183b794c6f1da0bf7fb36c6f10207395fabe12ae741d79e45e96ed49c1b966c",
+   "stderr": 0
+  },
+  "owned.tsv": {
+   "code": 0,
+   "ns": 2313000000,
+   "peak": 30187520,
+   "sha": "00d5c9871cabfdea4d2db82818b7b8edcd03d4bffd09fe654100e74e7d67a4da",
+   "stderr": 0
+  },
+  "projection_v1.json": {
+   "code": 0,
+   "ns": 2141000000,
+   "peak": 66822144,
+   "sha": "06417eea90373326084ce32562f4fcb8ada11e5b12261ab81145d2970f09be66",
+   "stderr": 0
+  },
+  "relay0.json": {
+   "code": 0,
+   "ns": 1047000000,
+   "peak": 19107840,
+   "sha": "eb09155bfabbb101f0ba3f40105cd7d7e3a27cf13686f64b71932abe9a270797",
+   "stderr": 0
+  },
+  "trace.json": {
+   "code": 0,
+   "ns": 547000000,
+   "peak": 78606336,
+   "sha": "bf9b53950570ae69f3939d2139fc0242734a9ba9cffd4acd95333a9a90f938cd",
+   "stderr": 0
+  },
+  "regret0.json": {
+   "code": 0,
+   "ns": 313000000,
+   "peak": 56672256,
+   "sha": "fe9c81489cf1c5879a12c37d8143e04f1400f7b0604f77c52cc4cfff1f1aa032",
+   "stderr": 0
+  }
+ }
+}
