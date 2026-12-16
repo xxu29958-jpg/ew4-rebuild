@@ -4,6 +4,7 @@
 #include "rules/ai_execution.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_food_renewal.hpp"
+#include "rules/resources.hpp"
 #include "rules/ai_service.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
@@ -464,6 +465,59 @@ void test_supplemental_service(CombatDefinitions cfg) {
     cfg.construction_income[0][0] = {9,20,0};
     b.tiles[15].construction = ConstructionSnapshot{0,2,-1,false,0};
     check(!test(), "Charge exceeds service proceeds");
+}
+
+void test_full_inventory(CombatDefinitions cfg) {
+    auto state = make_board();
+    auto& b = state.position;
+    auto& n = b.countries.at(1);
+    b.grid = {40,14};
+    b.tiles.resize(560);
+    b.geographic_sectors.resize(560,1);
+    cfg.armies[0].consumption = 10;
+    n.resources = {1200,100,resource_cap};
+    n.sector_budgets[1] = {1200,100,0};
+    b.tiles[10].construction = ConstructionSnapshot{0,2,-1,false,1};
+    auto add = [&](int i) {
+        auto& tile = b.tiles.at(i);
+        tile.active = true;
+        tile.country = 1;
+        tile.unit = make_unit(b,0,100);
+        tile.unit->command_sector = 1;
+        n.territory_order.push_back(i);
+    };
+    for (int i=24; i<364; ++i) add(i);
+    check(country_food_consumption(b,cfg,1)==3400 && country_income(b,cfg,1).food==0, "Full store setup");
+    const auto ordinary = front_provisions(b,cfg,1);
+    check(ordinary && ordinary->kind == AiPlanKind::trade && ordinary->card==3, "Reproduce an uncapped target");
+    auto copy = b;
+    check(execute_trade(copy,1,10,2,ordinary->card) && copy.countries.at(1).resources.food==resource_cap &&
+              copy.countries.at(1).resources.money==1050, "Actual trade must still be legal");
+    const CandidateDecision active(1,true);
+    if constexpr (!CandidateDecision::built) {
+        check(front_provisions(b,cfg,1)==ordinary, "Disabled policy changed");
+        return;
+    }
+    check(!front_provisions(b,cfg,1), "No storage space for an import");
+    n.resources.food -= 10;
+    const auto plan = front_provisions(b,cfg,1);
+    check(plan && plan->kind==AiPlanKind::trade && plan->card==2, "Only ten units fit before settlement");
+    copy = b;
+    check(execute_trade(copy,1,plan->intermediate,2,plan->card) &&
+              copy.countries.at(1).resources.food==resource_cap &&
+              copy.countries.at(1).resources.money==1170 &&
+              !front_provisions(copy,cfg,1), "Stop when the real balance reaches the ceiling");
+    cfg.construction_income[0][1].food = 10;
+    check(!front_provisions(b,cfg,1), "Incoming production already fills the store");
+    cfg.construction_income[0][1].food = 9;
+    check(front_provisions(b,cfg,1)==plan, "One unit of useful storage remains");
+    n.resources.money = 500;
+    n.sector_budgets[1].money = 500;
+    n.resources.food = 6800 - 9 - 100;
+    check(front_provisions(b,cfg,1)==ordinary, "Preserve ordinary unbounded selection");
+    for (int i=364; i<544; ++i) add(i);
+    n.resources.food = resource_cap;
+    check(country_food_consumption(b,cfg,1)==5200 && !front_provisions(b,cfg,1), "Two-period target also capped");
 }
 
 void test_replacement_purchase(CombatDefinitions cfg) {
@@ -1326,7 +1380,9 @@ int main() {
         test_recruitment_site_eligibility(defs);
         stage = "test_regular_recruit_upkeep";
         test_regular_recruit_upkeep(defs);
-        stage = "test_replacement_purchase";
+        stage = "full_inventory";
+        test_full_inventory(defs);
+        stage = "replacement_purchase";
         test_replacement_purchase(defs);
         stage = "test_supplemental_service";
         test_supplemental_service(defs);

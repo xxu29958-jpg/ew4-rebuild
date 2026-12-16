@@ -1,4 +1,6 @@
+#include "algorithms/replenishment.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/resources.hpp"
 #include "rules/ai_production.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/ai_coastal.hpp"
@@ -30,8 +32,18 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
         board.city_industry && markets.cities == 0 && markets.ports <= 1 &&
         income <= upkeep + 10 && nation.resources.money >= 240;
     const int ration_multiple = (board.city_industry && nation.resources.money >= 600) ? 3 : 2;
-    if (!marketless_ceiling && nation.resources.food>=ration_multiple*upkeep) return {};
-    const int deficit=ration_multiple*upkeep-income-nation.resources.food;
+    const auto target = std::int64_t{ration_multiple} * upkeep;
+    if (!marketless_ceiling && nation.resources.food >= target) return {};
+    auto deficit = target - income - nation.resources.food;
+    if (board.city_industry && CandidateDecision::active(country) && target > resource_cap) {
+        // Buying now and crediting production next turn both use the same
+        // store. Price only the missing opening stock for the largest
+        // attainable pre-consumption balance. No subsequent credit is spent.
+        const algorithms::replenishment::Period next[]{{income, resource_cap}};
+        const auto need = algorithms::replenishment::minimum_opening(next, resource_cap);
+        if (need.status == algorithms::replenishment::Status::covered)
+            deficit = need.opening - nation.resources.food;
+    }
     if (!marketless_ceiling && deficit<=0) return {};
     std::optional<AiPlan> market, farm;
     int price=std::numeric_limits<int>::max(), extra=0;
