@@ -29,6 +29,8 @@ function(strategy_lab_add_tests)
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_channels.py")
         add_test(NAME portable-contingent COMMAND "${Python3_EXECUTABLE}" -B -I -S
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_contingent.py")
+        add_test(NAME portable-awards COMMAND "${Python3_EXECUTABLE}" -B -I -S
+                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_awards.py")
         add_test(NAME portable-coupling COMMAND "${Python3_EXECUTABLE}" -B -I -S
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_coupling.py")
         add_test(NAME portable-paired-bounds COMMAND "${Python3_EXECUTABLE}" -B -I -S

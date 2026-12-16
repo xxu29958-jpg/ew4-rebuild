@@ -1,5 +1,6 @@
 #pragma once
 
+#include "single_payments.hpp"
 #include <cfloat>
 #include <cmath>
 #include <limits>
@@ -18,6 +19,7 @@ class OrderedTerms {
         int id;
         std::size_t offset;
         double prefix;
+        std::size_t first_claim;
     };
     std::vector<Section> sections_;
     struct Term {
@@ -27,8 +29,26 @@ class OrderedTerms {
         double apply(double prefix) const { return prefix + weight * operand; }
     };
     std::vector<Term> terms_;
+    // Prefixes and final_ always hold raw sums. A replay can keep every
+    // number and still change which single payments those numbers claim.
+    using Claim = SinglePayments::Claim;
+    std::vector<Claim> claims_;
     double final_ = 0, initial_ = 0;
     bool complete_ = false;
+
+    std::size_t after_claims(std::size_t i) const {
+        return i + 1 == sections_.size() ? claims_.size() : sections_[i + 1].first_claim;
+    }
+    double settle_substitution(double raw, std::size_t selected, const OrderedTerms& donor) const {
+        if (claims_.empty() && donor.claims_.empty()) return raw;
+        SinglePayments book;
+        for (std::size_t i = 0; i < sections_.size(); ++i) {
+            const auto& source = i == selected ? donor : *this;
+            const auto end = source.after_claims(i);
+            for (std::size_t j = source.sections_[i].first_claim; j < end; ++j) book.record(source.claims_[j]);
+        }
+        return book.settle(raw);
+    }
 
 public:
 #if defined(__FAST_MATH__) || defined(_M_FP_FAST)
@@ -40,6 +60,7 @@ public:
     class Sum {
         double value_;
         OrderedTerms* tape_;
+        SinglePayments book_;
 
     public:
         Sum(double initial, OrderedTerms* tape, std::size_t sections) : value_(initial), tape_(tape) {
@@ -48,11 +69,12 @@ public:
             tape->initial_ = initial;
             tape->sections_.clear();
             tape->terms_.clear();
+            tape->claims_.clear();
             tape->sections_.reserve(sections);
             tape->terms_.reserve(sections * 20);
         }
         void begin(int id) {
-            if (tape_) tape_->sections_.push_back({id, tape_->terms_.size(), value_});
+            if (tape_) tape_->sections_.push_back({id, tape_->terms_.size(), value_, tape_->claims_.size()});
         }
         void operator+=(double term) {
             value_ += term;
@@ -67,12 +89,22 @@ public:
             value_ = term.apply(value_);
             if (tape_) tape_->terms_.push_back(term);
         }
+        // Keep the original local rounding order. Only the credit is
+        // single-use. Other work done by this section can have its own value.
+        void add_claim(int key, double maximum, double credit, double other = 0) {
+            const Claim claim{key, maximum, credit};
+            book_.record(claim);
+            *this += credit + other;
+            if (tape_ && credit > 0) tape_->claims_.push_back(claim);
+        }
         double finish() {
             if (tape_) tape_->final_ = value_;
-            if (tape_) tape_->complete_ = std::isfinite(value_) && !tape_->sections_.empty() &&
-                                         tape_->sections_.front().offset == 0;
+            const double result = book_.settle(value_);
+            if (tape_) tape_->complete_ = std::isfinite(result) && !tape_->sections_.empty() &&
+                                         tape_->sections_.front().offset == 0 &&
+                                         tape_->sections_.front().first_claim == 0;
             tape_ = nullptr;
-            return value_;
+            return result;
         }
     };
 
@@ -85,6 +117,7 @@ public:
         friend class OrderedTerms;
         int id_;
         std::vector<Term> terms_;
+        std::vector<Claim> claims_;
         explicit Block(int id) : id_(id) {}
     public:
         int id() const { return id_; }
@@ -100,6 +133,7 @@ public:
         const auto end = i + 1 == sections_.size() ? terms_.size() : sections_[i + 1].offset;
         Block result(id);
         result.terms_.assign(terms_.begin() + sections_[i].offset, terms_.begin() + end);
+        result.claims_.assign(claims_.begin() + sections_[i].first_claim, claims_.begin() + after_claims(i));
         return result;
     }
 
@@ -111,18 +145,21 @@ public:
         next.initial_ = initial_;
         next.sections_.reserve(sections_.size());
         next.terms_.reserve(terms_.size() + fragment.terms_.size());
+        next.claims_.reserve(claims_.size() + fragment.claims_.size());
         bool found = false;
         double value = initial_;
         for (std::size_t i = 0; i < sections_.size(); ++i) {
             const auto& s = sections_[i];
-            next.sections_.push_back({s.id, next.terms_.size(), value});
+            next.sections_.push_back({s.id, next.terms_.size(), value, next.claims_.size()});
             if (s.id == fragment.id_) {
                 if (found) return std::nullopt;
                 found = true;
+                next.claims_.insert(next.claims_.end(), fragment.claims_.begin(), fragment.claims_.end());
                 next.terms_.insert(next.terms_.end(), fragment.terms_.begin(), fragment.terms_.end());
             } else {
                 const auto end = i + 1 == sections_.size() ? terms_.size() : sections_[i + 1].offset;
                 next.terms_.insert(next.terms_.end(), terms_.begin() + s.offset, terms_.begin() + end);
+                next.claims_.insert(next.claims_.end(), claims_.begin() + s.first_claim, claims_.begin() + after_claims(i));
             }
             for (auto j = next.sections_.back().offset; j < next.terms_.size(); ++j)
                 value = next.terms_[j].apply(value);
@@ -130,6 +167,10 @@ public:
         if (!found || !std::isfinite(value)) return std::nullopt;
         next.complete_ = true;
         next.final_ = value;
+        SinglePayments book;
+        for (const auto& claim : next.claims_) book.record(claim);
+        value = book.settle(value);
+        if (!std::isfinite(value)) return std::nullopt;
         out = std::move(next);
         return value;
     }
@@ -154,11 +195,14 @@ public:
         };
         double value = sections_[selected].prefix;
         for (std::size_t i = donor.sections_[selected].offset; i < end(donor); ++i) value = donor.terms_[i].apply(value);
+        bool reuse_suffix = false;
         if (selected + 1 < sections_.size()) {
             const double old = sections_[selected + 1].prefix;
-            if (old == value && std::signbit(old) == std::signbit(value)) return final_;
+            reuse_suffix = old == value && std::signbit(old) == std::signbit(value);
         }
-        for (std::size_t i = end(*this); i < terms_.size(); ++i) value = terms_[i].apply(value);
+        if (reuse_suffix) value = final_;
+        else for (std::size_t i = end(*this); i < terms_.size(); ++i) value = terms_[i].apply(value);
+        value = settle_substitution(value, selected, donor);
         return std::isfinite(value) ? std::optional{value} : std::nullopt;
     }
 };

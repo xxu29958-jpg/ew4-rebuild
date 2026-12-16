@@ -13,6 +13,58 @@ void require(bool ok) {
     if (!ok) throw std::runtime_error("contest or continuation");
 }
 
+void single_payments() {
+    using Steps = algorithms::OrderedTerms;
+    // Three couriers visit outlets. They can each earn transit value, but
+    // only one receipt per order is payable on the common settlement date.
+    const auto record = [](Steps* tape, int middle, double credit, int end, bool first = true) {
+        Steps::Sum s(-2, tape, 3);
+        s.begin(11);
+        if (first) s.add_claim(100, 10, 8, 2);
+        s.begin(12);
+        s.add_claim(middle, 10, credit, 1);
+        s.begin(13);
+        s.add_claim(end, 10, 6, -1);
+        return s.finish();
+    };
+    Steps distinct, joined, changed, rebuilt, next;
+    require(record(&distinct, 101, 8, 102) == 22);
+    require(record(&joined, 100, 8, 102) == 16);
+    require(record(&changed, 103, 3, 100, false) == 7);
+    // Equal raw subtotal at the end of section 12, different right.
+    require(distinct.substitute(12, joined) == 16);
+    require(joined.substitute(12, distinct) == 22);
+    require(distinct.replay(*joined.block(12), rebuilt) == 16);
+    const double full = record(nullptr, 100, 8, 100);
+    require(full == 10 && rebuilt.substitute(13, changed) == full);
+    require(rebuilt.replay(*changed.block(13), next) == full);
+    require(next.substitute(11, changed) == record(nullptr, 100, 8, 100, false));
+    for (int key : {100, 101, 102}) {
+        for (int amount = 0; amount <= 10; ++amount) {
+            Steps donor;
+            record(&donor, key, amount, 100, false);
+            const auto correct = record(nullptr, key, amount, 102);
+            require(rebuilt.substitute(12, donor) == correct);
+            require(distinct.replay(*donor.block(12), next) == correct);
+            require(next.substitute(13, changed) == record(nullptr, key, amount, 100));
+        }
+    }
+    // Inline storage must not cap the number of distinct orders.
+    Steps::Sum many(0, nullptr, 0);
+    for (int j=0; j<81; ++j) many.add_claim(j, 7, 6);
+    for (int j=80; j>=0; --j) many.add_claim(j, 9, 8);
+    require(many.finish() == 81*9);
+    require(many.finish() == 81*9); // Reading a total never bills the cap twice.
+    for (double bad : {-1.0, 5.5, std::numeric_limits<double>::quiet_NaN()}) {
+        bool caught=false;
+        try {
+            Steps::Sum empty(0, nullptr, 0);
+            empty.add_claim(3, 5, bad);
+        } catch (const std::invalid_argument&) { caught=true; }
+        require(caught);
+    }
+}
+
 void component_replay() {
     using Steps = algorithms::OrderedTerms;
     const auto record = [](Steps& p, double initial, double a, double b, bool duplicate = false) {
@@ -408,6 +460,7 @@ void wide_returns() {
 } // namespace
 
 int main() {
+    single_payments();
     component_replay();
     paid_blocks();
     feature_transforms();

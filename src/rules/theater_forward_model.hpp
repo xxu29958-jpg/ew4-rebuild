@@ -30,6 +30,7 @@ struct SimSubFront {
     bool supply_cut = false;
     bool key_city_held = false;
     bool target_captured = false;
+    bool single_transfer = false; // The label is one change of site owner at the common horizon.
 };
 
 struct AbstractSectorState {

@@ -139,9 +139,12 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
 
                 // 2. V_cap: Smooth expected objective capture + momentum value.
                 if (ssf.mission == FrontMission::advance && sf.target_tile >= 0) {
-                    const double cap_val = 52.0 + static_cast<double>(sf.attack_target_value);
-                    score_d += static_cast<double>(ssf.p_siege_capture) * cap_val +
-                               static_cast<double>(ssf.advance_momentum_f);
+                    const double face = 52.0 + static_cast<double>(sf.attack_target_value);
+                    const double credit = static_cast<double>(ssf.p_siege_capture) * face;
+                    // Distinct fronts retain their own progress. The site
+                    // itself cannot change hands twice at the same endpoint.
+                    if (ssf.single_transfer) score_d.add_claim(sf.target_tile, face, credit, ssf.advance_momentum_f);
+                    else score_d += credit + ssf.advance_momentum_f;
                 }
                 const std::int64_t eff_own_sf =
                     static_cast<std::int64_t>(sf.own_strength) + sf.allied_strength / 2;
@@ -355,6 +358,14 @@ int resolve_subfront_for_tile(const CombatSnapshot& board, const AbstractTheater
     return 0;
 }
 
+// Same event as the siege label in the outcome harvest. Settlement
+// geography and ownership are public. Never inspect an occupant here.
+static bool single_transfer(const CombatSnapshot& board, int country, int target) {
+    if (target < 0 || target >= board.grid.tile_count()) return false;
+    const auto& t = board.tiles[target];
+    return t.construction && t.construction->type != 4 && t.country && countries_hostile(board, country, *t.country);
+}
+
 AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                          const std::vector<SectorData>& active_sectors,
                                          std::shared_ptr<const std::vector<int>> land_components) {
@@ -463,6 +474,8 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
             ssf.enemy_hp_sum = ssf.state.observed_enemy_hp_sum;
             ssf.enemy_max_hp_sum = ssf.state.observed_enemy_max_hp_sum;
             ssf.mission = ssf.state.suggested_mission;
+            ssf.single_transfer = CandidateDecision::active(country) &&
+                                  single_transfer(board, country, ssf.state.target_tile);
             ssf.supply_cut = s.has_interrupted_link && (k == st.primary_subfront);
             ssf.key_city_held = ssf.state.key_city_tile >= 0;
             ssf.p_front_hold = ssf.key_city_held ? 0.90f : 0.0f;
@@ -570,6 +583,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             dst->attack_target_value = std::max(dst->attack_target_value, imp);
             if (dir.target != pri_ssf.state.target_tile) {
                 pri_ssf.state.target_tile = dir.target;
+                pri_ssf.single_transfer = active && single_transfer(board, country, dir.target);
                 pri_ssf.state.attack_target_value = std::max(20, imp);
                 const auto& tcell = board.tiles[static_cast<std::size_t>(dir.target)];
                 if (tcell.construction && tcell.construction->type != 4) {

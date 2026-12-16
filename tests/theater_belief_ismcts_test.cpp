@@ -943,6 +943,58 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
            "Styled joint tree evaluation must succeed cleanly");
 }
 
+void test_shared_site_credit(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto g = make_grid_state(12, 6, {24,29});
+    auto& b = g.position;
+    place_city(g, 1, 24, 0, 4);
+    place_city(g, 1, 29, 0, 2);
+    place_city(g, 0, 35, 0, 3);
+    CandidateDecision active(0, true);
+    std::vector<SectorData> plan(2);
+    for (int i = 0; i < 2; ++i) {
+        plan[i].summary.sector = i;
+        plan[i].summary.subfront_count = 1;
+        auto& sf = plan[i].summary.subfronts[0];
+        sf.target_tile = i ? 35 : 24;
+        sf.own_strength = plan[i].summary.own_strength = 160;
+        sf.attack_target_value = 48;
+    }
+    auto initial = build_initial_world(b, defs, 0, plan);
+    expect(initial.sectors[0].sim_subfronts[0].single_transfer == CandidateDecision::built &&
+           !initial.sectors[1].sim_subfronts[0].single_transfer, "public hostile site only");
+    std::vector<std::uint8_t> visible(b.tiles.size());
+    ReachabilityCache routes(b, defs, visible, 4);
+    JointCandidate candidate;
+    for (int i = 0; i < 2; ++i)
+        candidate.directives.push_back(TheaterDirective{i, FrontMission::advance, 29, 80, {}, 2, 2, {}});
+    std::vector<std::string> notes;
+    auto combined = simulate_friendly_action_on_world(b, defs, 2, 0, visible, initial, {}, {}, routes, {},
+        candidate.directives, candidate.switch_penalty, notes).first;
+    for (auto& sector : combined.sectors) {
+        auto& sf = sector.sim_subfronts[0];
+        expect(sf.single_transfer == CandidateDecision::built && sf.state.target_tile == 29, "rebind claim");
+        sf.state.attack_target_value = 48;
+        sf.p_siege_capture = .75f;
+        sf.advance_momentum_f = 12.5f;
+    }
+    auto separated = combined;
+    separated.sectors[0].sim_subfronts[0].state.target_tile = 24;
+    const auto& mine = b.countries.at(0);
+    algorithms::OrderedTerms first, second, replay;
+    const int common = evaluate_abstract_world(combined, defs, 0, mine, &first);
+    const int unique = evaluate_abstract_world(separated, defs, 0, mine, &second);
+    expect(unique - common == (CandidateDecision::built ? 50 : 0), "one site, two independent progress terms");
+    expect(std::lround(*first.substitute(0, second)) == unique, "equal prefix, released right");
+    expect(std::lround(*second.replay(*first.block(0), replay)) == common, "rebound shared receipt");
+    expect(std::lround(*replay.substitute(0, second)) == unique, "reused terminal substitution");
+    for (auto* world : {&combined, &separated}) {
+        world->sectors[0].sim_subfronts[0].p_siege_capture = .125f;
+    }
+    expect(evaluate_abstract_world(combined, defs, 0, mine) == evaluate_abstract_world(separated, defs, 0, mine),
+           "do not posit dependence where the ceiling says nothing");
+}
+
 void test_response_pressure_range(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(24, 6, {26, 44});
@@ -3981,6 +4033,7 @@ int main(int argc, char** argv) {
         run("test_portugal_single_port_emergency_food_purchase", test_portugal_single_port_emergency_food_purchase);
         run("test_v26_v31_save_roundtrip_and_doctrine_overrides", test_v26_v31_save_roundtrip_and_doctrine_overrides);
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
+        run("test_shared_site_credit", test_shared_site_credit);
         run("test_response_pressure_range", test_response_pressure_range);
         run("test_empty_reaction_proofs", test_empty_reaction_proofs);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
