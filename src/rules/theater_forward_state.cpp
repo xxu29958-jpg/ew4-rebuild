@@ -550,10 +550,13 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     const bool track_source = world.use_bayesian_eval && (defs.ai_ablation.operator_trial.reinforcement(country) & 16);
 
     const bool active = CandidateDecision::active(country);
-    const auto apply_support = [](AbstractSectorState& sector, AbstractSubFront& line, int boost) {
+    // A readiness estimate can improve a forecast but cannot carry out
+    // an action when the last capable formation has departed.
+    const bool separate_capacity = active && track_source;
+    const auto apply_support = [separate_capacity](AbstractSectorState& sector, AbstractSubFront& line, int boost) {
         sector.own_strength = sat_add_int(sector.own_strength, boost);
         line.own_strength = sat_add_int(line.own_strength, boost);
-        if (sector.land_own_strength > 0 || !sector.has_naval_force)
+        if (!separate_capacity && (sector.land_own_strength > 0 || !sector.has_naval_force))
             sector.land_own_strength = sat_add_int(sector.land_own_strength, boost);
     };
 
@@ -652,13 +655,23 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                     adjust_arms_for_reserve(sec_ssf.state.own_arms, res.category, -res.strength);
                     pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, effective_add);
                     adjust_arms_for_reserve(pri_ssf.state.own_arms, res.category, effective_add);
-                    dst->own_strength =
-                        sat_add_int(dst->sim_subfronts[0].state.own_strength, dst->sim_subfronts[1].state.own_strength);
+                    if (separate_capacity) {
+                        // Internal moves cancel in the roster, but the whole
+                        // sector and each applicable subset lose the same
+                        // travel discount. Unrepresented members stay put.
+                        const int delta = effective_add - res.strength;
+                        dst->own_strength = sat_add_int(dst->own_strength, delta);
+                        if (res_can_land) dst->land_own_strength = sat_add_int(dst->land_own_strength, delta);
+                    } else {
+                        dst->own_strength =
+                            sat_add_int(dst->sim_subfronts[0].state.own_strength, dst->sim_subfronts[1].state.own_strength);
+                    }
                 } else {
                     // On-subfront unit explicitly tasked gains modest coordinated assault readiness.
                     const int coord_add = std::min(10, effective_add / 25);
                     dst->own_strength = sat_add_int(dst->own_strength, coord_add);
-                    if (res_can_land) dst->land_own_strength = sat_add_int(dst->land_own_strength, coord_add);
+                    if (!separate_capacity && res_can_land)
+                        dst->land_own_strength = sat_add_int(dst->land_own_strength, coord_add);
                     pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, coord_add);
                 }
             }

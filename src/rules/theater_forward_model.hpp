@@ -60,6 +60,8 @@ struct AbstractSectorState {
     int lead_enemy_strength = 0;
     int sector = -1;
     int own_strength = 0;
+    // Opening capacity after travel discounts. Does not estimate which
+    // particular formations survive a subsequent aggregate loss.
     int land_own_strength = 0;
     int initial_own_strength = 0;
     int pre_reaction_own_strength = 0;

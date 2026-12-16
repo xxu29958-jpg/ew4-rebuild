@@ -18,6 +18,7 @@
 #include "rules/decision_observer.hpp"
 #include "rules/movement.hpp"
 #include "rules/movement_action.hpp"
+#include "algorithms/allocation.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_forward_internal.hpp"
@@ -2193,6 +2194,79 @@ void test_restore_supply_probe_budget(const CombatDefinitions& defs) {
     probe(1, 30, -1, 95, false, false);
 }
 
+void test_capacity_by_membership(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(26, 8, {54});
+    auto& board = game.position;
+    const auto moving = place_unit(game, 0, 54, 0, 127, 0);
+    const auto visible = compute_theater_visibility(board, defs, 0);
+    auto run = [&](int seat, bool transfer, bool land, int target, bool swap, int extra) {
+        CandidateDecision decision(seat, true);
+        const auto primary = static_cast<std::size_t>(swap);
+        const auto origin = transfer ? 1 - primary : primary;
+        std::vector<SectorData> sectors(1);
+        auto& s = sectors[0];
+        s.summary.sector = 0;
+        s.summary.subfront_count = 2;
+        s.summary.primary_subfront = static_cast<int>(primary);
+        s.summary.own_strength = 127 + extra;
+        s.land_own_strength = land ? 127 : 0;
+        s.summary.local_funds = {120, 40, 0};
+        auto& source = s.summary.subfronts[origin];
+        source.own_units = 1;
+        source.own_strength = 127;
+        s.subfront_own_unit_ids[origin].emplace_back(moving, 127);
+        const auto initial = build_initial_world(board, defs, 0, sectors);
+        std::map<std::uint64_t, ReserveUnit> index;
+        std::vector<ReserveUnit> reserves;
+        JointCandidate c;
+        auto& order = c.directives.emplace_back();
+        order.sector = 0;
+        order.mission = FrontMission::advance;
+        order.target = target;
+        order.priority = 50;
+        order.budget_floor = s.summary.local_funds;
+        if (land) {
+            const ReserveUnit unit{54, moving, 0, ArmyCategory::infantry, 127, 4};
+            reserves.push_back(unit);
+            index.emplace(moving, unit);
+            order.assigned_reserves.push_back(moving);
+        }
+        std::vector<std::string> notes;
+        ReachabilityCache routes(board, defs, visible, 4);
+        const auto eta = routes.reserve_arrival_turns(54, target);
+        const auto [w, score] = simulate_friendly_action_on_world(board, defs, 1, 0, visible, initial,
+                                                   reserves, index, routes, {}, c.directives, c.switch_penalty, notes);
+        (void)score;
+        const auto& sec = w.sectors[0];
+        const auto p = sec.sim_subfronts[primary].initial_own_strength;
+        if (land && transfer) {
+            expect(eta > 1 && eta < 99, "Need a delayed but reachable internal assignment");
+            const auto arrival = algorithms::ArrivalValue{99, 40, 55, 14}(127, eta);
+            expect(sec.land_own_strength == arrival && p == arrival + 28 &&
+                       sec.sim_subfronts[origin].initial_own_strength == 0,
+                   "A contribution lost in transit cannot remain in a subset or be replaced by funding");
+        } else if (land) {
+            expect(sec.land_own_strength == 127 && p > 127 + 28,
+                   "Coordination improves readiness without adding a member");
+        } else {
+            const bool enabled = CandidateDecision::built && seat == 0;
+            expect(sec.land_own_strength == (enabled ? 0 : 28) && p == 155,
+                   "A funded static formation does not confer mobile eligibility");
+            expect(sec.order_naval_barrier == enabled, "The policy must consume the corrected eligibility");
+        }
+    };
+    for (const bool swap : {false, true}) {
+        run(0, false, false, 62, swap, 0);
+        run(1, false, false, 62, swap, 0);
+        if (CandidateDecision::built) {
+            run(0, true, true, 62, swap, 0);
+            run(0, true, true, 62, swap, 19);
+            run(0, false, true, 55, swap, 0);
+        }
+    }
+}
+
 void test_friendly_reserve_accounting(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(24, 6, {24, 44});
@@ -4182,6 +4256,7 @@ int main(int argc, char** argv) {
         run("test_funded_support", test_funded_support);
         run("test_primary_site_observations", test_primary_site_observations);
         run("test_retarget_site_prior", test_retarget_site_prior);
+        run("test_capacity_by_membership", test_capacity_by_membership);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);
         std::cout << "All theater belief, SO-ISMCTS, active recon, symmetry, v26 & wave6 tests passed.\n";

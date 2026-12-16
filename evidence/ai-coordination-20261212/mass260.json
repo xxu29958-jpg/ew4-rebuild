@@ -1,0 +1,3895 @@
+{
+ "balance": {
+  "audit": {
+   "comparison": {
+    "cuts": 456,
+    "new_paid": 40425,
+    "old_paid": 40425
+   },
+   "difference": [],
+   "new": [
+    {
+     "all_full": 4364,
+     "beyond": 0,
+     "capability": 0,
+     "count": 12202,
+     "difference": 30640,
+     "equipment": 0,
+     "excluded": 76,
+     "flag": 303,
+     "health": 5769,
+     "health_full": 1571,
+     "health_solo_source": 3667,
+     "land_more": 0,
+     "late": 7250,
+     "ledger": 0,
+     "lines": 57409,
+     "moved_lines": 12294,
+     "paid_empty": 172,
+     "plans": 15237,
+     "same_s": 1523,
+     "siege": 0,
+     "supply": 828,
+     "tagged": 212,
+     "transfer": 20551,
+     "typed": 721
+    },
+    {
+     "all_full": 790,
+     "beyond": 0,
+     "capability": 0,
+     "count": 3194,
+     "difference": 9367,
+     "equipment": 0,
+     "excluded": 26,
+     "flag": 133,
+     "health": 1522,
+     "health_full": 337,
+     "health_solo_source": 884,
+     "land_more": 0,
+     "late": 2311,
+     "ledger": 0,
+     "lines": 17759,
+     "moved_lines": 3243,
+     "paid_empty": 34,
+     "plans": 4329,
+     "same_s": 443,
+     "siege": 0,
+     "supply": 302,
+     "tagged": 81,
+     "transfer": 3977,
+     "typed": 267
+    },
+    {
+     "all_full": 175,
+     "beyond": 0,
+     "capability": 0,
+     "count": 313,
+     "difference": 451,
+     "equipment": 0,
+     "excluded": 3,
+     "flag": 20,
+     "health": 186,
+     "health_full": 109,
+     "health_solo_source": 165,
+     "land_more": 0,
+     "late": 263,
+     "ledger": 0,
+     "lines": 456,
+     "moved_lines": 316,
+     "paid_empty": 7,
+     "plans": 456,
+     "same_s": 111,
+     "siege": 0,
+     "supply": 45,
+     "tagged": 20,
+     "transfer": 316,
+     "typed": 65
+    }
+   ],
+   "old": [
+    {
+     "all_full": 4364,
+     "beyond": 148,
+     "capability": 172,
+     "count": 12202,
+     "difference": 30640,
+     "equipment": 0,
+     "excluded": 76,
+     "flag": 303,
+     "health": 5769,
+     "health_full": 1571,
+     "health_solo_source": 3667,
+     "land_more": 149,
+     "late": 7250,
+     "ledger": 30640,
+     "lines": 57409,
+     "moved_lines": 12294,
+     "paid_empty": 172,
+     "plans": 15237,
+     "same_s": 1523,
+     "siege": 0,
+     "supply": 828,
+     "tagged": 212,
+     "transfer": 20551,
+     "typed": 721
+    },
+    {
+     "all_full": 790,
+     "beyond": 41,
+     "capability": 34,
+     "count": 3194,
+     "difference": 9367,
+     "equipment": 0,
+     "excluded": 26,
+     "flag": 133,
+     "health": 1522,
+     "health_full": 337,
+     "health_solo_source": 884,
+     "land_more": 42,
+     "late": 2311,
+     "ledger": 9367,
+     "lines": 17759,
+     "moved_lines": 3243,
+     "paid_empty": 34,
+     "plans": 4329,
+     "same_s": 443,
+     "siege": 0,
+     "supply": 302,
+     "tagged": 81,
+     "transfer": 3977,
+     "typed": 267
+    },
+    {
+     "all_full": 175,
+     "beyond": 16,
+     "capability": 7,
+     "count": 313,
+     "difference": 451,
+     "equipment": 0,
+     "excluded": 3,
+     "flag": 20,
+     "health": 186,
+     "health_full": 109,
+     "health_solo_source": 165,
+     "land_more": 17,
+     "late": 263,
+     "ledger": 451,
+     "lines": 456,
+     "moved_lines": 316,
+     "paid_empty": 7,
+     "plans": 456,
+     "same_s": 111,
+     "siege": 0,
+     "supply": 45,
+     "tagged": 20,
+     "transfer": 316,
+     "typed": 65
+    }
+   ],
+   "traces": [
+    {
+     "code": 0,
+     "logs": "d17a3ac06d7c6e2135261092448ffb81912858cc690312fa74997a2e669e821d",
+     "ns": 46281000000,
+     "peak": 89669632,
+     "sha": "1e26fa63028c8f1c7e2fa24522d5902bb39ae81d650f0e63e5333a320075ea75",
+     "stderr": 15
+    },
+    {
+     "code": 0,
+     "logs": "775a42f317a79b9780c9024ba6b7a228d06bc2c2cff4f102e208d65e04429b86",
+     "ns": 45421000000,
+     "peak": 92442624,
+     "sha": "61b66c916f78b0cb9e273083bfcace78eda622bcea8a51e389842885a5ed14e3",
+     "stderr": 15
+    }
+   ]
+  },
+  "core": {
+   "comparison": {
+    "cuts": 64,
+    "new_paid": 4999,
+    "old_paid": 4999
+   },
+   "difference": [],
+   "new": [
+    {
+     "all_full": 0,
+     "beyond": 0,
+     "capability": 0,
+     "count": 6,
+     "difference": 3013,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 0,
+     "health": 3,
+     "health_full": 0,
+     "health_solo_source": 0,
+     "land_more": 0,
+     "late": 6,
+     "ledger": 0,
+     "lines": 3974,
+     "moved_lines": 6,
+     "paid_empty": 33,
+     "plans": 3199,
+     "same_s": 6,
+     "siege": 0,
+     "supply": 0,
+     "tagged": 0,
+     "transfer": 6,
+     "typed": 6
+    },
+    {
+     "all_full": 0,
+     "beyond": 0,
+     "capability": 0,
+     "count": 2,
+     "difference": 208,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 0,
+     "health": 1,
+     "health_full": 0,
+     "health_solo_source": 0,
+     "land_more": 0,
+     "late": 2,
+     "ledger": 0,
+     "lines": 268,
+     "moved_lines": 2,
+     "paid_empty": 2,
+     "plans": 212,
+     "same_s": 2,
+     "siege": 0,
+     "supply": 0,
+     "tagged": 0,
+     "transfer": 2,
+     "typed": 2
+    },
+    {
+     "all_full": 0,
+     "beyond": 0,
+     "capability": 0,
+     "count": 1,
+     "difference": 60,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 0,
+     "health": 1,
+     "health_full": 0,
+     "health_solo_source": 0,
+     "land_more": 0,
+     "late": 1,
+     "ledger": 0,
+     "lines": 64,
+     "moved_lines": 1,
+     "paid_empty": 1,
+     "plans": 64,
+     "same_s": 1,
+     "siege": 0,
+     "supply": 0,
+     "tagged": 0,
+     "transfer": 1,
+     "typed": 1
+    }
+   ],
+   "old": [
+    {
+     "all_full": 0,
+     "beyond": 3,
+     "capability": 33,
+     "count": 6,
+     "difference": 3013,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 0,
+     "health": 3,
+     "health_full": 0,
+     "health_solo_source": 0,
+     "land_more": 3,
+     "late": 6,
+     "ledger": 3013,
+     "lines": 3974,
+     "moved_lines": 6,
+     "paid_empty": 33,
+     "plans": 3199,
+     "same_s": 6,
+     "siege": 0,
+     "supply": 0,
+     "tagged": 0,
+     "transfer": 6,
+     "typed": 6
+    },
+    {
+     "all_full": 0,
+     "beyond": 1,
+     "capability": 2,
+     "count": 2,
+     "difference": 208,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 0,
+     "health": 1,
+     "health_full": 0,
+     "health_solo_source": 0,
+     "land_more": 1,
+     "late": 2,
+     "ledger": 208,
+     "lines": 268,
+     "moved_lines": 2,
+     "paid_empty": 2,
+     "plans": 212,
+     "same_s": 2,
+     "siege": 0,
+     "supply": 0,
+     "tagged": 0,
+     "transfer": 2,
+     "typed": 2
+    },
+    {
+     "all_full": 0,
+     "beyond": 1,
+     "capability": 1,
+     "count": 1,
+     "difference": 60,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 0,
+     "health": 1,
+     "health_full": 0,
+     "health_solo_source": 0,
+     "land_more": 1,
+     "late": 1,
+     "ledger": 60,
+     "lines": 64,
+     "moved_lines": 1,
+     "paid_empty": 1,
+     "plans": 64,
+     "same_s": 1,
+     "siege": 0,
+     "supply": 0,
+     "tagged": 0,
+     "transfer": 1,
+     "typed": 1
+    }
+   ],
+   "traces": [
+    {
+     "code": 0,
+     "logs": "fbd151c3ace89670e30e2837d1bd8586da4d131ec8027c2f54e6a914a325e53e",
+     "ns": 7109000000,
+     "peak": 90857472,
+     "sha": "a00403e24bb9ee34a7c83ec57b95ac049c2c6af659ce44600c650c22f7494378",
+     "stderr": 15
+    },
+    {
+     "code": 0,
+     "logs": "65b4e1f40cf073cf8e04190c1c8a0b125fc7f731a53818398aa30a9ac534d691",
+     "ns": 8485000000,
+     "peak": 90791936,
+     "sha": "96e236964c23f51139e99d3881abf749969374d5b1d6a890e02766f735ad1ecb",
+     "stderr": 15
+    }
+   ]
+  },
+  "fresh": {
+   "comparison": {
+    "cuts": 195,
+    "new_paid": 17004,
+    "old_paid": 17004
+   },
+   "difference": [],
+   "new": [
+    {
+     "all_full": 3566,
+     "beyond": 0,
+     "capability": 0,
+     "count": 4921,
+     "difference": 16508,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 316,
+     "health": 1118,
+     "health_full": 408,
+     "health_solo_source": 841,
+     "land_more": 0,
+     "late": 1130,
+     "ledger": 0,
+     "lines": 26082,
+     "moved_lines": 4924,
+     "paid_empty": 42,
+     "plans": 7876,
+     "same_s": 276,
+     "siege": 0,
+     "supply": 437,
+     "tagged": 250,
+     "transfer": 6830,
+     "typed": 73
+    },
+    {
+     "all_full": 386,
+     "beyond": 0,
+     "capability": 0,
+     "count": 566,
+     "difference": 2381,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 34,
+     "health": 152,
+     "health_full": 57,
+     "health_solo_source": 105,
+     "land_more": 0,
+     "late": 187,
+     "ledger": 0,
+     "lines": 3668,
+     "moved_lines": 567,
+     "paid_empty": 12,
+     "plans": 1031,
+     "same_s": 39,
+     "siege": 0,
+     "supply": 61,
+     "tagged": 26,
+     "transfer": 688,
+     "typed": 7
+    },
+    {
+     "all_full": 45,
+     "beyond": 0,
+     "capability": 0,
+     "count": 53,
+     "difference": 192,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 4,
+     "health": 23,
+     "health_full": 20,
+     "health_solo_source": 18,
+     "land_more": 0,
+     "late": 32,
+     "ledger": 0,
+     "lines": 195,
+     "moved_lines": 53,
+     "paid_empty": 2,
+     "plans": 195,
+     "same_s": 17,
+     "siege": 0,
+     "supply": 8,
+     "tagged": 4,
+     "transfer": 53,
+     "typed": 7
+    }
+   ],
+   "old": [
+    {
+     "all_full": 3566,
+     "beyond": 2,
+     "capability": 42,
+     "count": 4921,
+     "difference": 16508,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 316,
+     "health": 1118,
+     "health_full": 408,
+     "health_solo_source": 841,
+     "land_more": 2,
+     "late": 1130,
+     "ledger": 16508,
+     "lines": 26082,
+     "moved_lines": 4924,
+     "paid_empty": 42,
+     "plans": 7876,
+     "same_s": 276,
+     "siege": 0,
+     "supply": 437,
+     "tagged": 250,
+     "transfer": 6830,
+     "typed": 73
+    },
+    {
+     "all_full": 386,
+     "beyond": 2,
+     "capability": 12,
+     "count": 566,
+     "difference": 2381,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 34,
+     "health": 152,
+     "health_full": 57,
+     "health_solo_source": 105,
+     "land_more": 2,
+     "late": 187,
+     "ledger": 2381,
+     "lines": 3668,
+     "moved_lines": 567,
+     "paid_empty": 12,
+     "plans": 1031,
+     "same_s": 39,
+     "siege": 0,
+     "supply": 61,
+     "tagged": 26,
+     "transfer": 688,
+     "typed": 7
+    },
+    {
+     "all_full": 45,
+     "beyond": 2,
+     "capability": 2,
+     "count": 53,
+     "difference": 192,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 4,
+     "health": 23,
+     "health_full": 20,
+     "health_solo_source": 18,
+     "land_more": 2,
+     "late": 32,
+     "ledger": 192,
+     "lines": 195,
+     "moved_lines": 53,
+     "paid_empty": 2,
+     "plans": 195,
+     "same_s": 17,
+     "siege": 0,
+     "supply": 8,
+     "tagged": 4,
+     "transfer": 53,
+     "typed": 7
+    }
+   ],
+   "traces": [
+    {
+     "code": 0,
+     "logs": "15566b966fa64e71f854af68db972687a339e6cb4db7b81cfb0a4c21ceb5cfd0",
+     "ns": 19625000000,
+     "peak": 88158208,
+     "sha": "b80f9c9080338dae3f320dff4439c9667201c1a499f0601a3b60fc313d199636",
+     "stderr": 15
+    },
+    {
+     "code": 0,
+     "logs": "e2dee6dce96ee625374e8a0826e60d8bbddfb2dc22df15766d3c011c949b7c31",
+     "ns": 20688000000,
+     "peak": 89419776,
+     "sha": "72ab47cabfbd412012db631a5de546fa787d26bbec2f6110795d27d44b3d1080",
+     "stderr": 15
+    }
+   ]
+  },
+  "held": {
+   "comparison": {
+    "cuts": 102,
+    "new_paid": 9703,
+    "old_paid": 9703
+   },
+   "difference": [],
+   "new": [
+    {
+     "all_full": 114,
+     "beyond": 0,
+     "capability": 0,
+     "count": 1049,
+     "difference": 7117,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 32,
+     "health": 705,
+     "health_full": 64,
+     "health_solo_source": 383,
+     "land_more": 0,
+     "late": 1078,
+     "ledger": 0,
+     "lines": 12107,
+     "moved_lines": 1052,
+     "paid_empty": 0,
+     "plans": 2180,
+     "same_s": 222,
+     "siege": 0,
+     "supply": 123,
+     "tagged": 16,
+     "transfer": 1221,
+     "typed": 165
+    },
+    {
+     "all_full": 55,
+     "beyond": 0,
+     "capability": 0,
+     "count": 704,
+     "difference": 3655,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 24,
+     "health": 474,
+     "health_full": 31,
+     "health_solo_source": 253,
+     "land_more": 0,
+     "late": 805,
+     "ledger": 0,
+     "lines": 6222,
+     "moved_lines": 707,
+     "paid_empty": 0,
+     "plans": 1101,
+     "same_s": 152,
+     "siege": 0,
+     "supply": 70,
+     "tagged": 12,
+     "transfer": 907,
+     "typed": 120
+    },
+    {
+     "all_full": 19,
+     "beyond": 0,
+     "capability": 0,
+     "count": 65,
+     "difference": 102,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 4,
+     "health": 55,
+     "health_full": 13,
+     "health_solo_source": 52,
+     "land_more": 0,
+     "late": 55,
+     "ledger": 0,
+     "lines": 102,
+     "moved_lines": 65,
+     "paid_empty": 0,
+     "plans": 102,
+     "same_s": 22,
+     "siege": 0,
+     "supply": 17,
+     "tagged": 4,
+     "transfer": 65,
+     "typed": 11
+    }
+   ],
+   "old": [
+    {
+     "all_full": 114,
+     "beyond": 48,
+     "capability": 0,
+     "count": 1049,
+     "difference": 7117,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 32,
+     "health": 705,
+     "health_full": 64,
+     "health_solo_source": 383,
+     "land_more": 48,
+     "late": 1078,
+     "ledger": 7117,
+     "lines": 12107,
+     "moved_lines": 1052,
+     "paid_empty": 0,
+     "plans": 2180,
+     "same_s": 222,
+     "siege": 0,
+     "supply": 123,
+     "tagged": 16,
+     "transfer": 1221,
+     "typed": 165
+    },
+    {
+     "all_full": 55,
+     "beyond": 33,
+     "capability": 0,
+     "count": 704,
+     "difference": 3655,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 24,
+     "health": 474,
+     "health_full": 31,
+     "health_solo_source": 253,
+     "land_more": 33,
+     "late": 805,
+     "ledger": 3655,
+     "lines": 6222,
+     "moved_lines": 707,
+     "paid_empty": 0,
+     "plans": 1101,
+     "same_s": 152,
+     "siege": 0,
+     "supply": 70,
+     "tagged": 12,
+     "transfer": 907,
+     "typed": 120
+    },
+    {
+     "all_full": 19,
+     "beyond": 9,
+     "capability": 0,
+     "count": 65,
+     "difference": 102,
+     "equipment": 0,
+     "excluded": 0,
+     "flag": 4,
+     "health": 55,
+     "health_full": 13,
+     "health_solo_source": 52,
+     "land_more": 9,
+     "late": 55,
+     "ledger": 102,
+     "lines": 102,
+     "moved_lines": 65,
+     "paid_empty": 0,
+     "plans": 102,
+     "same_s": 22,
+     "siege": 0,
+     "supply": 17,
+     "tagged": 4,
+     "transfer": 65,
+     "typed": 11
+    }
+   ],
+   "traces": [
+    {
+     "code": 0,
+     "logs": "eb4f35354f09004b07588cc131c63ff5dbd7c981f7f75a662fca480999c551c8",
+     "ns": 11250000000,
+     "peak": 78331904,
+     "sha": "c0acbd3787796bc03330ec27d4c099b52ded334bbf052e988dde62da237dea73",
+     "stderr": 15
+    },
+    {
+     "code": 0,
+     "logs": "23ce619304b3c28ba64f12ce16a5c6624925c2b0cabd0c8e4ed69d5d5e236251",
+     "ns": 13765000000,
+     "peak": 79085568,
+     "sha": "f6f14a2afd440ffee0b28d21b120bc166062d6577966b728c1345b3aacbfda41",
+     "stderr": 15
+    }
+   ]
+  }
+ },
+ "bills": {
+  "cohort-cases.json": {
+   "code": 0,
+   "ns": 1906000000,
+   "peak": 26181632,
+   "sha": "63b423a90f1dee8b3fe4ce87b900550b82e2d16cbc6f77ac759fda0eee4c25ff",
+   "stderr": 0
+  },
+  "cohort-conditional.json": {
+   "code": 0,
+   "ns": 469000000,
+   "peak": 19775488,
+   "sha": "7878bd6c63f34dc9b6a89c3bde4568659a3f64eadd34ab21b1603d3c7150178d",
+   "stderr": 0
+  },
+  "member.res": {
+   "code": 0,
+   "ns": 672000000,
+   "peak": 5718016,
+   "sha": "37e29be528f4853e8620d9414851dea42f8a8de00f96735e6b6e201a7f90f1e5",
+   "stderr": 0
+  }
+ },
+ "conditional": {
+  "bounded_empty": 430,
+  "bounded_reachable_pairs": 4441,
+  "cases": 1024,
+  "fixed_infeasible": 172,
+  "information_improves": 302,
+  "mean_mismatch": 1022,
+  "oracle_gap": 560,
+  "oracle_reverses": 190,
+  "partial_infeasible": 169,
+  "peak_worlds": 64,
+  "probe_checks": 4641,
+  "quantized_constant": 15,
+  "quantized_ties": 817,
+  "sign_unknown": 269,
+  "subset_checks": 4641,
+  "tie_keep_safe": 16,
+  "whole_holes": 172,
+  "whole_infeasible": 288,
+  "whole_loose": 383,
+  "worlds": 21972
+ },
+ "control": {
+  "delivery": {
+   "attempted": 16871,
+   "cases": 512,
+   "columns": 130900,
+   "eligible_change": 2680,
+   "empty": 1309,
+   "invalid_batches": 951,
+   "moved": 5932,
+   "objects": 8614,
+   "periods": 2041,
+   "reprice": 2323,
+   "updates": 8830,
+   "valid_batches": 1090
+  },
+  "general": {
+   "attempted": 101949,
+   "cases": 4096,
+   "columns": 371196,
+   "eligible_change": 9634,
+   "empty": 2006,
+   "invalid_batches": 2052,
+   "moved": 36880,
+   "objects": 198537,
+   "periods": 4096,
+   "reprice": 12152,
+   "updates": 50812,
+   "valid_batches": 2044
+  },
+  "sha": [
+   "465c9cdfa963278ff3919988c6295fa7a31502a1ac880017f66ac207c72245b0",
+   "83c99011d26b9aaea330a2e296b739cf61c2c6ba6574af3244692e4f5ccbfcb2"
+  ]
+ },
+ "experiment": {
+  "additional": {
+   "joint": {
+    "actor": 19,
+    "difference": [
+     1,
+     [
+      1,
+      19,
+      14553,
+      14552,
+      -1,
+      0
+     ],
+     [
+      1,
+      19,
+      14985,
+      14552,
+      -1,
+      0
+     ]
+    ],
+    "log": [
+     {
+      "advisor": "1815",
+      "bill": {
+       "code": 0,
+       "ns": 26656000000,
+       "peak": 61861888,
+       "sha": "0bfebf61911841e88b7ff6d81cd6e03963e9feff1112645e198a5e4c9a758033",
+       "stderr": 0
+      },
+      "commands": "b5689e89935a187fc99184d9d4504cbc75e5035188b966d70f6b0ce92e04e07c",
+      "contacts": {
+       "0": {
+        "paid": 95,
+        "peer": 0,
+        "responses": 3
+       },
+       "26": {
+        "actions": 6,
+        "paid": 232,
+        "peer": 163,
+        "responses": 9
+       }
+      },
+      "domination": 0,
+      "exchange": "93b9cd8211268c9d7d81111331e1cb73f0a1d42a9ed64df7a95d9927577eee0d",
+      "final": "15afc643a4251fc68addd7a149efb522489b9db5991dd3aa66bb4c54e48c562c",
+      "first": [
+       1,
+       6,
+       19,
+       4,
+       96,
+       8123655084404990193,
+       0
+      ],
+      "initial": "12fe2d328572898b6edda164b6f02cdba326d103f78b9dd2aa18ef5cb982137a",
+      "nodes": 22569,
+      "opening": [],
+      "reviews": 237,
+      "round": 14,
+      "seat": 2,
+      "seed": "1815",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          28,
+          26,
+          3052,
+          396,
+          160,
+          631
+         ],
+         [
+          28,
+          25,
+          3016,
+          752,
+          194,
+          571
+         ],
+         [
+          28,
+          32,
+          3408,
+          721,
+          118,
+          639
+         ],
+         [
+          33,
+          39,
+          3836,
+          783,
+          122,
+          748
+         ]
+        ]
+       },
+       "19": {
+        "country": "mar",
+        "cuts": [
+         [
+          6,
+          5,
+          294,
+          69,
+          66,
+          267
+         ],
+         [
+          5,
+          4,
+          252,
+          69,
+          62,
+          267
+         ],
+         [
+          5,
+          5,
+          281,
+          56,
+          60,
+          282
+         ],
+         [
+          3,
+          5,
+          226,
+          119,
+          64,
+          242
+         ]
+        ]
+       },
+       "26": {
+        "country": "alg",
+        "cuts": [
+         [
+          7,
+          8,
+          642,
+          22,
+          64,
+          380
+         ],
+         [
+          8,
+          9,
+          634,
+          25,
+          67,
+          406
+         ],
+         [
+          8,
+          10,
+          679,
+          4,
+          76,
+          497
+         ],
+         [
+          10,
+          12,
+          869,
+          22,
+          99,
+          672
+         ]
+        ]
+       }
+      },
+      "steps": 9556,
+      "trajectory": "9cf999083a3d5d28991245e8b4420afb18f686552b78773f74d99b88b09d5a4c"
+     },
+     {
+      "advisor": "1815",
+      "bill": {
+       "code": 0,
+       "ns": 27531000000,
+       "peak": 63012864,
+       "sha": "8ce6064216252d45b2e31f360c7cdfbc5bdf66eec6a764a77f0deec49895e349",
+       "stderr": 0
+      },
+      "commands": "6084a6b6145fdece4cec645d754e98dcaef1e021ccb90de9cc6ca15a54fe7dfd",
+      "contacts": {
+       "0": {
+        "paid": 77,
+        "peer": 0,
+        "responses": 2
+       },
+       "26": {
+        "actions": 7,
+        "paid": 329,
+        "peer": 171,
+        "responses": 17
+       }
+      },
+      "domination": 0,
+      "exchange": "0efcc0bc811ce60fbc616630c10486bd4538f66a8b4f569399c1140138f22e15",
+      "final": "f8c9cac88f0199b35af092d947202a76a07ac2e028a375a73bedbf3cd8ace094",
+      "first": [
+       1,
+       6,
+       19,
+       2,
+       94,
+       8123655084404990193,
+       1
+      ],
+      "initial": "12fe2d328572898b6edda164b6f02cdba326d103f78b9dd2aa18ef5cb982137a",
+      "nodes": 22562,
+      "opening": [
+       [
+        4,
+        120,
+        14337,
+        147,
+        10,
+        28
+       ]
+      ],
+      "reviews": 237,
+      "round": 14,
+      "seat": 2,
+      "seed": "1815",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          28,
+          26,
+          3052,
+          396,
+          160,
+          631
+         ],
+         [
+          28,
+          25,
+          3034,
+          753,
+          194,
+          571
+         ],
+         [
+          29,
+          33,
+          3442,
+          721,
+          109,
+          561
+         ],
+         [
+          33,
+          43,
+          4189,
+          722,
+          116,
+          776
+         ]
+        ]
+       },
+       "19": {
+        "country": "mar",
+        "cuts": [
+         [
+          6,
+          5,
+          294,
+          69,
+          66,
+          267
+         ],
+         [
+          5,
+          4,
+          229,
+          69,
+          64,
+          267
+         ],
+         [
+          5,
+          3,
+          174,
+          119,
+          68,
+          308
+         ],
+         [
+          2,
+          2,
+          139,
+          152,
+          20,
+          308
+         ]
+        ]
+       },
+       "26": {
+        "country": "alg",
+        "cuts": [
+         [
+          7,
+          8,
+          642,
+          22,
+          64,
+          380
+         ],
+         [
+          8,
+          9,
+          646,
+          25,
+          65,
+          406
+         ],
+         [
+          8,
+          11,
+          673,
+          14,
+          86,
+          525
+         ],
+         [
+          11,
+          11,
+          732,
+          43,
+          88,
+          808
+         ]
+        ]
+       }
+      },
+      "steps": 9745,
+      "trajectory": "4fa0bbc24a9bc1a7a84e83a24f5a2271408f79703c1ef2438e5bc53ffb581d5e"
+     }
+    ],
+    "round": 6,
+    "saved": "12fe2d328572898b6edda164b6f02cdba326d103f78b9dd2aa18ef5cb982137a"
+   },
+   "ratio": {
+    "actor": 29,
+    "difference": [
+     2,
+     [
+      4,
+      29,
+      7871,
+      7871,
+      41,
+      0
+     ],
+     [
+      4,
+      29,
+      10043,
+      10043,
+      17,
+      0
+     ]
+    ],
+    "log": [
+     {
+      "advisor": "638475244",
+      "bill": {
+       "code": 0,
+       "ns": 30766000000,
+       "peak": 64270336,
+       "sha": "caed350721ba382f84119e763de57036f7e467f4c5bf4f4a552c15c7b752edfe",
+       "stderr": 0
+      },
+      "commands": "1b3d948ca6ef34bb9df9f6186ec8931071cb18cf400ff59923fd78e9c8608f4d",
+      "contacts": {
+       "0": {
+        "actions": 15,
+        "paid": 261,
+        "peer": 240,
+        "responses": 9
+       }
+      },
+      "domination": 1,
+      "exchange": "27b7f3470eadb7bd67cdba96f52fafed4237a46083ad71a63fe1964726b97b5d",
+      "final": "20163501c47dcd6c9078c165560bca0d3592b05efcb96b709725b1ed1b8c784a",
+      "first": [
+       1,
+       49,
+       29,
+       5,
+       23,
+       16737236513824786624,
+       0
+      ],
+      "initial": "5298f1f22ad0cbcdb9f2e0a1207a3db41ec52ab295656e146b9ce955976eddff",
+      "nodes": 13028,
+      "opening": [
+       [
+        19,
+        1219,
+        7661,
+        958,
+        11,
+        12
+       ]
+      ],
+      "reviews": 227,
+      "round": 57,
+      "seat": 0,
+      "seed": "638475244",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          13,
+          17,
+          1359,
+          3067,
+          57,
+          655
+         ],
+         [
+          13,
+          17,
+          1347,
+          3185,
+          70,
+          518
+         ],
+         [
+          8,
+          16,
+          939,
+          3051,
+          58,
+          138
+         ],
+         [
+          1,
+          1,
+          123,
+          3104,
+          76,
+          0
+         ]
+        ]
+       },
+       "29": {
+        "country": "pap",
+        "cuts": [
+         [
+          8,
+          28,
+          2088,
+          168,
+          79,
+          181
+         ],
+         [
+          8,
+          28,
+          2089,
+          28,
+          68,
+          231
+         ],
+         [
+          8,
+          30,
+          2131,
+          57,
+          85,
+          278
+         ],
+         [
+          8,
+          33,
+          2325,
+          63,
+          113,
+          298
+         ]
+        ]
+       }
+      },
+      "steps": 13105,
+      "trajectory": "da376f336e358634777f5484f78053ceb3de6bd503b4e05e667ff2224e2a9e7b"
+     },
+     {
+      "advisor": "638475244",
+      "bill": {
+       "code": 0,
+       "ns": 30375000000,
+       "peak": 63639552,
+       "sha": "35e9c6ec3dab27e53c262b4fa083c75125a61cb96be4540aa6f2f9f5e9f529bc",
+       "stderr": 0
+      },
+      "commands": "da815da609d44708e4d74bf6c3cafd7c32911be002434a29719bfd18875bbabd",
+      "contacts": {
+       "0": {
+        "actions": 17,
+        "paid": 281,
+        "peer": 320,
+        "responses": 10
+       }
+      },
+      "domination": 1,
+      "exchange": "bce7d25bef17244c284f48a3c2531506d74da2e32e4f1a219b3b8885265cb835",
+      "final": "f814ecbc421d84ff4119abbc00beab9f8423fc7817692870924b3c4809f97224",
+      "first": [
+       1,
+       49,
+       29,
+       2,
+       23,
+       16737236513824786624,
+       1
+      ],
+      "initial": "5298f1f22ad0cbcdb9f2e0a1207a3db41ec52ab295656e146b9ce955976eddff",
+      "nodes": 13884,
+      "opening": [
+       [
+        30,
+        935,
+        6792,
+        1393,
+        15,
+        11
+       ]
+      ],
+      "reviews": 227,
+      "round": 57,
+      "seat": 0,
+      "seed": "638475244",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          13,
+          17,
+          1359,
+          3067,
+          57,
+          655
+         ],
+         [
+          13,
+          17,
+          1348,
+          3185,
+          70,
+          518
+         ],
+         [
+          6,
+          14,
+          1001,
+          3153,
+          66,
+          169
+         ],
+         [
+          3,
+          5,
+          171,
+          3210,
+          91,
+          0
+         ]
+        ]
+       },
+       "29": {
+        "country": "pap",
+        "cuts": [
+         [
+          8,
+          28,
+          2088,
+          168,
+          79,
+          181
+         ],
+         [
+          8,
+          29,
+          2159,
+          38,
+          61,
+          231
+         ],
+         [
+          8,
+          29,
+          2155,
+          67,
+          83,
+          264
+         ],
+         [
+          8,
+          28,
+          2102,
+          35,
+          53,
+          253
+         ]
+        ]
+       }
+      },
+      "steps": 13112,
+      "trajectory": "fc0bd114b9b3332df5b0cbb9e7edb6280aa6f30456000b61e42e93c93b7895d7"
+     }
+    ],
+    "round": 49,
+    "saved": "5298f1f22ad0cbcdb9f2e0a1207a3db41ec52ab295656e146b9ce955976eddff"
+   }
+  },
+  "condition": {
+   "account": {
+    "code": 0,
+    "logs": "ee14e6a843f3e33a9e26cb3dad516329fa36cf464d9dcf469821176c59b2d08c",
+    "ns": 8422000000,
+    "peak": 76345344,
+    "sha": "f18798f4fedaa2fc9167e11d48a240d3d3c6c69512994f34bea21b8aece60aa6",
+    "stderr": 15
+   },
+   "changes": [
+    [
+     "v126",
+     "28",
+     3,
+     5,
+     95,
+     95,
+     false
+    ]
+   ],
+   "checks": {
+    "count": 2538,
+    "distinct": 731,
+    "health": 0,
+    "iso": 653,
+    "lines": 12279,
+    "openings": 2383,
+    "supply": 0
+   },
+   "summary": {
+    "choice": 1,
+    "deepen": 2,
+    "draws": 1,
+    "final": 2,
+    "planned": 1,
+    "plans": 45,
+    "prior": 5984,
+    "readout": 5984,
+    "settled": 1,
+    "total": 70,
+    "visits": 1
+   }
+  },
+  "coupling": {
+   "condition-joint": {
+    "choice": 2,
+    "deepen": 11,
+    "draws": 6,
+    "final": 11,
+    "nodes": 6,
+    "planned": 2,
+    "plans": 56,
+    "prior": 5984,
+    "readout": 5986,
+    "settled": 2,
+    "total": 70,
+    "visits": 3
+   },
+   "joint-supply": {
+    "choice": 4,
+    "deepen": 10,
+    "draws": 7,
+    "final": 10,
+    "nodes": 9,
+    "planned": 4,
+    "plans": 68,
+    "prior": 5986,
+    "readout": 5989,
+    "settled": 4,
+    "total": 70,
+    "visits": 3
+   },
+   "ratio-joint": {
+    "choice": 1,
+    "deepen": 2,
+    "draws": 2,
+    "final": 4,
+    "nodes": 3,
+    "planned": 1,
+    "plans": 46,
+    "prior": 23658,
+    "readout": 23657,
+    "settled": 1,
+    "total": 265,
+    "visits": 1
+   }
+  },
+  "joint": {
+   "account": {
+    "code": 0,
+    "logs": "e0055cab44cd9a07fb2adb5a7f24fac6a04b7c9ba58d243e7b479ac29bebf892",
+    "ns": 51875000000,
+    "peak": 77828096,
+    "sha": "cfaf58779f9de11779e3321cf003d6115e4509a56019e2badb47ac4f15545c8d",
+    "stderr": 15
+   },
+   "changes": [
+    [
+     "h0-11_1",
+     "29",
+     8,
+     9,
+     96,
+     96,
+     false
+    ],
+    [
+     "h0-14_8",
+     "29",
+     8,
+     4,
+     95,
+     95,
+     false
+    ],
+    [
+     "h305_0",
+     "29",
+     8,
+     4,
+     96,
+     95,
+     false
+    ],
+    [
+     "h305_19",
+     "29",
+     4,
+     2,
+     96,
+     94,
+     true
+    ],
+    [
+     "h305_31",
+     "29",
+     4,
+     7,
+     96,
+     96,
+     false
+    ],
+    [
+     "pcycle2step142",
+     "29",
+     1,
+     2,
+     94,
+     94,
+     false
+    ],
+    [
+     "pcycle2step193",
+     "29",
+     6,
+     0,
+     96,
+     81,
+     false
+    ],
+    [
+     "scycle2step187",
+     "29",
+     0,
+     5,
+     80,
+     96,
+     false
+    ],
+    [
+     "scycle2step211",
+     "29",
+     8,
+     1,
+     95,
+     95,
+     false
+    ],
+    [
+     "ng0027-2-176143643_23",
+     "29",
+     3,
+     2,
+     95,
+     95,
+     false
+    ],
+    [
+     "ng0027-2-176143643_19",
+     "29",
+     5,
+     9,
+     94,
+     94,
+     false
+    ],
+    [
+     "ng0033-2-151948370_19",
+     "29",
+     5,
+     9,
+     96,
+     96,
+     false
+    ],
+    [
+     "ng0025-0-2119981987_8",
+     "29",
+     1,
+     2,
+     95,
+     95,
+     false
+    ],
+    [
+     "ncycle2step219",
+     "29",
+     1,
+     8,
+     95,
+     95,
+     false
+    ]
+   ],
+   "checks": {
+    "count": 18227,
+    "distinct": 4225,
+    "health": 7582,
+    "iso": 655,
+    "lines": 65522,
+    "openings": 15063,
+    "supply": 0
+   },
+   "summary": {
+    "choice": 14,
+    "command": 1,
+    "deepen": 37,
+    "draws": 22,
+    "final": 43,
+    "nodes": 23,
+    "planned": 14,
+    "plans": 229,
+    "prior": 38351,
+    "readout": 38346,
+    "settled": 14,
+    "total": 435,
+    "visits": 19
+   }
+  },
+  "pairs": {
+   "h0-14_8": {
+    "actor": 8,
+    "difference": [
+     7,
+     [
+      1,
+      8,
+      21202,
+      21201,
+      -1,
+      0
+     ],
+     [
+      3,
+      8,
+      20984,
+      20983,
+      -1,
+      0
+     ]
+    ],
+    "log": [
+     {
+      "advisor": "638475244",
+      "bill": {
+       "code": 0,
+       "ns": 36187000000,
+       "peak": 64421888,
+       "sha": "70e4bd92de2f054b226ba0827aae7f5f96212a98b3eaa03b583dc9f1468a40a5",
+       "stderr": 0
+      },
+      "commands": "e29825d992df2fdae8cce28003215ef18cad2acca222c186ad3ed176becd1953",
+      "contacts": {
+       "1": {
+        "actions": 5,
+        "paid": 359,
+        "peer": 95,
+        "responses": 12
+       }
+      },
+      "domination": 1,
+      "exchange": "73f2a1498945b3747ef15ba34410016c9bcc850dc6aa5602158fc8a309feb9d5",
+      "final": "152355267019559538afd9a255919c0c9046dcf3c78000dc1f0c06803ff1697f",
+      "first": [
+       1,
+       49,
+       8,
+       8,
+       95,
+       9426526083503775236,
+       0
+      ],
+      "initial": "032bc61a683a8db479b8c6501a11180a62318e30c9bfa8dd5d85a05ec8f4c394",
+      "nodes": 19099,
+      "opening": [
+       [
+        33,
+        1254,
+        20983,
+        1056,
+        11,
+        5
+       ]
+      ],
+      "reviews": 240,
+      "round": 57,
+      "seat": 2,
+      "seed": "638475244",
+      "states": {
+       "1": {
+        "country": "gbr",
+        "cuts": [
+         [
+          29,
+          71,
+          6576,
+          9184,
+          5406,
+          1243
+         ],
+         [
+          29,
+          71,
+          6571,
+          9218,
+          5412,
+          1243
+         ],
+         [
+          29,
+          70,
+          6422,
+          9494,
+          6416,
+          1403
+         ],
+         [
+          32,
+          64,
+          6036,
+          9500,
+          7546,
+          1251
+         ]
+        ]
+       },
+       "8": {
+        "country": "usa",
+        "cuts": [
+         [
+          19,
+          44,
+          3382,
+          435,
+          414,
+          385
+         ],
+         [
+          19,
+          45,
+          3458,
+          199,
+          399,
+          435
+         ],
+         [
+          19,
+          45,
+          3517,
+          243,
+          403,
+          790
+         ],
+         [
+          19,
+          47,
+          3764,
+          601,
+          442,
+          768
+         ]
+        ]
+       }
+      },
+      "steps": 14788,
+      "trajectory": "22caf8dffa68ad1b693a2686a403eb434f6d1a7ebda74e971182322d4ad9c2f4"
+     },
+     {
+      "advisor": "638475244",
+      "bill": {
+       "code": 0,
+       "ns": 33594000000,
+       "peak": 64294912,
+       "sha": "ffdbb57a6dcf94be4ce1f1172fd1304c165ba3ab6f335b7add73521eada118f1",
+       "stderr": 0
+      },
+      "commands": "158086c359e4c32b48e008aba4aaa92b475490ecfe0e72ef4fa2148c92140c32",
+      "contacts": {
+       "1": {
+        "actions": 5,
+        "paid": 398,
+        "peer": 103,
+        "responses": 11
+       }
+      },
+      "domination": 1,
+      "exchange": "fb109c05f9de0eb7403de7e26a18754df5f090556a5246381f7ca4ef342f4a73",
+      "final": "2adc221486c67e3db2ff0a7dd5ed5523d83802268249015b67f49dabe7e1b192",
+      "first": [
+       1,
+       49,
+       8,
+       4,
+       95,
+       9426526083503775236,
+       1
+      ],
+      "initial": "032bc61a683a8db479b8c6501a11180a62318e30c9bfa8dd5d85a05ec8f4c394",
+      "nodes": 18525,
+      "opening": [
+       [
+        31,
+        1254,
+        20983,
+        1056,
+        11,
+        5
+       ]
+      ],
+      "reviews": 240,
+      "round": 57,
+      "seat": 2,
+      "seed": "638475244",
+      "states": {
+       "1": {
+        "country": "gbr",
+        "cuts": [
+         [
+          29,
+          71,
+          6576,
+          9184,
+          5406,
+          1243
+         ],
+         [
+          29,
+          71,
+          6571,
+          9218,
+          5412,
+          1243
+         ],
+         [
+          29,
+          69,
+          6372,
+          9753,
+          6303,
+          1403
+         ],
+         [
+          31,
+          64,
+          5878,
+          9394,
+          7675,
+          1333
+         ]
+        ]
+       },
+       "8": {
+        "country": "usa",
+        "cuts": [
+         [
+          19,
+          44,
+          3382,
+          435,
+          414,
+          385
+         ],
+         [
+          19,
+          45,
+          3454,
+          305,
+          398,
+          435
+         ],
+         [
+          19,
+          45,
+          3480,
+          144,
+          309,
+          784
+         ],
+         [
+          19,
+          47,
+          3708,
+          776,
+          397,
+          766
+         ]
+        ]
+       }
+      },
+      "steps": 14160,
+      "trajectory": "862dbb045a9a571d5d0d795224fdbd9f172784139b5669074bf649a01660d0c4"
+     }
+    ],
+    "round": 49,
+    "saved": "032bc61a683a8db479b8c6501a11180a62318e30c9bfa8dd5d85a05ec8f4c394"
+   },
+   "h305_0": {
+    "actor": 0,
+    "difference": [
+     5,
+     [
+      1,
+      0,
+      8520,
+      8737,
+      -1,
+      0
+     ],
+     [
+      1,
+      0,
+      8088,
+      8306,
+      -1,
+      0
+     ]
+    ],
+    "log": [
+     {
+      "advisor": "1815",
+      "bill": {
+       "code": 0,
+       "ns": 30343000000,
+       "peak": 63893504,
+       "sha": "0dbcfe9282beb794b7994a7c6c42496b2d8aaeaff22f2c1adc71dc6e7520446e",
+       "stderr": 0
+      },
+      "commands": "9833062362a30e15913a892324ea68a875c3f29923499faf779f9c63de28e5f6",
+      "contacts": {
+       "1": {
+        "actions": 5,
+        "paid": 36,
+        "peer": 129
+       },
+       "16": {
+        "paid": 40,
+        "peer": 0,
+        "responses": 2
+       },
+       "19": {
+        "actions": 4,
+        "paid": 1,
+        "peer": 141
+       },
+       "2": {
+        "actions": 10,
+        "paid": 61,
+        "peer": 296
+       },
+       "24": {
+        "actions": 22,
+        "paid": 493,
+        "peer": 431,
+        "responses": 15
+       },
+       "29": {
+        "actions": 1,
+        "paid": 5,
+        "peer": 12
+       },
+       "4": {
+        "actions": 2,
+        "paid": 32,
+        "peer": 63
+       }
+      },
+      "domination": 0,
+      "exchange": "79818bde3b01491dcc86d19c52444d25278686fbdd041d03f296639731c782b2",
+      "final": "a75759ef49c6775541271dbc86665912f545056c6fb1abaf19d7004b0220f4c9",
+      "first": [
+       1,
+       6,
+       0,
+       8,
+       96,
+       17999701101090836626,
+       0
+      ],
+      "initial": "094cb79dadd4924ed6075b84a9187d645ed1c29eeeb91b48679de03800e85351",
+      "nodes": 24387,
+      "opening": [
+       [
+        19,
+        244,
+        8955,
+        138,
+        9,
+        13
+       ],
+       [
+        48,
+        2,
+        6803,
+        42,
+        0,
+        24
+       ],
+       [
+        54,
+        7,
+        14551,
+        118,
+        1,
+        6
+       ],
+       [
+        65,
+        5,
+        7887,
+        298,
+        13,
+        24
+       ]
+      ],
+      "reviews": 256,
+      "round": 14,
+      "seat": 2,
+      "seed": "1815",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          27,
+          25,
+          2978,
+          656,
+          160,
+          381
+         ],
+         [
+          28,
+          26,
+          3014,
+          752,
+          194,
+          567
+         ],
+         [
+          29,
+          33,
+          3473,
+          664,
+          94,
+          525
+         ],
+         [
+          30,
+          36,
+          3745,
+          1138,
+          144,
+          622
+         ]
+        ]
+       },
+       "1": {
+        "country": "gbr",
+        "cuts": [
+         [
+          32,
+          20,
+          2043,
+          559,
+          274,
+          373
+         ],
+         [
+          31,
+          23,
+          2195,
+          569,
+          268,
+          451
+         ],
+         [
+          31,
+          31,
+          2441,
+          754,
+          233,
+          557
+         ],
+         [
+          27,
+          37,
+          2695,
+          733,
+          276,
+          672
+         ]
+        ]
+       },
+       "16": {
+        "country": "nap",
+        "cuts": [
+         [
+          8,
+          9,
+          840,
+          21,
+          54,
+          448
+         ],
+         [
+          8,
+          10,
+          936,
+          28,
+          66,
+          470
+         ],
+         [
+          8,
+          13,
+          1140,
+          27,
+          78,
+          494
+         ],
+         [
+          8,
+          16,
+          1462,
+          47,
+          107,
+          468
+         ]
+        ]
+       },
+       "19": {
+        "country": "mar",
+        "cuts": [
+         [
+          6,
+          6,
+          300,
+          33,
+          66,
+          248
+         ],
+         [
+          6,
+          5,
+          306,
+          69,
+          64,
+          267
+         ],
+         [
+          6,
+          5,
+          253,
+          62,
+          60,
+          331
+         ],
+         [
+          6,
+          5,
+          269,
+          81,
+          27,
+          418
+         ]
+        ]
+       },
+       "2": {
+        "country": "aus",
+        "cuts": [
+         [
+          21,
+          12,
+          1116,
+          149,
+          172,
+          411
+         ],
+         [
+          20,
+          13,
+          1184,
+          242,
+          196,
+          422
+         ],
+         [
+          19,
+          19,
+          1382,
+          247,
+          226,
+          425
+         ],
+         [
+          18,
+          20,
+          1455,
+          152,
+          311,
+          287
+         ]
+        ]
+       },
+       "24": {
+        "country": "pie",
+        "cuts": [
+         [
+          6,
+          9,
+          990,
+          17,
+          97,
+          242
+         ],
+         [
+          6,
+          9,
+          912,
+          48,
+          101,
+          227
+         ],
+         [
+          5,
+          10,
+          933,
+          14,
+          125,
+          207
+         ],
+         [
+          5,
+          11,
+          917,
+          1,
+          126,
+          150
+         ]
+        ]
+       },
+       "29": {
+        "country": "pap",
+        "cuts": [
+         [
+          7,
+          7,
+          417,
+          36,
+          47,
+          349
+         ],
+         [
+          7,
+          7,
+          462,
+          11,
+          29,
+          366
+         ],
+         [
+          8,
+          9,
+          592,
+          9,
+          24,
+          384
+         ],
+         [
+          6,
+          10,
+          726,
+          32,
+          18,
+          419
+         ]
+        ]
+       },
+       "4": {
+        "country": "rus",
+        "cuts": [
+         [
+          34,
+          17,
+          1882,
+          225,
+          191,
+          589
+         ],
+         [
+          35,
+          20,
+          2040,
+          198,
+          209,
+          579
+         ],
+         [
+          37,
+          29,
+          2606,
+          313,
+          220,
+          440
+         ],
+         [
+          40,
+          41,
+          3436,
+          227,
+          217,
+          455
+         ]
+        ]
+       }
+      },
+      "steps": 10541,
+      "trajectory": "b1d0741159cd1f5f4ea4d9bc6a391f911fe899058e2c4732795065c9ce95491e"
+     },
+     {
+      "advisor": "1815",
+      "bill": {
+       "code": 0,
+       "ns": 34266000000,
+       "peak": 63098880,
+       "sha": "e65a2c9144712db9f1521e673530ef858d98990e7c7df4b3e67120b24fd30847",
+       "stderr": 0
+      },
+      "commands": "07c5b38201ae5e7546a6c8981de97f5c58028ed6ccc2c5f4c4c855b25d1b4fa0",
+      "contacts": {
+       "1": {
+        "actions": 13,
+        "paid": 145,
+        "peer": 359,
+        "responses": 1
+       },
+       "16": {
+        "paid": 43,
+        "peer": 0,
+        "responses": 2
+       },
+       "19": {
+        "actions": 5,
+        "paid": 1,
+        "peer": 135
+       },
+       "2": {
+        "actions": 10,
+        "paid": 82,
+        "peer": 310
+       },
+       "23": {
+        "actions": 12,
+        "paid": 84,
+        "peer": 360,
+        "responses": 1
+       },
+       "24": {
+        "actions": 9,
+        "paid": 340,
+        "peer": 230,
+        "responses": 10
+       },
+       "4": {
+        "actions": 2,
+        "paid": 67,
+        "peer": 125,
+        "responses": 1
+       }
+      },
+      "domination": 0,
+      "exchange": "3309dc598d9d5daffb27df391f9188fe6889d686d6315584c707b6d9910fba71",
+      "final": "04c7a6d2bee89a88598d2ca9b18677cc2c231812e478babfde4441d319654550",
+      "first": [
+       1,
+       6,
+       0,
+       4,
+       95,
+       17999701101090836626,
+       1
+      ],
+      "initial": "094cb79dadd4924ed6075b84a9187d645ed1c29eeeb91b48679de03800e85351",
+      "nodes": 24369,
+      "opening": [
+       [
+        15,
+        244,
+        8955,
+        138,
+        9,
+        13
+       ],
+       [
+        47,
+        2,
+        6803,
+        42,
+        0,
+        24
+       ],
+       [
+        53,
+        7,
+        14551,
+        118,
+        1,
+        6
+       ],
+       [
+        64,
+        5,
+        7887,
+        298,
+        13,
+        24
+       ]
+      ],
+      "reviews": 256,
+      "round": 14,
+      "seat": 2,
+      "seed": "1815",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          27,
+          25,
+          2978,
+          656,
+          160,
+          381
+         ],
+         [
+          28,
+          25,
+          3034,
+          753,
+          194,
+          571
+         ],
+         [
+          30,
+          34,
+          3556,
+          797,
+          141,
+          575
+         ],
+         [
+          33,
+          44,
+          4169,
+          710,
+          170,
+          721
+         ]
+        ]
+       },
+       "1": {
+        "country": "gbr",
+        "cuts": [
+         [
+          32,
+          20,
+          2043,
+          559,
+          274,
+          373
+         ],
+         [
+          31,
+          23,
+          2200,
+          569,
+          268,
+          451
+         ],
+         [
+          32,
+          30,
+          2446,
+          654,
+          108,
+          549
+         ],
+         [
+          30,
+          38,
+          2820,
+          763,
+          162,
+          625
+         ]
+        ]
+       },
+       "16": {
+        "country": "nap",
+        "cuts": [
+         [
+          8,
+          9,
+          840,
+          21,
+          54,
+          448
+         ],
+         [
+          8,
+          10,
+          936,
+          28,
+          66,
+          470
+         ],
+         [
+          8,
+          13,
+          1158,
+          27,
+          80,
+          494
+         ],
+         [
+          8,
+          17,
+          1502,
+          37,
+          112,
+          464
+         ]
+        ]
+       },
+       "19": {
+        "country": "mar",
+        "cuts": [
+         [
+          6,
+          6,
+          300,
+          33,
+          66,
+          248
+         ],
+         [
+          6,
+          5,
+          306,
+          29,
+          64,
+          267
+         ],
+         [
+          6,
+          5,
+          297,
+          62,
+          60,
+          331
+         ],
+         [
+          6,
+          8,
+          476,
+          68,
+          65,
+          394
+         ]
+        ]
+       },
+       "2": {
+        "country": "aus",
+        "cuts": [
+         [
+          21,
+          12,
+          1116,
+          149,
+          172,
+          411
+         ],
+         [
+          20,
+          13,
+          1184,
+          242,
+          196,
+          422
+         ],
+         [
+          19,
+          18,
+          1510,
+          248,
+          269,
+          438
+         ],
+         [
+          18,
+          22,
+          1720,
+          226,
+          362,
+          361
+         ]
+        ]
+       },
+       "23": {
+        "country": "sax",
+        "cuts": [
+         [
+          5,
+          4,
+          240,
+          79,
+          106,
+          399
+         ],
+         [
+          5,
+          5,
+          300,
+          95,
+          130,
+          434
+         ],
+         [
+          5,
+          7,
+          376,
+          41,
+          193,
+          520
+         ],
+         [
+          4,
+          4,
+          171,
+          88,
+          192,
+          759
+         ]
+        ]
+       },
+       "24": {
+        "country": "pie",
+        "cuts": [
+         [
+          6,
+          9,
+          990,
+          17,
+          97,
+          242
+         ],
+         [
+          7,
+          9,
+          923,
+          48,
+          101,
+          227
+         ],
+         [
+          5,
+          11,
+          1073,
+          30,
+          105,
+          191
+         ],
+         [
+          5,
+          12,
+          1128,
+          13,
+          107,
+          100
+         ]
+        ]
+       },
+       "4": {
+        "country": "rus",
+        "cuts": [
+         [
+          34,
+          17,
+          1882,
+          225,
+          191,
+          589
+         ],
+         [
+          35,
+          20,
+          2040,
+          198,
+          209,
+          579
+         ],
+         [
+          35,
+          28,
+          2284,
+          259,
+          164,
+          462
+         ],
+         [
+          37,
+          38,
+          2959,
+          276,
+          179,
+          376
+         ]
+        ]
+       }
+      },
+      "steps": 10389,
+      "trajectory": "b8659be04173aff28d4a0c4e1db639b9be702c04e36a4430b58588b5bf24aa04"
+     }
+    ],
+    "round": 6,
+    "saved": "094cb79dadd4924ed6075b84a9187d645ed1c29eeeb91b48679de03800e85351"
+   },
+   "ncycle2step219": {
+    "actor": 12,
+    "difference": null,
+    "log": [
+     {
+      "advisor": "1815",
+      "bill": {
+       "code": 0,
+       "ns": 22859000000,
+       "peak": 62996480,
+       "sha": "9f017df13e269b4ea3f0c45d8fa539670db7e50c3c4da8e7f958ddcbfdf65935",
+       "stderr": 0
+      },
+      "commands": "8a6fb6a6e40e08c7da85dc705917523a79e30fbddd2c525d7eebdd666a084d6b",
+      "contacts": {
+       "1": {
+        "actions": 7,
+        "paid": 65,
+        "peer": 139
+       },
+       "27": {
+        "actions": 1,
+        "paid": 274,
+        "peer": 102,
+        "responses": 13
+       }
+      },
+      "domination": 0,
+      "exchange": "d0333ea8aaf17c3bf9efa8c55cd49815a39e474c148ea7f276cba4caa895fa42",
+      "final": "fa447e7536d2b36ec4e4ec44ec56152a6d1978c9db441636a60c79fbb3f125b9",
+      "first": [
+       1,
+       2,
+       12,
+       1,
+       95,
+       655602906622156637,
+       0
+      ],
+      "initial": "c9a47e5e84481c1755836f2a3f19fb153b813b488e6d3f524b387d0aef6c75ce",
+      "nodes": 23239,
+      "opening": [
+       [
+        14,
+        86,
+        21320,
+        92,
+        0,
+        21
+       ],
+       [
+        19,
+        88,
+        21320,
+        92,
+        6,
+        24
+       ],
+       [
+        21,
+        180,
+        21320,
+        92,
+        7,
+        17
+       ]
+      ],
+      "reviews": 244,
+      "round": 10,
+      "seat": 2,
+      "seed": "1815",
+      "states": {
+       "1": {
+        "country": "gbr",
+        "cuts": [
+         [
+          33,
+          16,
+          2083,
+          302,
+          167,
+          409
+         ],
+         [
+          32,
+          16,
+          2021,
+          302,
+          167,
+          409
+         ],
+         [
+          32,
+          22,
+          2166,
+          590,
+          254,
+          422
+         ],
+         [
+          31,
+          31,
+          2581,
+          672,
+          274,
+          579
+         ]
+        ]
+       },
+       "12": {
+        "country": "mhr",
+        "cuts": [
+         [
+          9,
+          7,
+          715,
+          138,
+          75,
+          364
+         ],
+         [
+          10,
+          8,
+          762,
+          78,
+          75,
+          364
+         ],
+         [
+          10,
+          11,
+          924,
+          50,
+          136,
+          393
+         ],
+         [
+          10,
+          12,
+          899,
+          71,
+          134,
+          533
+         ]
+        ]
+       },
+       "27": {
+        "country": "sik",
+        "cuts": [
+         [
+          5,
+          5,
+          505,
+          65,
+          65,
+          315
+         ],
+         [
+          5,
+          6,
+          565,
+          65,
+          75,
+          347
+         ],
+         [
+          5,
+          9,
+          712,
+          27,
+          90,
+          417
+         ],
+         [
+          7,
+          13,
+          922,
+          2,
+          112,
+          463
+         ]
+        ]
+       }
+      },
+      "steps": 7306,
+      "trajectory": "cc895dff040cd19699f1029a0fb8af54b9442bfe72c0756607364d3e82949786"
+     },
+     {
+      "advisor": "1815",
+      "bill": {
+       "code": 0,
+       "ns": 23390000000,
+       "peak": 63459328,
+       "sha": "6818ecdd21b6518fb0af6edb46bc5eb17eaedbd7ae2c0d4feb77206668d842c0",
+       "stderr": 0
+      },
+      "commands": "8a6fb6a6e40e08c7da85dc705917523a79e30fbddd2c525d7eebdd666a084d6b",
+      "contacts": {
+       "1": {
+        "actions": 7,
+        "paid": 65,
+        "peer": 139
+       },
+       "27": {
+        "actions": 1,
+        "paid": 274,
+        "peer": 102,
+        "responses": 13
+       }
+      },
+      "domination": 0,
+      "exchange": "d0333ea8aaf17c3bf9efa8c55cd49815a39e474c148ea7f276cba4caa895fa42",
+      "final": "fa447e7536d2b36ec4e4ec44ec56152a6d1978c9db441636a60c79fbb3f125b9",
+      "first": [
+       1,
+       2,
+       12,
+       8,
+       95,
+       655602906622156637,
+       1
+      ],
+      "initial": "c9a47e5e84481c1755836f2a3f19fb153b813b488e6d3f524b387d0aef6c75ce",
+      "nodes": 23239,
+      "opening": [
+       [
+        14,
+        86,
+        21320,
+        92,
+        0,
+        21
+       ],
+       [
+        19,
+        88,
+        21320,
+        92,
+        6,
+        24
+       ],
+       [
+        21,
+        180,
+        21320,
+        92,
+        7,
+        17
+       ]
+      ],
+      "reviews": 244,
+      "round": 10,
+      "seat": 2,
+      "seed": "1815",
+      "states": {
+       "1": {
+        "country": "gbr",
+        "cuts": [
+         [
+          33,
+          16,
+          2083,
+          302,
+          167,
+          409
+         ],
+         [
+          32,
+          16,
+          2021,
+          302,
+          167,
+          409
+         ],
+         [
+          32,
+          22,
+          2166,
+          590,
+          254,
+          422
+         ],
+         [
+          31,
+          31,
+          2581,
+          672,
+          274,
+          579
+         ]
+        ]
+       },
+       "12": {
+        "country": "mhr",
+        "cuts": [
+         [
+          9,
+          7,
+          715,
+          138,
+          75,
+          364
+         ],
+         [
+          10,
+          8,
+          762,
+          78,
+          75,
+          364
+         ],
+         [
+          10,
+          11,
+          924,
+          50,
+          136,
+          393
+         ],
+         [
+          10,
+          12,
+          899,
+          71,
+          134,
+          533
+         ]
+        ]
+       },
+       "27": {
+        "country": "sik",
+        "cuts": [
+         [
+          5,
+          5,
+          505,
+          65,
+          65,
+          315
+         ],
+         [
+          5,
+          6,
+          565,
+          65,
+          75,
+          347
+         ],
+         [
+          5,
+          9,
+          712,
+          27,
+          90,
+          417
+         ],
+         [
+          7,
+          13,
+          922,
+          2,
+          112,
+          463
+         ]
+        ]
+       }
+      },
+      "steps": 7306,
+      "trajectory": "cc895dff040cd19699f1029a0fb8af54b9442bfe72c0756607364d3e82949786"
+     }
+    ],
+    "round": 2,
+    "saved": "0a134253dc7df6b06a61938473bf6cdddde2ebbd79a340973c9520b69e2710a6"
+   },
+   "ng0027-2-176143643_19": {
+    "actor": 19,
+    "difference": [
+     2,
+     [
+      3,
+      19,
+      13906,
+      14123,
+      -1,
+      0
+     ],
+     [
+      1,
+      19,
+      13906,
+      14119,
+      -1,
+      0
+     ]
+    ],
+    "log": [
+     {
+      "advisor": "176143643",
+      "bill": {
+       "code": 0,
+       "ns": 20813000000,
+       "peak": 63016960,
+       "sha": "5aebcc6a257929c5111fec536023f5fe26fb2af8e080669a4c0cbeabf3d0ec26",
+       "stderr": 0
+      },
+      "commands": "0273fb4c35d57bd9168572e932d698069cc919dd5f5bd5d2e2cb89a41cd0789e",
+      "contacts": {
+       "0": {
+        "paid": 58,
+        "peer": 0,
+        "responses": 2
+       },
+       "26": {
+        "actions": 12,
+        "paid": 399,
+        "peer": 286,
+        "responses": 8
+       },
+       "3": {
+        "actions": 1,
+        "paid": 134,
+        "peer": 38,
+        "responses": 4
+       }
+      },
+      "domination": 1,
+      "exchange": "d72e1197d5242477ebf70381f9a7b5827d8df57e7805259227104f5bc6550042",
+      "final": "213a08b5fd9b997fb11efc3c54ecc5874b8d27c9dbbe2730c0d93af8ec34c17c",
+      "first": [
+       1,
+       1,
+       19,
+       5,
+       94,
+       10819027860257364471,
+       0
+      ],
+      "initial": "751ff073ca314c05de426174f6861939dea49349729db00eff9f1bfc4845e938",
+      "nodes": 22505,
+      "opening": [
+       [
+        4,
+        118,
+        14123,
+        146,
+        0,
+        17
+       ],
+       [
+        10,
+        121,
+        14123,
+        146,
+        13,
+        24
+       ],
+       [
+        12,
+        120,
+        14122,
+        145,
+        24,
+        25
+       ]
+      ],
+      "reviews": 236,
+      "round": 9,
+      "seat": 2,
+      "seed": "176143643",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          27,
+          14,
+          2396,
+          210,
+          110,
+          430
+         ],
+         [
+          27,
+          14,
+          2367,
+          530,
+          132,
+          447
+         ],
+         [
+          28,
+          22,
+          2832,
+          548,
+          93,
+          382
+         ],
+         [
+          29,
+          32,
+          3341,
+          627,
+          185,
+          634
+         ]
+        ]
+       },
+       "19": {
+        "country": "mar",
+        "cuts": [
+         [
+          7,
+          4,
+          485,
+          105,
+          40,
+          275
+         ],
+         [
+          7,
+          5,
+          475,
+          45,
+          40,
+          275
+         ],
+         [
+          7,
+          5,
+          267,
+          46,
+          33,
+          351
+         ],
+         [
+          5,
+          3,
+          164,
+          69,
+          16,
+          363
+         ]
+        ]
+       },
+       "26": {
+        "country": "alg",
+        "cuts": [
+         [
+          6,
+          4,
+          510,
+          120,
+          40,
+          250
+         ],
+         [
+          6,
+          5,
+          480,
+          20,
+          40,
+          250
+         ],
+         [
+          7,
+          7,
+          618,
+          3,
+          73,
+          288
+         ],
+         [
+          9,
+          11,
+          712,
+          41,
+          81,
+          360
+         ]
+        ]
+       },
+       "3": {
+        "country": "spa",
+        "cuts": [
+         [
+          37,
+          10,
+          1299,
+          72,
+          53,
+          320
+         ],
+         [
+          37,
+          10,
+          1299,
+          72,
+          53,
+          320
+         ],
+         [
+          34,
+          17,
+          1303,
+          132,
+          98,
+          206
+         ],
+         [
+          32,
+          27,
+          2034,
+          99,
+          160,
+          290
+         ]
+        ]
+       }
+      },
+      "steps": 6602,
+      "trajectory": "524300d409f9604c4cccf911e1a732415248ea9d800a074784c8550bf1ff80bf"
+     },
+     {
+      "advisor": "176143643",
+      "bill": {
+       "code": 0,
+       "ns": 22656000000,
+       "peak": 62349312,
+       "sha": "25136565ae3ff2460ec11584d15d2d7b2460ad1c9f8773c71c75209b3e969baf",
+       "stderr": 0
+      },
+      "commands": "5998dc4b869c366b7c6ca73cf9a7fdce5887aede33df4b91c41a24c9b2921b66",
+      "contacts": {
+       "0": {
+        "actions": 1,
+        "paid": 97,
+        "peer": 31,
+        "responses": 1
+       },
+       "26": {
+        "actions": 2,
+        "paid": 193,
+        "peer": 159,
+        "responses": 10
+       },
+       "3": {
+        "actions": 5,
+        "paid": 247,
+        "peer": 130,
+        "responses": 4
+       }
+      },
+      "domination": 1,
+      "exchange": "533cae4f051f2aebe7963aef398dc9ac978b95638b0fe8a861de46ff15a86447",
+      "final": "cc5bd75f204590e78ffcfa12affdb93e3cfc84788261f92322088bcd2e007208",
+      "first": [
+       1,
+       1,
+       19,
+       9,
+       94,
+       10819027860257364471,
+       1
+      ],
+      "initial": "751ff073ca314c05de426174f6861939dea49349729db00eff9f1bfc4845e938",
+      "nodes": 22592,
+      "opening": [],
+      "reviews": 237,
+      "round": 9,
+      "seat": 2,
+      "seed": "176143643",
+      "states": {
+       "0": {
+        "country": "fra",
+        "cuts": [
+         [
+          27,
+          14,
+          2396,
+          210,
+          110,
+          430
+         ],
+         [
+          27,
+          14,
+          2378,
+          530,
+          132,
+          447
+         ],
+         [
+          26,
+          23,
+          2757,
+          614,
+          141,
+          368
+         ],
+         [
+          28,
+          31,
+          3317,
+          701,
+          118,
+          478
+         ]
+        ]
+       },
+       "19": {
+        "country": "mar",
+        "cuts": [
+         [
+          7,
+          4,
+          485,
+          105,
+          40,
+          275
+         ],
+         [
+          7,
+          5,
+          547,
+          45,
+          40,
+          275
+         ],
+         [
+          7,
+          4,
+          293,
+          37,
+          38,
+          301
+         ],
+         [
+          5,
+          4,
+          241,
+          66,
+          34,
+          288
+         ]
+        ]
+       },
+       "26": {
+        "country": "alg",
+        "cuts": [
+         [
+          6,
+          4,
+          510,
+          120,
+          40,
+          250
+         ],
+         [
+          6,
+          5,
+          570,
+          60,
+          40,
+          250
+         ],
+         [
+          6,
+          8,
+          760,
+          19,
+          49,
+          264
+         ],
+         [
+          8,
+          12,
+          867,
+          41,
+          39,
+          265
+         ]
+        ]
+       },
+       "3": {
+        "country": "spa",
+        "cuts": [
+         [
+          37,
+          10,
+          1299,
+          72,
+          53,
+          320
+         ],
+         [
+          37,
+          10,
+          1299,
+          72,
+          53,
+          320
+         ],
+         [
+          36,
+          17,
+          1217,
+          85,
+          104,
+          232
+         ],
+         [
+          32,
+          21,
+          1670,
+          132,
+          160,
+          233
+         ]
+        ]
+       }
+      },
+      "steps": 6346,
+      "trajectory": "9414a76efb8230fb3494a29dc384016a5caf27270c2bd1abfb70e3f86f9ff5ce"
+     }
+    ],
+    "round": 1,
+    "saved": "751ff073ca314c05de426174f6861939dea49349729db00eff9f1bfc4845e938"
+   }
+  },
+  "ratio": {
+   "account": {
+    "code": 0,
+    "logs": "a296f99e8a6c91b3789b26c448d6f845a3560aa7643261517eca7c7840e8a345",
+    "ns": 30125000000,
+    "peak": 77537280,
+    "sha": "e68becc15e14d4e0f9ba4627fe2551386535c45969760ce2b223a18563fbcf5b",
+    "stderr": 15
+   },
+   "changes": [
+    [
+     "h0-11_1",
+     "29",
+     8,
+     9,
+     96,
+     96,
+     false
+    ],
+    [
+     "h0-14_8",
+     "29",
+     8,
+     4,
+     95,
+     95,
+     false
+    ],
+    [
+     "h0-5_29",
+     "29",
+     5,
+     2,
+     23,
+     23,
+     false
+    ],
+    [
+     "h305_0",
+     "29",
+     8,
+     4,
+     96,
+     95,
+     false
+    ],
+    [
+     "h305_19",
+     "29",
+     4,
+     2,
+     96,
+     94,
+     true
+    ],
+    [
+     "h305_31",
+     "29",
+     4,
+     7,
+     96,
+     96,
+     false
+    ],
+    [
+     "pcycle2step142",
+     "29",
+     1,
+     2,
+     94,
+     94,
+     false
+    ],
+    [
+     "pcycle2step193",
+     "29",
+     6,
+     0,
+     96,
+     81,
+     false
+    ],
+    [
+     "scycle2step187",
+     "29",
+     0,
+     5,
+     80,
+     96,
+     false
+    ],
+    [
+     "scycle2step211",
+     "29",
+     8,
+     1,
+     95,
+     95,
+     false
+    ],
+    [
+     "ng0027-2-176143643_23",
+     "29",
+     3,
+     2,
+     95,
+     95,
+     false
+    ],
+    [
+     "ng0027-2-176143643_19",
+     "29",
+     5,
+     9,
+     94,
+     94,
+     false
+    ],
+    [
+     "ng0033-2-151948370_19",
+     "29",
+     5,
+     9,
+     96,
+     96,
+     false
+    ],
+    [
+     "ng0025-0-2119981987_8",
+     "29",
+     1,
+     2,
+     95,
+     95,
+     false
+    ],
+    [
+     "ncycle2step219",
+     "29",
+     1,
+     8,
+     95,
+     95,
+     false
+    ]
+   ],
+   "checks": {
+    "count": 0,
+    "distinct": 2707,
+    "health": 7580,
+    "iso": 0,
+    "lines": 40918,
+    "openings": 9401,
+    "supply": 0
+   },
+   "summary": {
+    "choice": 15,
+    "command": 1,
+    "deepen": 37,
+    "draws": 22,
+    "final": 42,
+    "nodes": 20,
+    "planned": 15,
+    "plans": 225,
+    "prior": 23662,
+    "readout": 23658,
+    "settled": 15,
+    "total": 265,
+    "visits": 20
+   }
+  },
+  "supply": {
+   "account": {
+    "code": 0,
+    "logs": "1b4e57dd31d68ce59d1074531f5a82531a179fdf8f702bb12f67fc3249dbb5b5",
+    "ns": 11828000000,
+    "peak": 76828672,
+    "sha": "7043960d382a7f98cf2b34cc2ba4fe673030aeab5229570d0dbee91ae1230f53",
+    "stderr": 15
+   },
+   "changes": [
+    [
+     "h0-14_8",
+     "29",
+     8,
+     4,
+     95,
+     95,
+     false
+    ],
+    [
+     "h0-14_13",
+     "29",
+     5,
+     6,
+     94,
+     94,
+     false
+    ],
+    [
+     "h0-5_29",
+     "29",
+     5,
+     2,
+     23,
+     23,
+     false
+    ],
+    [
+     "nr26_2",
+     "29",
+     5,
+     4,
+     95,
+     95,
+     false
+    ],
+    [
+     "v082",
+     "28",
+     8,
+     3,
+     94,
+     95,
+     false
+    ]
+   ],
+   "checks": {
+    "count": 2603,
+    "distinct": 731,
+    "health": 1485,
+    "iso": 647,
+    "lines": 12175,
+    "openings": 2372,
+    "supply": 1393
+   },
+   "summary": {
+    "choice": 5,
+    "deepen": 12,
+    "draws": 8,
+    "final": 11,
+    "nodes": 7,
+    "planned": 5,
+    "plans": 69,
+    "prior": 5984,
+    "readout": 5989,
+    "settled": 5,
+    "total": 70,
+    "visits": 5
+   }
+  }
+ }
+}

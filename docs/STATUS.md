@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-17 · 第 260 批 · 支援不能替代成员资格
+
+[#147](https://github.com/xxu29958-jpg/ew4-rebuild/issues/147) / [#148](https://github.com/xxu29958-jpg/ew4-rebuild/issues/148)。[资格守恒、条件后手与双方八轮](../evidence/ai-coordination-20261212/mass260.md)从 817 份切点核对首层逐人账。10 份凭空获得资格、29 份子集超过总量，已归零。各 72,131 节点，本项未改变实际首令。名册改口径另测四对及两对追查，方向相反，保留研究侧。D027 已裁决。ON、OFF 各 38 项。后续检查跨线地理覆盖与下层读取。冻结候选和自然长测独立保留。
+
 ## 2026-12-17 · 第 259 批 · 主攻方向换了，距离、估值与未见守备须同去
 
 [#147](https://github.com/xxu29958-jpg/ew4-rebuild/issues/147) / [#148](https://github.com/xxu29958-jpg/ew4-rebuild/issues/148)。[817 份同档、分量试验与八轮续局](../evidence/ai-coordination-20261212/transfers259.md)发现 68 处混用。撤销借用另一目标的估计，8 份改令，2 份立刻改首命令。正反结果均保留。96 和战术预算不变。ON、OFF 各 37 项。继续核对跨线兵力与实际受援位置。冻结版与自然长测保持。

@@ -1,4 +1,5 @@
 #include "allocation.hpp"
+#include "cohort.hpp"
 #include "assignment.hpp"
 
 #include <iostream>
@@ -13,6 +14,81 @@ using namespace ew4;
 using namespace algorithms;
 void require(bool ok) {
     if (!ok) throw std::logic_error("resource and assignment contract");
+}
+
+void member_changes() {
+    constexpr int max = std::numeric_limits<int>::max();
+    constexpr auto large = std::int64_t{max} * max;
+    static_assert(per_thousand(large - 1, large) == 999 && per_thousand(large, large) == 1000);
+    static_assert(!per_thousand(0, 0) && !per_thousand(5, 4));
+    static_assert(per_thousand(10, 100) == 100 && per_thousand(10, 101) == 99);
+    Roster a{10, 100, 2, 1}, b{10, 101, 2, 1}, dest{};
+    require(move_member(a, dest, {1, 32, true}));
+    require(move_member(b, dest, {1, 32, true}));
+    require(per_thousand(a.current, a.maximum) == 132 && per_thousand(b.current, b.maximum) == 130);
+    require(dest == Roster{2, 64, 2, 2});
+    require(!move_member(dest, a, {1, 32, false}) && dest == Roster{2, 64, 2, 2});
+    require(move_member(dest, dest, {1, 32, true}) && dest == Roster{2, 64, 2, 2});
+    require(!remaining_subset(9, 10, 0) && !remaining_subset(4, 0, 5));
+    for (int h = 0; h <= 40; ++h) {
+        for (int e = 0; e <= h; ++e) {
+            for (int loss = 0; loss <= h; ++loss) {
+                const auto range = remaining_subset(h, e, loss);
+                require(range.has_value());
+                for (int remain = 0; remain <= h; ++remain) {
+                    const bool realizable = remain <= e && e - remain <= loss && loss - (e - remain) <= h - e;
+                    require(realizable == (range->lower <= remain && remain <= range->upper));
+                }
+            }
+        }
+    }
+    constexpr auto big = std::numeric_limits<std::int64_t>::max();
+    static_assert(remaining_after_bounded_loss(big, big - 1, big, {0, big - 1}, {0, 1}) == LossRange{0, 0});
+    static_assert(!remaining_after_bounded_loss(big, 1, 0, {1, 1}, {0, big - 1}));
+    static_assert(!remaining_after_bounded_loss(9, 4, 1, {-1, 1}, {0, 1}));
+    static_assert(!remaining_after_bounded_loss(9, 4, 1, {0, 1}, {0, 6}));
+    for (int min_a = 0; min_a <= 4; ++min_a) {
+        for (int max_a = min_a; max_a <= 4; ++max_a) {
+            for (int min_b = 0; min_b <= 5; ++min_b) {
+                for (int max_b = min_b; max_b <= 5; ++max_b) {
+                    for (int loss = 0; loss <= 9; ++loss) {
+                        const auto bounds = remaining_after_bounded_loss(
+                            9, 4, loss, {min_a, max_a}, {min_b, max_b});
+                        bool any = false;
+                        for (int a_loss = 0; a_loss <= 4; ++a_loss) {
+                            const bool reachable = a_loss >= min_a && a_loss <= max_a &&
+                                                   loss - a_loss >= min_b && loss - a_loss <= max_b;
+                            any |= reachable;
+                            require(reachable == (bounds && bounds->lower <= 4 - a_loss && 4 - a_loss <= bounds->upper));
+                        }
+                        require(any == bounds.has_value());
+                    }
+                }
+            }
+        }
+    }
+    // Delivery: only two drivers have a permit. A delayed assignment
+    // still belongs to one roster, and may provide only partial service.
+    std::array<Assignment, 3> people{{{{7, 9, true}, 0, 1, true, 7},
+                                      {{2, 9, false}, 0, 0, false, 2},
+                                      {{4, 4, true}, 1, 0, true, 4}}};
+    std::array<Cohort<2>, 2> depots{};
+    for (const auto& a0 : people) require(depots.at(a0.group).apply(a0, true));
+    const auto original = depots;
+    const auto start = people;
+    std::array<Reassignment, 3> batch{{{0, 0, 1, 3}, {1, 0, 0, 0}, {2, 1, 0, 4}}};
+    for (auto bad : {Reassignment{0, 0, 1, 1}, {2, 0, 1, 3}, {2, 1, 2, 4}, {2, 1, 0, 5}}) {
+        auto wrong = batch;
+        wrong[2] = bad;
+        require(!reassign<2>(depots, people, wrong) && depots == original && people == start);
+    }
+    require(reassign<2>(depots, people, batch));
+    require(depots[0] == Cohort<2>{{6, 13, 2, 1}, 4, 4, {4, 0}});
+    require(depots[1] == Cohort<2>{{7, 9, 1, 1}, 3, 3, {0, 3}});
+    auto swapped = original;
+    auto persons = start;
+    std::reverse(batch.begin(), batch.end());
+    require(reassign<2>(swapped, persons, batch) && persons == people && swapped == depots);
 }
 
 void requests() {
@@ -220,6 +296,7 @@ void selection() {
 } // namespace
 
 int main() {
+    member_changes();
     requests();
     stock_relocation();
     capacity();
