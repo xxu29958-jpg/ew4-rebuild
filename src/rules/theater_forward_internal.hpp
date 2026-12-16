@@ -47,6 +47,7 @@ class SharedReactions {
     const ResponseFailures& view_;
     int horizon_;
     search::ReuseCost* reservation_;
+    int recovered_ = 0;
 
     static bool same(const AbstractSectorState& a, const AbstractSectorState& b) {
         if (a != b) return false;
@@ -68,6 +69,7 @@ public:
     SharedReactions(const ResponseFailures& view, int horizon, search::ReuseCost* reservation = nullptr)
         : view_(view), horizon_(horizon), reservation_(reservation) {}
     bool deferred() const { return reservation_ != nullptr; }
+    int recovered_steps() const { return recovered_; }
     bool applies(const ResponseFailures* view, int horizon) const {
         return view == &view_ && horizon == horizon_;
     }
@@ -87,7 +89,7 @@ public:
 
     std::optional<SimulatedReaction> recover(const AbstractTheaterWorld& before,
             int sector, std::string_view kind, int base, algorithms::OrderedTerms& rebuilt,
-            int& cursor, int limit) const {
+            int& cursor, int limit) {
         if (reservation_ && !reservation_->can_read(cursor, limit)) return std::nullopt;
         const auto* input = before.find(sector);
         if (!input) return std::nullopt;
@@ -104,6 +106,7 @@ public:
         response.estimated_pressure = search::score_drop(base, score);
         auto world = before;
         *world.find(sector) = entry.output;
+        ++recovered_;
         return SimulatedReaction{std::move(response), std::move(world), score, entry.actor};
     }
 };

@@ -262,6 +262,22 @@ class StagedEvidence(unittest.TestCase):
         self.assertEqual(out.depth, 3)
         self.assertEqual(out.unused_upgrade_cost, 2)
 
+    def test_response_receipts_do_not_add_visits(self):
+        base = PanelRun(self.d, tuple(self.jobs), tuple(self.marks))
+        good = {(3, "alpha", 0): 2}
+
+        def amend(index, receipts):
+            rows = list(base.charges)
+            rows[index] = replace(rows[index], reused_steps=2)
+            return replace(base, charges=tuple(rows), response_counts=receipts).support()
+
+        self.assertEqual(base.support(), amend(3, good))
+        for pos, receipt in ((3, {}), (3, {(3, "alpha", 0): 1}), (3, {(4, "alpha", 0): 2}),
+                             (2, {(3, "beta", 0): 2}), (7, {(4, "alpha", 0): 2}),
+                             (3, good | {(3, "alpha", 1): 2})):
+            with self.assertRaises(ValueError):
+                amend(pos, receipt)
+
     def test_producer_must_be_present_on_this_draw(self):
         d = Decision("same-input", 96, (2, 2, 5), 2, 2, (
             Entry("a", 3, 4, 8, False), Entry("b", 3, 4, 1, True, True)))

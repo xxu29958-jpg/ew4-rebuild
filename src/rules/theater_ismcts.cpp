@@ -622,6 +622,7 @@ class TheaterModel {
         SharedReactions reactions;
 
         void finish(bool complete) { if (enabled) reactions.finish(complete); }
+        int recovered_steps() const { return reactions.recovered_steps(); }
 
         auto play(TheaterModel& m, const State& state, JointCandidate& c, Notes& notes) {
             auto* tape = enabled ? reactions.prepare(--remaining > 0) : nullptr;

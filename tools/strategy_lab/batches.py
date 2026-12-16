@@ -26,6 +26,7 @@ class Charge:
     complete: bool
     shared_from: Hashable | None = None
     composed_leaves: int = 0
+    reused_steps: int = 0
 
     @property
     def followup_cost(self) -> int:
@@ -88,6 +89,7 @@ def integer_risk(values: Iterable[int]) -> tuple[int, int]:
 def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
            projections: Mapping[Hashable, Hashable] | None = None, finish_started: bool = False,
            terminal_counts: Mapping[tuple[Hashable, int], int] | None = None,
+           response_counts: Mapping[tuple[int, Hashable, int], int] | None = None,
            extend_final_draws: bool = False, resolves_at_limit: bool = False) -> Support:
     """Check screens, nested cohorts, contiguous billing and fixed-stage fallback.
 
@@ -97,6 +99,9 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     checked count by (root, draw) for producers only. These are neither
     fresh transitions nor extra observations. Never estimate them from
     a lower bill or a repeat of the same score.
+    A response read requires an adapter receipt keyed by stage, recipient
+    and draw. A producer must already have completed this draw. A copied
+    result or an upgrade with existing replies cannot claim the read again.
     Paid work on a failed batch includes its completed members. A full fourth
     step can also be unused if it did not upgrade every third-step draw.
     Both remain in total charges. Neither enters the returned values.
@@ -125,11 +130,17 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
     cursor = 0
     paid, visits, stages = Counter(), Counter(), Counter()
     verified = {} if terminal_counts is None else dict(terminal_counts)
-    for value in verified.values():
+    responses = {} if response_counts is None else dict(response_counts)
+    for value in (*verified.values(), *responses.values()):
         _ints(value)
         _check(value > 0, "invalid effect count")
     for t in items:
         _ints(t.stage, t.draw, t.before, t.after, t.limit, t.reused, t.value, t.composed_leaves)
+        _ints(t.reused_steps)
+        if t.reused_steps:
+            _check(t.stage in (3, 4) and t.shared_from is None and t.reused < 3 and
+                   responses.pop((t.stage, t.root, t.draw), None) == t.reused_steps,
+                   "unproven response transition")
         if t.composed_leaves:
             _check(t.stage == 4 and t.shared_from is None and t.before < t.limit and
                    verified.pop((t.root, t.draw), None) == t.composed_leaves,
@@ -144,6 +155,7 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
         stages[t.stage] += t.after - cursor
         visits[t.root] += t.complete
         cursor = t.after
+    _check(not responses, "unused response transition")
     _check(not verified, "unused terminal effect")
     _check(tuple(stages[i] for i in (0, 3, 4)) == d.spent, "unbalanced phase costs")
     for e in d.entries:
@@ -192,6 +204,7 @@ def ledger(d: Decision, charges: Iterable[Charge], batches: Iterable[Batch], *,
             keys.append(t.root)
             expected = 3 if p == 4 and t.draw < done[3] else 1 if t.draw == 0 else 0
             source = t.shared_from
+            _check(not t.reused_steps or producers, "missing complete response producer")
             if extend_final_draws and p == 4:
                 if final_sources:
                     _check(slot < len(final_sources) and source == final_sources[slot],
@@ -270,10 +283,12 @@ class PanelRun:
     terminal_counts: Mapping | None = None
     extend_final_draws: bool = False
     resolves_at_limit: bool = False
+    response_counts: Mapping | None = None
 
     def support(self) -> Support:
         return ledger(self.decision, self.charges, self.batches, projections=self.projections,
                       finish_started=self.finish_started, terminal_counts=self.terminal_counts,
+                      response_counts=self.response_counts,
                       extend_final_draws=self.extend_final_draws, resolves_at_limit=self.resolves_at_limit)
 
 

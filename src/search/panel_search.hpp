@@ -147,6 +147,15 @@ auto final_round(Model& m, int distinct) {
     else return IndependentRound{};
 }
 
+// A final round may report accepted local substitutions. They do not
+// reserve admission capacity or earn additional votes. Observe a delta
+// even when a later part of the current trial is truncated.
+template<class Round>
+int recovered_responses(const Round& round) {
+    if constexpr (requires { round.recovered_steps(); }) return round.recovered_steps();
+    else return 0;
+}
+
 // Before admission is settled, a recovered transition must consume the
 // original comparison slot. It becomes free for subsequent exploration
 // only after the cohort is fixed. A final-only adapter does not opt in.
@@ -642,6 +651,7 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                 const int charge_limit = final_limit - (extension ? required(unseen) : 0);
                 bool trunc = false;
 
+                const int previous_reads = recovered_responses(round);
                 const int reused = ce.has_ply3 ? 3 : ce.has_ply1 ? 1 : 0;
                 if (!ce.has_ply3) {
                     if (!ce.has_ply1) {
@@ -708,7 +718,8 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
                     c.nodes_evaluated += spent;
                 }
                 record_event(trace, Trial{Phase::final_panel, i, draw_idx, cursor - spent, cursor,
-                                          charge_limit, reused, val, !trunc, -1, terminal.hits()});
+                                          charge_limit, reused, val, !trunc, -1, terminal.hits(),
+                                          recovered_responses(round) - previous_reads});
                 if (!reused) round.finish(!trunc);
                 if (trunc) {
                     all_ok = false;

@@ -198,6 +198,8 @@ struct Fleet {
         int left;
         bool enabled;
         ReuseCost* reservation = nullptr;
+        int recovered{};
+        int recovered_steps() const { return recovered; }
         auto play(Fleet& m, State s, const Contract& c, Notes& notes) {
             return m.play(s, c, notes, enabled ? pool.begin(--left > 0) : nullptr);
         }
@@ -206,7 +208,10 @@ struct Fleet {
             if (enabled && reservation) {
                 if (auto* next = pool.begin(--left > 0)) *next = std::move(path.tape);
             }
-            return m.responses(s, base, cap, cursor, cut, enabled ? &pool : nullptr, reservation);
+            const int before = m.readings;
+            auto replies = m.responses(s, base, cap, cursor, cut, enabled ? &pool : nullptr, reservation);
+            recovered += m.readings - before;
+            return replies;
         }
         void finish(bool complete) { pool.finish(complete); }
     };
@@ -221,12 +226,14 @@ Log evaluate(std::uint32_t seed, bool share, bool print) {
     result.candidates = {Contract(0), Contract(1)};
     halving(fleet, limits, {0, 1}, result);
     check(result.adjudication_finalists == 2 && result.adjudication_panel_horizon == 4);
-    int paid = 0;
+    int paid = 0, reads = 0;
     for (const auto& t : result.trials) {
+        reads += t.reused_steps;
+        if (t.reused_steps) check(share && t.phase == Phase::final_panel && !t.reused_depth);
         check(t.before == paid && paid <= t.after && t.after <= t.limit && t.limit <= 96);
         paid = t.after;
     }
-    check(paid == result.nodes_evaluated);
+    check(paid == result.nodes_evaluated && reads == fleet.readings);
     const int n = result.adjudication_panel_draws;
     for (const auto& x : result.candidates) check(x.risk_support == n && x.belief_draws == n);
     if (print) {
@@ -268,14 +275,18 @@ Log contracts(std::uint32_t seed, bool early, bool print, bool extend = false, b
     Log log;
     log.candidates = {Contract(0), Contract(1), Contract(2)};
     halving(fleet, limits, {0, 1, 2}, log);
-    int actual = 0, returned = 0;
+    int actual = 0, returned = 0, late = 0;
     for (const auto& t : log.trials) {
         check(t.before == actual && t.after >= actual && t.after <= t.limit && t.limit <= 96);
-        check(!t.reused_steps || (early && t.phase == Phase::contender));
+        if (t.phase == Phase::final_panel) late += t.reused_steps;
+        else {
+            check(!t.reused_steps || (early && t.phase == Phase::contender));
+            returned += t.reused_steps;
+        }
         actual = t.after;
-        returned += t.reused_steps;
     }
     const int n = log.adjudication_panel_draws;
+    check(returned + late == fleet.readings);
     check(log.nodes_evaluated == actual && n >= 2 && log.adjudication_panel_horizon == 4);
     if (print) {
         std::cout << seed << ' ' << early << ' ' << actual << ' ' << returned << ' '
@@ -303,7 +314,7 @@ bool admission(std::uint32_t seed, bool print) {
         const auto& y = b.trials.at(i);
         check(x.phase == y.phase && x.draw == y.draw && x.candidate == y.candidate &&
               x.complete == y.complete && x.value == y.value && x.reused_depth == y.reused_depth);
-        credit += y.reused_steps;
+        credit += y.reused_steps - x.reused_steps;
         check(x.after == y.after + credit);
     }
     for (int i = 0; i < 3; ++i)
