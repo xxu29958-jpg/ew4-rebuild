@@ -106,4 +106,99 @@ inline RecourseResult recourse(const std::vector<RecourseRow>& rows, const RiskA
     return result;
 }
 
+// Sparse receipts for a fixed, declared menu. A missing entry means the
+// rule is excluded in this atom. A bound marks an offered continuation
+// whose terminal return has not been priced. Never infer an exclusion
+// from a missing simulation. Use INT_MAX when there is no tighter cap.
+struct RecourseReceipt {
+    int ceiling;
+    bool settled;
+};
+struct RecourseLedger {
+    std::uint64_t atom, signal;
+    std::vector<std::optional<RecourseReceipt>> choices;
+};
+
+struct RecourseGap {
+    std::uint64_t signal;
+    std::size_t column;
+    std::size_t missing;
+    int upper; // For all completions that choose this rule here.
+};
+
+struct RecourseAudit {
+    RecourseResult priced; // Only fully settled strategies, with original column IDs.
+    std::vector<RecourseGap> gaps; // Only jointly possible rules. Includes ties and dominated gaps.
+    std::optional<int> upper; // Absent iff no policy exists in the declared menu.
+    bool complete{}; // All winning identities proved, not just their value.
+};
+
+// Same independence, observation and objective contract as recourse().
+// Unknown payoffs are never replaced by guessed returns. For an upper
+// bound use tail <= mean and maximize the sum of ceilings independently
+// in each signal class. In particular a gap that can tie is still open.
+// Enumerating complete policies costs at most max_policies evaluations.
+// No simulation, action insertion, or charge to the game budget here.
+inline RecourseAudit audit_recourse(const std::vector<RecourseLedger>& rows,
+                                    const RiskAdjustment& risk, std::size_t max_policies) {
+    static_assert(std::numeric_limits<int>::digits <= 31);
+    using Sum = std::int64_t;
+    std::vector<RecourseRow> closed;
+    std::map<std::uint64_t, std::vector<std::size_t>> positions;
+    for (const auto& row : rows) {
+        positions[row.signal].push_back(closed.size());
+        auto& out = closed.emplace_back(RecourseRow{row.atom, row.signal, {}});
+        for (auto entry : row.choices)
+            out.payoff.push_back(entry && entry->settled ? std::optional{entry->ceiling} : std::nullopt);
+    }
+    // Also validates risk, row widths, count and unique support identities.
+    RecourseAudit result;
+    result.priced = recourse(closed, risk, max_policies);
+    const auto n = static_cast<Sum>(rows.size());
+    const auto bound = [&](Sum total) {
+        const auto mean = static_cast<int>(total / n);
+        return risk(mean, mean);
+    };
+    Sum high = 0;
+    std::vector<Sum> penalties;
+    for (const auto& [signal, indices] : positions) {
+        std::optional<Sum> best;
+        const auto start = penalties.size();
+        for (std::size_t j = 0; j < rows.front().choices.size(); ++j) {
+            Sum sum = 0;
+            std::size_t missing = 0;
+            bool possible = true;
+            for (auto i : indices) {
+                const auto entry = rows[i].choices[j];
+                if (!entry) { possible = false; break; }
+                sum += entry->ceiling;
+                if (!entry->settled) ++missing;
+            }
+            if (!possible) continue;
+            if (!best || sum > *best) best = sum;
+            if (missing) {
+                penalties.push_back(sum);
+                result.gaps.push_back({signal, j, missing, 0});
+            }
+        }
+        if (!best) {
+            result.gaps.clear();
+            result.complete = true;
+            return result;
+        }
+        high += *best;
+        for (auto j = start; j < penalties.size(); ++j) penalties[j] = *best - penalties[j];
+    }
+    result.complete = result.priced.complete;
+    result.upper = result.priced.upper;
+    if (result.upper) result.upper = std::min(*result.upper, bound(high));
+    for (std::size_t j = 0; j < result.gaps.size(); ++j) {
+        const int score = bound(high - penalties[j]);
+        result.gaps[j].upper = score;
+        if (!result.upper || score > *result.upper) result.upper = score;
+        if (!result.priced.value || score >= *result.priced.value) result.complete = false;
+    }
+    return result;
+}
+
 } // namespace ew4::search

@@ -43,6 +43,72 @@ void examples() {
     reject([&] { recourse(public_signal, {1.001, 0, 0, 0}, 0); });
 }
 
+
+void receipts() {
+    using R = RecourseReceipt;
+    const auto off = std::nullopt;
+    constexpr RiskAdjustment risk{.25, 0, 0, 0};
+    constexpr int hi = std::numeric_limits<int>::max(), lo = std::numeric_limits<int>::min();
+    auto p = audit_recourse({{0, 3, {R{4,true}, R{4,false}}}}, risk, 2);
+    check(!p.complete && p.priced.value == 4 && p.upper == 4 && p.gaps.size() == 1);
+    p = audit_recourse({{0, 3, {R{4,true}, R{4,false}}}, {1, 3, {R{4,true}, R{3,false}}}}, risk, 2);
+    check(p.complete && p.priced.value == 4 && p.upper == 4 && p.gaps.at(0).missing == 2 &&
+          p.gaps[0].upper == 3);
+    p = audit_recourse({{0, 3, {R{hi,false}, off}}, {1, 3, {off, R{lo,true}}}}, risk, 2);
+    check(p.complete && !p.upper && p.gaps.empty());
+    p = audit_recourse({{0, 3, {R{hi,false}, R{lo,true}}}, {1, 3, {R{lo,true}, R{hi,false}}}}, risk, 2);
+    check(p.upper == 0 && !p.complete && !p.priced.value && p.gaps.size() == 2);
+    p = audit_recourse({{0, 3, {R{hi,true}, R{lo,false}}}}, risk, 0);
+    check(p.upper == hi && !p.complete && !p.priced.value && p.gaps.at(0).upper == lo);
+    // Which branch was priced can leak the hidden draw. No strategy is
+    // priced in full even though each row has a settled receipt.
+    const std::vector<RecourseLedger> mixed{
+        {0, 1, {R{10,true}, R{11,false}}}, {1, 1, {R{5,false}, R{7,true}}}};
+    p = audit_recourse(mixed, risk, 4);
+    check(!p.complete && !p.priced.value && p.upper == 9 && p.gaps[0].upper == 7);
+    auto seen = mixed;
+    seen[1].signal = 2;
+    p = audit_recourse(seen, risk, 4);
+    check(!p.complete && p.priced.value == 8 && p.upper == 9 && p.gaps.size() == 2);
+    reject([&] { audit_recourse({}, risk, 2); });
+    reject([&] { audit_recourse({{1,1,{off}}, {1,2,{off}}}, risk, 2); });
+    reject([&] { audit_recourse({{1,1,{off}}, {2,2,{off,off}}}, risk, 2); });
+}
+
+void missing_receipts(int enc, int bits, const std::vector<RecourseRow>& rows,
+                      const RiskAdjustment& risk, const RecourseResult& full) {
+    std::vector<RecourseLedger> table;
+    unsigned mask = static_cast<unsigned>(enc * 37 + bits * 21);
+    for (const auto& row : rows) {
+        auto& q = table.emplace_back(RecourseLedger{row.atom, row.signal, {}});
+        for (const auto& v : row.payoff) {
+            q.choices.emplace_back();
+            if (v) q.choices.back() = RecourseReceipt{*v + (mask & 1 ? 3 : 0), !(mask & 1)};
+            mask >>= 1;
+        }
+    }
+    for (auto budget : {0u, 2u, 4u}) {
+        const auto a = audit_recourse(table, risk, budget);
+        check(a.upper.has_value() == full.value.has_value());
+        check(!a.upper || *a.upper >= *full.value);
+        check(!a.priced.value || *a.priced.value <= *full.value);
+        if (a.complete) check(a.priced.value == full.value && a.upper == full.value &&
+                              a.priced.winners == full.winners);
+        for (const auto& gap : a.gaps) {
+            std::size_t missing = 0;
+            auto fixed = rows;
+            for (auto& row : fixed) {
+                if (row.signal != gap.signal) continue;
+                missing += !table.at(static_cast<std::size_t>(row.atom)).choices.at(gap.column).value().settled;
+                for (std::size_t i = 0; i < row.payoff.size(); ++i)
+                    if (i != gap.column) row.payoff[i].reset();
+            }
+            auto best = recourse(fixed, risk, 4);
+            check(missing > 0 && missing == gap.missing && best.value && *best.value <= gap.upper);
+        }
+    }
+}
+
 void enumerated() {
     // Independently enumerate all two-action three-atom tables. Recover
     // the pure prescriptions by rejecting plans that split a signal.
@@ -93,6 +159,7 @@ void enumerated() {
             check(result.complete && result.value == high && result.upper == high && proposed == best);
             auto partial = recourse(rows, risk, 1);
             check(!high || (*partial.upper >= *high && *partial.value <= *high));
+            missing_receipts(enc, bits, rows, risk, result);
             ++cases;
         }
     }
@@ -102,6 +169,7 @@ void enumerated() {
 
 int main() try {
     examples();
+    receipts();
     enumerated();
     return 0;
 } catch (const std::exception& e) {
