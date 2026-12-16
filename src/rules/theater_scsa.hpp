@@ -176,6 +176,8 @@ struct ScsaPartitionResult {
     int subfront_count = 1;
     int primary_subfront = 0;
     bool filtered_disconnected_enemy = false;
+    // Fixed by the accepted partition, before changing the primary axis.
+    int interrupted_link_front = -1;
     std::array<AbstractSubFront, 2> subfronts{};
     std::array<int, 2> isolated_units{0, 0};
     std::array<int, 2> owned_cities{0, 0};

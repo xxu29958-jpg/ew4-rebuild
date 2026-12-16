@@ -2194,6 +2194,162 @@ void test_restore_supply_probe_budget(const CombatDefinitions& defs) {
     probe(1, 30, -1, 95, false, false);
 }
 
+void test_site_bound_signals(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(32, 6, {65, 95});
+    auto& board = game.position;
+    place_city(game, 0, 65, 0, 3, 0, 0);
+    place_city(game, 0, 91, 0, 3, 0, 0);
+    const auto guard = place_unit(game, 0, 66, 0, 100, 0);
+    const auto reserve = place_unit(game, 0, 89, 0, 100, 1);
+    const auto foe = place_unit(game, 1, 68, 0, 110, 0);
+    board.geographic_sectors[67] = 1;
+    const auto view = compute_theater_visibility(board, defs, 0);
+    const auto& me = board.countries.at(0);
+    ReachabilityCache routes(board, defs, view, 4);
+    std::vector<SectorData> data(2);
+    auto& source = data[0];
+    auto& dst = data[1];
+    source.summary.sector = 0;
+    source.summary.own_strength = source.land_own_strength = 100;
+    source.summary.subfronts[0].own_strength = 100;
+    source.subfront_own_unit_ids[0].emplace_back(guard, 100);
+    source.leaders.field = {guard, 66, 8, 100};
+    dst.summary.sector = 1;
+    dst.summary.key_city = 91;
+    dst.approaching_strength = 100;
+    dst.approach_site = {94, 30};
+    expect(routes.reserve_arrival_turns(66, 91) == 99 || routes.reserve_arrival_turns(66, 91) > 2,
+           "Distant control must exceed the relief deadline");
+    // A force assigned to the neighbouring theater can get to its actual
+    // destination promptly, but not to every city of that theater.
+    expect(routes.reserve_arrival_turns(66, 67) == 1 && routes.beyond_march_radius(66, 94, 2),
+           "Separate assignment ETA from timely protection of a different site");
+    for (int seat : {0, 1}) {
+        CandidateDecision decision(seat, true);
+        const bool enabled = CandidateDecision::built && seat == 0;
+        const auto initial = build_initial_world(board, defs, 0, data);
+        const auto score = evaluate_abstract_world(initial, defs, 0, me);
+        auto changed = initial;
+        auto& other = changed.sectors[1];
+        if (enabled) expect(other.approach_site == dst.approach_site, "Pressure lost its original site");
+        other.key_city_value += 10;
+        const int change = evaluate_abstract_world(changed, defs, 0, me) - score;
+        expect(change == (enabled ? 0 : -10), "A new command anchor cannot reprice an old approach");
+        changed = initial;
+        if (enabled) {
+            changed.sectors[1].approach_site.value += 10;
+            expect(evaluate_abstract_world(changed, defs, 0, me) == score - 10,
+                   "The original threatened city sets the stakes");
+        }
+        const ReserveUnit unit{66, guard, 0, ArmyCategory::infantry, 100, 8};
+        JointCandidate c;
+        auto& order = c.directives.emplace_back();
+        order.sector = 1;
+        order.target = 67;
+        order.mission = FrontMission::defend;
+        order.assigned_reserves.push_back(guard);
+        const auto assess = [&](const AbstractTheaterWorld& before) {
+            std::vector<std::string> notes;
+            int penalty = 0;
+            return simulate_friendly_action_on_world(board, defs, 1, 0, view, before, {unit}, {{guard, unit}},
+                                          routes, {}, c.directives, penalty, notes).first;
+        };
+        const auto after = assess(initial);
+        expect(after.sectors[1].relief_strength == (enabled ? 0 : 100) &&
+                   after.sectors[1].committed_in_strength == 100 && after.sectors[0].home_thinned_amount == 100,
+               "Relief exclusion must not cancel the actual commitment or its source cost");
+        changed.sectors[1].approach_site.tile = 67;
+        expect(assess(changed).sectors[1].relief_strength == 100, "Same-site cover survives");
+        if (enabled) {
+            changed.sectors[1].approach_site.tile = 74;
+            expect(routes.beyond_march_radius(66, 74, 1) && !routes.beyond_march_radius(66, 74, 2) &&
+                       assess(changed).sectors[1].relief_strength == 86,
+                   "One-turn credit cannot cover a site beyond the first deadline");
+        }
+    }
+
+    const auto parts = partition_sector_scsa_subfronts(
+        board, defs, game.battle, 0, view, compute_dry_land_components(board), {0, 100, false, true, 65},
+        {{66, 0, guard, 100, 100}, {89, 0, reserve, 100, 100}},
+        {{65, 0, 20}, {91, 0, 100}}, {}, {{92, 100, 100}}, {});
+    expect(parts.subfront_count == 2 && parts.interrupted_link_front >= 0 &&
+               parts.subfronts[static_cast<std::size_t>(parts.interrupted_link_front)].suggested_mission ==
+                   FrontMission::restore_supply, "Recover link ownership from the accepted partition");
+    data.resize(1);
+    source.has_interrupted_link = true;
+    source.interrupted_link_tile = 65;
+    source.summary.subfront_count = 2;
+    source.summary.own_strength = 200;
+    source.summary.enemy_threat = 110;
+    source.lead_enemy_tile = 68;
+    source.lead_enemy_unit_id = foe;
+    source.lead_enemy_strength = 110;
+    for (auto& line : source.summary.subfronts) {
+        line.own_strength = 100;
+        line.enemy_strength = 55;
+        line.supply_health = 25;
+    }
+    for (int owner : {0, 1}) {
+        for (int seat : {0, 1}) {
+            CandidateDecision decision(seat, true);
+            const bool enabled = CandidateDecision::built && seat == 0;
+            source.interrupted_link_front = owner;
+            source.summary.primary_subfront = 1 - owner;
+            const auto linked = static_cast<std::size_t>(enabled ? owner : 1 - owner);
+            const auto initial = build_initial_world(board, defs, 0, data);
+            const auto& start = initial.sectors[0];
+            expect(start.sim_subfronts[linked].supply_cut && !start.sim_subfronts[1 - linked].supply_cut,
+                   "Supply discontinuity must not follow a change in command priority");
+            JointCandidate c;
+            auto& order = c.directives.emplace_back();
+            order.sector = 0;
+            order.mission = FrontMission::restore_supply;
+            for (int at : {65, 91}) {
+                order.target = at;
+                std::vector<std::string> notes;
+                int penalty = 0;
+                const auto [after, value] = simulate_friendly_action_on_world(
+                    board, defs, 1, 0, view, initial, {}, {}, routes, {}, c.directives, penalty, notes);
+                (void)value;
+                const bool open = !enabled || at == 65;
+                const auto& next = after.sectors[0];
+                expect(next.supply_cut != open && next.sim_subfronts[linked].state.supply_health == (open ? 53 : 25) &&
+                           next.sim_subfronts[1 - linked].state.supply_health == 25,
+                       "Reconnecting another destination cannot resolve the recorded link");
+            }
+            SimulatedReaction rx;
+            rx.world = initial;
+            rx.response.kind = "cut_supply";
+            rx.response.target_sector = 0;
+            int paid = 95;
+            std::vector<CounteractionOutcome> options;
+            simulate_best_friendly_counteraction(board, defs, 0, routes, rx, me, {}, paid, &options);
+            expect(paid == 96 && options.size() >= 2 && options[1].kind == "restore_link",
+                   "Preserve opportunity and charge for a responsive restoration");
+            const auto& next = options[1].world.sectors[0];
+            expect(!next.supply_cut && next.sim_subfronts[linked].state.supply_health == 47 &&
+                       next.sim_subfronts[1 - linked].state.supply_health == 25 && start.supply_cut,
+                   "A paid response must restore the same link and leave the parent intact");
+            auto open = initial;
+            auto& sector = open.sectors[0];
+            sector.supply_cut = sector.sim_subfronts[linked].supply_cut = false;
+            sector.supply_health = 25;
+            int probes = 0;
+            const auto replies = enumerate_and_simulate_opponent_reactions(
+                board, defs, 0, routes, open, evaluate_abstract_world(open, defs, 0, me), me, {}, probes);
+            const auto cut = std::find_if(replies.begin(), replies.end(), [](const auto& r) {
+                return r.response.kind == "cut_supply";
+            });
+            expect(cut != replies.end() && probes <= 96, "The observed link must admit a modeled reply");
+            const auto& hit = cut->world.sectors[0];
+            expect(hit.sim_subfronts[linked].supply_cut && hit.sim_subfronts[linked].state.supply_health < 25 &&
+                       !hit.sim_subfronts[1 - linked].supply_cut && hit.sim_subfronts[1 - linked].state.supply_health == 25,
+                   "Response and counterresponse belong to one partition");
+        }
+    }
+}
+
 void test_capacity_by_membership(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(26, 8, {54});
@@ -4256,6 +4412,7 @@ int main(int argc, char** argv) {
         run("test_funded_support", test_funded_support);
         run("test_primary_site_observations", test_primary_site_observations);
         run("test_retarget_site_prior", test_retarget_site_prior);
+        run("test_site_bound_signals", test_site_bound_signals);
         run("test_capacity_by_membership", test_capacity_by_membership);
         run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);

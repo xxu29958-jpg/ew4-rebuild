@@ -51,6 +51,7 @@ bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
     sec.summary.primary_subfront = res.primary_subfront;
     sec.summary.subfronts = res.subfronts;
     sec.subfront_isolated_units = res.isolated_units;
+    sec.interrupted_link_front = res.interrupted_link_front;
     sec.subfront_owned_cities = res.owned_cities;
     sec.subfront_target_unobserved_prior = res.target_unobserved_prior;
     sec.subfront_own_unit_ids = std::move(res.own_unit_ids);

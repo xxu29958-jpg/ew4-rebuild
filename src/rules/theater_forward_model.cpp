@@ -349,14 +349,15 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 if (bayes) {
                     if (actor.id != 0 && actor.eta <= 3) {
                         const int eta_pct = actor.eta <= 1 ? 100 : (actor.eta == 2 ? 65 : 35);
-                        auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
-                        if (!well_supplied_core && actor.eta <= 2) pri.supply_cut = true;
+                        const int front = tgt->link_front();
+                        auto& linked = tgt->sim_subfronts[static_cast<std::size_t>(front)];
+                        if (!well_supplied_core && actor.eta <= 2) linked.supply_cut = true;
                         const int sup_drop = ((well_supplied_core ? 10 : 22) * eta_pct) / 100;
-                        pri.state.supply_health = std::max(10, pri.state.supply_health - sup_drop);
+                        linked.state.supply_health = std::max(10, linked.state.supply_health - sup_drop);
                         const int loss_pct = ((well_supplied_core ? 4 : 9) * eta_pct) / 100;
-                        pri.state.own_strength =
-                            static_cast<int>((static_cast<std::int64_t>(pri.state.own_strength) * (100 - loss_pct)) / 100LL);
-                        refresh_sector_bayes(*tgt, pri_idx);
+                        linked.state.own_strength =
+                            static_cast<int>((static_cast<std::int64_t>(linked.state.own_strength) * (100 - loss_pct)) / 100LL);
+                        refresh_sector_bayes(*tgt, front);
                     }
                 } else {
                     if (!well_supplied_core) tgt->supply_cut = true;
@@ -841,10 +842,11 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             if (auto* tgt = w.find(sec_id)) {
                 if (funded) {
                     if (bayes) {
-                        auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(sec_pri_idx)];
-                        pri.supply_cut = false;
-                        pri.state.supply_health = std::min(100, pri.state.supply_health + 22);
-                        refresh_sector_bayes(*tgt, sec_pri_idx);
+                        const int front = tgt->link_front();
+                        auto& linked = tgt->sim_subfronts[static_cast<std::size_t>(front)];
+                        linked.supply_cut = false;
+                        linked.state.supply_health = std::min(100, linked.state.supply_health + 22);
+                        refresh_sector_bayes(*tgt, front);
                     } else {
                         tgt->supply_cut = false;
                         tgt->supply_health = std::min(100, tgt->supply_health + 22);

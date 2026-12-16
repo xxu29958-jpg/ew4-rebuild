@@ -360,8 +360,32 @@ void test_coalition_orders(const CombatDefinitions& defs) {
                                         !d.assigned_reserves.empty(); });
     };
     const auto base = choose();
-    expect(!sends(base, FrontMission::advance, 54) && !sends(base, FrontMission::defend, 51),
-           "Organic forces alone must leave a competing front for this counterfactual");
+    expect(!sends(base, FrontMission::defend, 51), "No pre-existing dispatch to the allied capital");
+    if (!CandidateDecision::active(0))
+        expect(!sends(base, FrontMission::advance, 54), "Keep the archived two-front control");
+    // The enhanced plan can already attack the common objective on its
+    // own. A changed label or a pre-existing deployment proves nothing.
+    // Require a new, competing assignment to change hands in BOTH arms.
+    std::set<std::uint64_t> elsewhere;
+    for (const auto& d : base.chosen()->directives)
+        if (d.sector == 0 && d.target != 54 && d.target != 51)
+            elsewhere.insert(d.assigned_reserves.begin(), d.assigned_reserves.end());
+    expect(!elsewhere.empty(), "Control must have a real alternative use for a reserve");
+    const auto moved = [&](const JointDecisionTrace& plan, FrontMission mission, int target) {
+        expect(sends(plan, mission, target), "The coalition change must reach an executable assignment");
+        auto trial = board;
+        commit_theater_joint_candidate(trial, defs, game.battle, 0, plan);
+        const auto& country = trial.countries.at(0);
+        const auto& dispatch = country.theater_directives.at(1);
+        const auto& donor = country.theater_directives.at(0);
+        expect(dispatch.mission == mission && dispatch.target == target &&
+                   trial.countries.at(2).theater_directives == ally.theater_directives,
+               "The receiver must commit its own order without changing the ally");
+        return std::any_of(dispatch.assigned_reserves.begin(), dispatch.assigned_reserves.end(), [&](auto id) {
+            return id != allied_corps && elsewhere.contains(id) &&
+                   std::ranges::find(donor.assigned_reserves, id) == donor.assigned_reserves.end();
+        });
+    };
     TheaterDirective signal;
     signal.sector = 1;
     signal.target = 54;
@@ -369,12 +393,12 @@ void test_coalition_orders(const CombatDefinitions& defs) {
     signal.reviewed_round = signal.committed_round = game.battle.round;
     signal.assigned_reserves = {allied_corps};
     ally.theater_directives[1] = signal;
-    expect(sends(choose(), FrontMission::advance, 54), "Allied offensive commitment must draw a real partner reserve");
+    expect(moved(choose(), FrontMission::advance, 54), "An allied commitment must change a competing allocation");
     auto& order = ally.theater_directives.at(1);
     order.mission = FrontMission::defend;
     order.target = 51;
     const auto relief = choose();
-    expect(sends(relief, FrontMission::defend, 51), "A besieged allied capital must draw reachable relief");
+    expect(moved(relief, FrontMission::defend, 51), "A besieged allied capital must draw new reachable relief");
     auto committed = board;
     commit_theater_joint_candidate(committed, defs, game.battle, 0, relief);
     const auto& dispatch = committed.countries.at(0).theater_directives.at(1);

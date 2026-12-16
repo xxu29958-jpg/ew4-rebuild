@@ -66,6 +66,9 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
         const int count = two_way ? 2 : 1;
         ScsaPartitionResult res{};
         res.subfront_count = count;
+        if (sector_in.has_interrupted_link && sector_in.interrupted_link_tile >= 0 &&
+            sector_in.interrupted_link_tile < board.grid.tile_count())
+            res.interrupted_link_front = assign_cluster(sector_in.interrupted_link_tile, two_way);
         std::array<std::int64_t, 2> own_hp{0, 0}, own_mhp{0, 0};
         std::array<std::int64_t, 2> foe_hp{0, 0}, foe_mhp{0, 0};
         std::array<std::int64_t, 2> obs_foe_hp{0, 0}, obs_foe_mhp{0, 0};
@@ -385,7 +388,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                   static_cast<std::int64_t>(max_city_threat[ks]) * 3 >= std::max<std::int64_t>(1, sf.own_strength)));
 
             if (sector_in.has_interrupted_link && sf.own_units > 0 &&
-                (!two_way || assign_cluster(sector_in.interrupted_link_tile, true) == k)) {
+                (res.interrupted_link_front >= 0 ? res.interrupted_link_front == k : k == 0)) {
                 sf.suggested_mission = FrontMission::restore_supply;
             } else if (sf_endangered || (sf.own_units == 0 && sf.best_defend_city >= 0)) {
                 sf.suggested_mission = FrontMission::defend;

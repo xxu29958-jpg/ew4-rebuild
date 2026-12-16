@@ -549,6 +549,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     const std::int64_t app_add =
                         (static_cast<std::int64_t>(std::max(0, foe.strength)) * (eta == 1 ? 100LL : 75LL)) / 100LL;
                     city_sec.approaching_strength = sat_add_int(city_sec.approaching_strength, app_add);
+                    if (app_add > 0) city_sec.approach_site = {city.tile, city.value};
                 }
             }
         }

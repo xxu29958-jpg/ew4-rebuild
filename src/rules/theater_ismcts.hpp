@@ -69,6 +69,14 @@ struct SectorLeaders {
     }
 };
 
+// A signal about a particular city survives a subsequent choice of
+// another command anchor. It is not evidence about the new anchor.
+struct ApproachSite {
+    int tile = -1;
+    int value = 0;
+    bool operator==(const ApproachSite&) const = default;
+};
+
 struct SectorData {
     CoalitionObjective coalition{};
     SectorCommanderInfluence commander{};
@@ -77,6 +85,7 @@ struct SectorData {
     int defend_value = 0;
     int max_city_threat = 0;
     int approaching_strength = 0;
+    ApproachSite approach_site{};
     int allied_nearby_strength = 0;
     int allied_sector_strength = 0;
     std::vector<std::pair<int, int>> scored_targets{};
@@ -108,6 +117,7 @@ struct SectorData {
     int depth_fallback_value = 0;
     int depth_fallback_tile = -1;
     int interrupted_link_tile = -1;
+    int interrupted_link_front = -1;
     SectorLeaders leaders{};
     std::vector<ScsaOwnUnit> local_roster{};
     int land_own_strength = 0;

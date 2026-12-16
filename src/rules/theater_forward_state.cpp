@@ -179,7 +179,8 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                 const double exposed =
                     static_cast<double>(std::max<std::int64_t>(0, static_cast<std::int64_t>(s.approaching_strength) - cover)) /
                     static_cast<double>(s.approaching_strength);
-                score_d.add_product(-exposed, 80.0 + s.key_city_value);
+                const int stakes = s.approach_site.tile >= 0 ? s.approach_site.value : s.key_city_value;
+                score_d.add_product(-exposed, 80.0 + stakes);
             }
             if (s.home_thinned_amount > 0 && s.enemy_strength > 0 && s.own_strength < s.enemy_strength) {
                 score_d -= std::min(48.0, static_cast<double>(s.home_thinned_amount) / 5.0);
@@ -404,6 +405,10 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
         st.land_own_strength = s.land_own_strength;
         st.initial_own_strength = s.summary.own_strength;
         st.approaching_strength = s.approaching_strength;
+        if (CandidateDecision::active(country) && !s.summary.player_owned) {
+            st.approach_site = s.approach_site;
+            st.interrupted_link_front = s.interrupted_link_front;
+        }
         st.pre_reaction_own_strength = s.summary.own_strength;
         st.enemy_strength = s.summary.enemy_threat;
         st.land_enemy_strength = s.land_enemy_strength;
@@ -476,7 +481,7 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
             ssf.mission = ssf.state.suggested_mission;
             ssf.single_transfer = CandidateDecision::active(country) &&
                                   single_transfer(board, country, ssf.state.target_tile);
-            ssf.supply_cut = s.has_interrupted_link && (k == st.primary_subfront);
+            ssf.supply_cut = s.has_interrupted_link && (k == st.link_front());
             ssf.key_city_held = ssf.state.key_city_tile >= 0;
             ssf.p_front_hold = ssf.key_city_held ? 0.90f : 0.0f;
             if (ssf.state.attack_target_value <= 0) ssf.state.attack_target_value = 20;
@@ -630,7 +635,17 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             }
             if (has_target && site_sector(board, dir.target) == dst->sector &&
                 res.home_sector != dst->sector && eta <= 2) {
-                dst->relief_strength = sat_add_int(dst->relief_strength, effective_add);
+                // Keep the original assignment and its sector contribution.
+                // Its ETA to a different site cannot certify timely cover here.
+                // Cap the optimistic proxy only where distance proves a limit.
+                const int site = dst->approach_site.tile;
+                int credit = effective_add;
+                if (active && site >= 0 && site != dir.target) {
+                    if (reach_cache.beyond_march_radius(res.tile, site, 2)) credit = 0;
+                    else if (eta == 1 && reach_cache.beyond_march_radius(res.tile, site, 1))
+                        credit = arrival(res.strength, 2);
+                }
+                dst->relief_strength = sat_add_int(dst->relief_strength, credit);
             }
             dst->committed_in_strength = sat_add_int(dst->committed_in_strength, res.strength);
             dst->min_reserve_eta = std::min(dst->min_reserve_eta, eta);
@@ -839,6 +854,14 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 st->order_stalled = stalled_same_target;
                 st->order_naval_barrier = pure_naval_vs_land;
             }
+            // A typed link effect belongs to the original partition even if
+            // another subfront now leads. Apply once, before either forecast.
+            if (dir.mission == FrontMission::restore_supply &&
+                (!active || st->interrupted_link_tile < 0 || dir.target == st->interrupted_link_tile)) {
+                auto& linked = st->sim_subfronts[static_cast<std::size_t>(st->link_front())];
+                linked.supply_cut = false;
+                linked.state.supply_health = std::min(100, linked.state.supply_health + 28);
+            }
             for (int k = 0; k < n_sf; ++k) {
                 auto& ssf = st->sim_subfronts[static_cast<std::size_t>(k)];
                 ssf.commander_attack_mod = (k == pri_idx) ? st->commander_attack_mod : 0;
@@ -866,9 +889,6 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                                 static_cast<std::int64_t>(std::max(1, ssf.state.enemy_strength)) * 2) {
                             ssf.state.supply_health = std::max(15, ssf.state.supply_health - 12);
                         }
-                    } else if (dir.mission == FrontMission::restore_supply) {
-                        ssf.supply_cut = false;
-                        ssf.state.supply_health = std::min(100, ssf.state.supply_health + 28);
                     } else if (dir.mission == FrontMission::regroup) {
                         ssf.state.supply_health = std::min(100, ssf.state.supply_health + 20);
                     }

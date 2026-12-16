@@ -81,6 +81,13 @@ struct AbstractSectorState {
     int depth_fallback_value = 0;
     int depth_fallback_tile = -1;
     int interrupted_link_tile = -1;
+    int interrupted_link_front = -1;
+    int link_front() const noexcept {
+        const int n = std::clamp(subfront_count, 1, 2);
+        if (interrupted_link_tile >= 0 && interrupted_link_front >= 0 && interrupted_link_front < n)
+            return interrupted_link_front;
+        return std::clamp(primary_subfront, 0, n - 1);
+    }
     int uncommitted_reserve_strength = 0;
     std::uint64_t best_uncommitted_unit_id = 0;
     int best_uncommitted_tile = -1;
@@ -100,6 +107,7 @@ struct AbstractSectorState {
     int committed_in_strength = 0;
     int home_thinned_amount = 0;
     int approaching_strength = 0;
+    ApproachSite approach_site{};
     int relief_strength = 0;
     int min_reserve_eta = 99;
     int commander_attack_mod = 0;

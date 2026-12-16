@@ -92,6 +92,13 @@ class ReachabilityCache {
     // Certify only the cheap distance rejection in route_impl. A failed search
     // inside this bound still consumes its probe, even when ETA is also 99.
     bool beyond_march_radius(int source, int target) const {
+        return beyond_march_radius(source, target, max_turns_);
+    }
+
+    // A deadline can be shorter than this cache's ordinary search horizon.
+    // This is a geometric exclusion, never a claim that the route exists.
+    bool beyond_march_radius(int source, int target, int turns) const {
+        if (turns <= 0) return false;
         if (source < 0 || target < 0 || source >= board_.grid.tile_count() || target >= board_.grid.tile_count() ||
             !visible_[source]) return false;
         const auto &origin = board_.tiles[source];
@@ -99,7 +106,7 @@ class ReachabilityCache {
         const auto &army = defs_.armies.at(origin.unit->definition_index);
         return army.category != ArmyCategory::fort && army.movement > 0 &&
                outside_march_radius(source, target, army.category, origin.unit->transported, army.movement,
-                                    max_turns_, army.maximum_range);
+                                    turns, army.maximum_range);
     }
 
     // An adjacent staging hex may be usable for a local order but insufficient
