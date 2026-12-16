@@ -156,6 +156,13 @@ python -B -I -S examples/dispatch/scenarios.py --inspect samples --kit Relay
 
 如需读取其他已发行的固定参数，使用 `strategy_lab.deployment.read_predictor`，传入原任务、导出头文件字节、独立记录的 LF 规范化 SHA-256、schema 和 namespace。返回训练标识和只用于预测的参数。它只接受 `predictor_header` 生成的固定格式。不会执行文件，也不会重新训练。没有记录的训练统计量保持缺失，迭代数与样本量记作 −1。
 
+## 分开检查应变和重新派单
+
+独立例子继续使用相同的网络、报价、结算和规划器。下列入口打开的都是新局。
+
+* 用 `relay_recourse networks.txt` 运行末三班的公开对照。加 `--keys` 从标准输入逐行读自选无符号编号，保存文本输出，交给 `python -I -B -S recourse.py 输出文件`。开放末班改选仅使用当时能看到的车辆占用分组，额外价值只比较一次。
+* 用 `relay_replan networks.txt` 保存订单、结算和到达记录，交给 `python -I -B -S replan.py 输出文件`。可同样使用 `--keys`。固定上次预想出车的车辆集合时仍按当期条件重选货单。每个反事实从当前真实状态起步，兄弟分支的付费和到达不得拼到同一条路径。
+
 ## 四格比较地区提案
 
 用同一批已经结束的双模型日志，分别比较开启与关闭地区提案的选择机会。给出初版和重训版的两个 `relay_priority`，它们必须链接同一版算法，分别使用归档对应的模型。仅在提交前状态、可见信息、时点和随机输入一致的位置重估。不会重新开局。也可直接核对已保存的结果。

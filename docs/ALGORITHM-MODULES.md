@@ -1,6 +1,6 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 33 个 C++20 头文件和 27 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 34 个 C++20 头文件和 30 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
 
 ## 决策与搜索
 
@@ -8,6 +8,7 @@
 |---|---|---|---|---|
 | [search/bounded_search.hpp](../src/search/bounded_search.hpp) | 有限树、初筛与组合调度 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/panel_search.hpp](../src/search/panel_search.hpp) | 共同抽样、逐轮淘汰、[同一推演的回应证据](../evidence/ai-coordination-20261212/history178.md)、费用回传 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/headroom94.md) |
+| [search/recourse.hpp](../src/search/recourse.hpp) | 离散观察等价类、共同后续处方和原生整数风险 | 仅离线，第三层未覆盖全体策略 | [配送末三班](../examples/dispatch/recourse_test.cpp) | [完整面板](../evidence/ai-coordination-20261212/freedom233.md) |
 | [search/continuation.hpp](../src/search/continuation.hpp) | 最优联合延续、前缀代价与同分计数 | [联合指令](../src/rules/theater_commitment.hpp) | [出车与分配](../examples/dispatch/planner.cpp) | [两种规则](../evidence/ai-coordination-20261212/screen153.md) |
 | [search/conditional_changes.hpp](../src/search/conditional_changes.hpp) | 完整方案的双向变化、条件交集、配对差界 | 共同决选的整数回报 | 同账单的配送方案 | [独立夹具](../tests/conditional_changes_test.cpp) |
 | [search/conditional_table.hpp](../src/search/conditional_table.hpp) | 只读分层表 | [joint-values](../tools/playthrough.cpp) | [values](../examples/dispatch/play.cpp) | [核对](../evidence/ai-coordination-20261212/against153.py) |
@@ -57,6 +58,9 @@
 | [strategy_lab/slices.py](../tools/strategy_lab/slices.py) | 单轮未知需求的最坏缺口 | [诊断](../evidence/ai-coordination-20261212/slices138.md) | 未改变配送调度 | 仅离线 |
 | [strategy_lab/partial_pooling.py](../tools/strategy_lab/partial_pooling.py) | 分组估计与部分共享 | 单位观测 | 配送数据 | [共同对照](../evidence/ai-coordination-20261212/sharing142.md) |
 | [strategy_lab/continuation.py](../tools/strategy_lab/continuation.py) | 联合延续的条件最优值、替换与误差 | 国家、战区、目标和指派 | 车队、任务和用车 | [共同延续](../evidence/ai-coordination-20261212/hierarchy150.md) |
+| [strategy_lab/contingent.py](../tools/strategy_lab/contingent.py) | 角色权限、联合可执行性、完整见证与中断边界 | [交接反例](../evidence/ai-coordination-20261212/freedom233.md) | [同表复核](../examples/dispatch/recourse.py) | [处方测试](../tests/portable_contingent.py) |
+| [strategy_lab/timeline.py](../tools/strategy_lab/timeline.py) | 按时序联检独占资源、资金前缀和改派 | [授权分层](../evidence/ai-coordination-20261212/issues234.py)，旧记录缺少部分回执 | [逐单结算](../examples/dispatch/replan.py) | [历法对照](../evidence/ai-coordination-20261212/redirect234.md) |
+| [strategy_lab/experiments.py](../tools/strategy_lab/experiments.py) | 联合终值下的试算、带价信号、静态风险与剩余上界 | 没有给定完整先验，不作在线调度 | 同左 | [独立枚举](../evidence/ai-coordination-20261212/oracle234.py) |
 | [strategy_lab/recourse.py](../tools/strategy_lab/recourse.py) | 可见历史、整策约束和根风险损失 | 既有联合表的信息上限 | 配送、分阶段树与[市集实令](../examples/fair/planner.py) | [复核口径](../evidence/ai-coordination-20261212/recourse159.md) |
 | [strategy_lab/computation.py](../tools/strategy_lab/computation.py) | 有限观测、实付与预留、最坏损失及有序选择 | 已付回报敏感性 | 配送离线同口径 | [预算对照](../evidence/ai-coordination-20261212/computation162.md) |
 | [strategy_lab/paired_bounds.py](../tools/strategy_lab/paired_bounds.py) | 条件分差、联合补全、带剩余误差的整数求解 | [已付数据](../evidence/ai-coordination-20261212/verify-paired197.py) | 配送合同、市集收入 | [整数和分数](../tests/portable_paired_bounds.py) |
