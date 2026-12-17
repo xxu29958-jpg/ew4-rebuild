@@ -1,6 +1,7 @@
 #include "content/combat_catalog.hpp"
 #include "rules/ai_execution.hpp"
 #include "rules/theater_sector_key.hpp"
+#include "tactical_sight_fixture.hpp"
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -482,6 +483,7 @@ int main(int argc, char **argv) {
     try {
         if (argc == 1) {
             sector_stream();
+            sight_regression::verify();
             embedded();
         } else if (argc == 3) {
             original(argv[1], argv[2]);

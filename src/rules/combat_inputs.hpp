@@ -629,6 +629,11 @@ struct CombatSnapshot {
 };
 
 void set_guest_country(CombatSnapshot& board, int tile, std::optional<int> country);
+template<class Visit>
+void visit_guest_posts(const CombatSnapshot& board, int country, Visit visit) {
+    for (int tile : board.guest_tiles)
+        if (board.tiles[tile].guest_country == country) visit(tile);
+}
 std::vector<int> territory_and_posts(const CombatSnapshot& board, int country);
 std::vector<int> formation_tiles(const CombatSnapshot& board, int country);
 int site_sector(const CombatSnapshot& board, int tile);

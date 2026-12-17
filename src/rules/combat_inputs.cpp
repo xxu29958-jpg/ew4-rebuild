@@ -55,8 +55,7 @@ void set_guest_country(CombatSnapshot& board, int tile, std::optional<int> count
 
 std::vector<int> territory_and_posts(const CombatSnapshot& board, int country) {
     auto result = board.countries.at(country).territory_order;
-    for (int tile : board.guest_tiles)
-        if (board.tiles[tile].guest_country == country) result.push_back(tile);
+    visit_guest_posts(board, country, [&](int tile) { result.push_back(tile); });
     return result;
 }
 

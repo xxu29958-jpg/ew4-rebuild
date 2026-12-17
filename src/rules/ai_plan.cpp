@@ -27,8 +27,8 @@ using belief_detail::mix_cache_hash;
 struct PerTurnVisibilityBeliefCache {
     bool has_vis = false;
     std::uint64_t vis_key = 0;
-    int vis_country = -1;
-    std::size_t vis_tile_count = 0;
+    belief_detail::SightInput sight;
+    belief_detail::SightInput pending;
     std::vector<std::uint8_t> visible;
     std::vector<int> visible_tiles;
 
@@ -204,20 +204,16 @@ std::optional<FrontOrder> select_psec_scsa_order_for_unit(const CombatSnapshot& 
 
 thread_local PerTurnVisibilityBeliefCache tls_ai_plan_cache;
 
-std::uint64_t compute_visibility_cache_key(const CombatSnapshot& position,
-                                           const CombatDefinitions& definitions,
-                                           int country) {
+std::uint64_t sight_fingerprint(const belief_detail::SightInput& input) {
     std::uint64_t h = UINT64_C(0x243f6a8885a308d3);
-    mix_cache_hash(h, static_cast<std::uint64_t>(country + 1));
-    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.width));
-    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.height));
-    mix_cache_hash(h, position.grid.wrap_east_west ? 1u : 0u);
-    mix_cache_hash(h, static_cast<std::uint64_t>(position.tiles.size()));
-    belief_detail::visit_sight_sources(position, definitions, country,
-        [&](int id) { mix_cache_hash(h, static_cast<std::uint64_t>(id) + 1000); },
-        [&](int tile, int radius) {
-            mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 4) | static_cast<std::uint64_t>(radius));
-        });
+    mix_cache_hash(h, static_cast<std::uint32_t>(input.observer));
+    mix_cache_hash(h, static_cast<std::uint32_t>(input.grid.width));
+    mix_cache_hash(h, static_cast<std::uint32_t>(input.grid.height));
+    mix_cache_hash(h, input.grid.wrap_east_west ? 1u : 0u);
+    mix_cache_hash(h, static_cast<std::uint32_t>(input.count));
+    for (const auto& s : input.sources) {
+        mix_cache_hash(h, (static_cast<std::uint64_t>(s.tile) << 32) | static_cast<std::uint32_t>(s.radius));
+    }
     return h;
 }
 
@@ -438,10 +434,13 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
     std::uint64_t vis_key = 0;
     const bool use_large_belief_cache = position.city_industry && position.tiles.size() > 4096;
     if (position.city_industry) {
-        vis_key = compute_visibility_cache_key(position, definitions, country);
-        if (!tls_cache.has_vis || tls_cache.vis_key != vis_key ||
-            tls_cache.vis_country != country || tls_cache.vis_tile_count != position.tiles.size()) {
-            tls_cache.visible = compute_theater_visibility(position, definitions, country);
+        tls_cache.pending.read(position, definitions, country);
+        if (!tls_cache.has_vis || tls_cache.pending != tls_cache.sight) {
+            // Publish only a complete view. On any source change invalidate
+            // its dependent belief even if the compact fingerprint repeats.
+            tls_cache.has_vis = false;
+            tls_cache.has_belief = false;
+            tls_cache.visible = tls_cache.pending.expand();
             tls_cache.visible_tiles.clear();
             tls_cache.visible_tiles.reserve(tls_cache.visible.size() / 8);
             for (std::size_t i = 0; i < tls_cache.visible.size(); ++i) {
@@ -449,12 +448,11 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                     tls_cache.visible_tiles.push_back(static_cast<int>(i));
                 }
             }
+            tls_cache.vis_key = sight_fingerprint(tls_cache.pending);
+            std::swap(tls_cache.pending, tls_cache.sight);
             tls_cache.has_vis = true;
-            tls_cache.vis_key = vis_key;
-            tls_cache.vis_country = country;
-            tls_cache.vis_tile_count = position.tiles.size();
-            tls_cache.has_belief = false;
         }
+        vis_key = tls_cache.vis_key;
         vis = tls_cache.visible;
     } else {
         vis = local_visible;

@@ -24,16 +24,27 @@ const char* enemy_posture_name(EnemyPosture posture) {
     return "dormant";
 }
 
+namespace {
+template<class Sources>
+std::vector<std::uint8_t> expand_sight(const HexGrid& grid, int count, Sources sources) {
+    return algorithms::propagate_max<7>(count, sources, [&](int tile, auto visit) {
+        for (int neighbor : grid.neighbors(tile)) visit(neighbor);
+    });
+}
+} // namespace
+
+std::vector<std::uint8_t> SightInput::expand() const {
+    return expand_sight(grid, count, [&](auto seed) {
+        for (const auto& item : sources) seed(item.tile, item.radius + 1);
+    });
+}
+
 std::vector<std::uint8_t> compute_theater_visibility(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                      int country) {
     if (!board.countries.contains(country)) return std::vector<std::uint8_t>(board.tiles.size(), 0);
-    return algorithms::propagate_max<7>(static_cast<int>(board.tiles.size()),
-        [&](auto seed) {
-            visit_sight_sources(board, defs, country, [](int) {},
-                                [&](int tile, int radius) { seed(tile, radius + 1); });
-        }, [&](int tile, auto visit) {
-            for (int neighbor : board.grid.neighbors(tile)) visit(neighbor);
-        });
+    return expand_sight(board.grid, static_cast<int>(board.tiles.size()), [&](auto seed) {
+        visit_sight_sources(board, defs, country, [&](int tile, int radius) { seed(tile, radius + 1); });
+    });
 }
 
 int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile) {
