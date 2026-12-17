@@ -1,6 +1,8 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 37 个 C++20 头文件和 34 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 39 个 C++20 头文件和 38 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+
+[实局入口与缺口](../evidence/ai-coordination-20261212/uptake265.md)区分接入头文件、在冻结预算的观察样本中执行、改变评价和影响真实命令。下面的研究接入、演示与测试不据此推定为实盘采用。
 
 ## 决策与搜索
 
@@ -14,7 +16,7 @@
 | [search/conditional_table.hpp](../src/search/conditional_table.hpp) | 只读分层表 | [joint-values](../tools/playthrough.cpp) | [values](../examples/dispatch/play.cpp) | [核对](../evidence/ai-coordination-20261212/against153.py) |
 | [search/results.hpp](../src/search/results.hpp) | 候选、访问、阶段、试算记录 | [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) | [planner.hpp](../examples/dispatch/planner.hpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/shared_returns.hpp](../src/search/shared_returns.hpp) | 共用回报的最坏分差、受约束选择与见证 | 共同决选归档 | 配送同一复核 | [双原型](../evidence/ai-coordination-20261212/bounds168.md) |
-| [search/paired_replies.hpp](../src/search/paired_replies.hpp) | 同一情景两路访问复用 | [调度](../src/search/bounded_search.hpp) | [配送树](../examples/dispatch/tree_test.cpp) | [逐层对照](../evidence/ai-coordination-20261212/layers225.md) |
+| [search/paired_replies.hpp](../src/search/paired_replies.hpp) | 同一情景两路访问复用 | [调度入口](../src/search/bounded_search.hpp)，实际复用另看配对条件 | [配送树](../examples/dispatch/tree_test.cpp) | [逐层对照](../evidence/ai-coordination-20261212/layers225.md) |
 | [search/paired_bounds.hpp](../src/search/paired_bounds.hpp) | 同一情景内有差值约束的两份方案，含连续证书和整数外界 | [固定共同决选](../evidence/ai-coordination-20261212/paired197.md) | 仅离线，配送与市集 | [独立验算](../tests/paired_bounds_test.cpp) |
 | [search/risk_bounds.hpp](../src/search/risk_bounds.hpp) | 残缺共同样本的上下界 | [归档核对](../evidence/ai-coordination-20261212/ranges144.md) | 无在线调用 | [独立反例](../tests/risk_bounds_test.cpp) |
 | [search/risk.hpp](../src/search/risk.hpp) | 经验分布下尾均值与风险合成 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
@@ -34,8 +36,10 @@
 | [algorithms/mixture.hpp](../src/algorithms/mixture.hpp) | 互斥解释、负观测、来源边缘分布 | [theater_belief](../src/rules/theater_belief.cpp) | [traffic](../examples/dispatch/traffic.cpp) | [配送前向在线，来源追溯离线](../evidence/ai-coordination-20261212/mixture112.md) |
 | [algorithms/graph.hpp](../src/algorithms/graph.hpp) | 连通、可达、半径与有界距离 | [theater_belief_propagation](../src/rules/theater_belief_propagation.cpp) | [belief](../examples/dispatch/belief.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
 | [algorithms/distance_snapshot.hpp](../src/algorithms/distance_snapshot.hpp) | 有界距离的增量变化、可达终点 | 公开可见范围内的单点封闭 | 有向路网时间变化 | [条件复核](../evidence/ai-coordination-20261212/future161.md) |
+| [algorithms/cohort.hpp](../src/algorithms/cohort.hpp) | 可识别成员的数量、容量和占用，比较调动前后 | [离线名册](../evidence/ai-coordination-20261212/shadow260.py) | [异构名册核算](../tests/allocation_test.cpp) | [身份与支持量](../evidence/ai-coordination-20261212/mass260.md) |
+| [algorithms/single_payments.hpp](../src/algorithms/single_payments.hpp) | 互斥申领的单次支付上限 | [按原序扣重](../src/algorithms/ordered_terms.hpp) | 离线联合权利对照 | [真实同档和单价](../evidence/ai-coordination-20261212/rights254.md) |
 | [algorithms/ordered_terms.hpp](../src/algorithms/ordered_terms.hpp) | 按原顺序重组已付的独立分量 | [局部效果](../src/rules/theater_forward_internal.hpp) | [市集](../examples/fair/changes.cpp) | [顺序对照](../tests/shared_draw_test.cpp) |
-| [algorithms/replenishment.hpp](../src/algorithms/replenishment.hpp) | 离散补货、分账、现金前缀和中断 | [购粮试验](../src/rules/ai_food_renewal.hpp) | [装运成本](../examples/dispatch/working_capital_test.cpp) | [整批采购](../evidence/ai-coordination-20261212/liquidity236.md) |
+| [algorithms/replenishment.hpp](../src/algorithms/replenishment.hpp) | 离散补货、分账、现金前缀和中断 | [期初存量](../src/rules/ai_front_economy.cpp)和[整批购粮试验](../src/rules/ai_food_renewal.hpp) | [装运成本](../examples/dispatch/working_capital_test.cpp) | [整批采购](../evidence/ai-coordination-20261212/liquidity236.md) |
 | [algorithms/switching.hpp](../src/algorithms/switching.hpp) | 可见信号到达前预测、风格转换与失去支持 | [记忆消融](../evidence/ai-coordination-20261212/history238.cpp)为问题定位，未替换五态推断 | [对手响应](../examples/dispatch/adaptation_test.cpp) | [切换试验](../evidence/ai-coordination-20261212/adapt238.md) |
 | [algorithms/matching.hpp](../src/algorithms/matching.hpp) | 一对一分配的移除损失、增量与改派见证 | [经济条件试验](../src/rules/ai_service.hpp) | [临时调度](../examples/dispatch/matching_test.cpp) | [报价边界](../evidence/ai-coordination-20261212/service237.md) |
 | [algorithms/connection.hpp](../src/algorithms/connection.hpp) | 单目标逆向费用上界与未知 | [下次恢复](../src/rules/ai_oep_supply.cpp) | [发货截止](../examples/dispatch/deadline.hpp) | [双域对照](../evidence/ai-coordination-20261212/allowance231.md) |
@@ -55,6 +59,10 @@
 
 | 模块 | 公共计算 | 1805 | Relay | 边界及对照 |
 |---|---|---|---|---|
+| [strategy_lab/awards.py](../tools/strategy_lab/awards.py) | 授权、合取条件和领取界 | [设施反例](../evidence/ai-coordination-20261212/proof254.py) | [通用试验](../tests/portable_awards.py) | [单次支付](../evidence/ai-coordination-20261212/rights254.md) |
+| [strategy_lab/common_mass.py](../tools/strategy_lab/common_mass.py) | 共同世界与联合支付差界 | [离线复算](../evidence/ai-coordination-20261212/proof254.py) | [通用试验](../tests/portable_awards.py) | [同源约束](../evidence/ai-coordination-20261212/rights254.md) |
+| [strategy_lab/channels.py](../tools/strategy_lab/channels.py) | 同一信息下决策交集和缺少的区分 | [解码](../evidence/ai-coordination-20261212/decoder252.py) | [配送](../evidence/ai-coordination-20261212/relay252.py) | [信号检验](../evidence/ai-coordination-20261212/channels252.md) |
+| [strategy_lab/joint_regret.py](../tools/strategy_lab/joint_regret.py) | 同一执行规则的联合遗憾与容量 | [遗憾](../evidence/ai-coordination-20261212/regret252.py) | [配送](../evidence/ai-coordination-20261212/relay252.py) | [上层与执行](../evidence/ai-coordination-20261212/channels252.md) |
 | [strategy_lab/batches.py](../tools/strategy_lab/batches.py) | 分组计费、复用后实付、可比样本与整数下尾 | [联合决策审计](../evidence/ai-coordination-20261212/audit145.py) | [adapter](../examples/dispatch/adapter.py) | [分流和费用](../evidence/ai-coordination-20261212/budget145.md) |
 | [strategy_lab/stopping.py](../tools/strategy_lab/stopping.py) | 首用费用、有序最低起额和提前停止 | [穷举](../evidence/ai-coordination-20261212/atom222.py) | [独立对照](../tests/portable_stopping.py) | [计费与反例](../evidence/ai-coordination-20261212/prefix222.md) |
 | [strategy_lab/visits.py](../tools/strategy_lab/visits.py) | 逐访路径、部分回应和费用 | [联合决策审计](../evidence/ai-coordination-20261212/audit145.py) | 独立路径观测 | [逐访](../evidence/ai-coordination-20261212/visits137.md) |

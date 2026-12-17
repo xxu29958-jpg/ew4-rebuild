@@ -1,0 +1,4735 @@
+{
+ "builds": {
+  "cost0.exe": "32ee9ff1f46babdd262e0e2ff1329af6a3e4a7d2908129a862f0e4f8db6020dd",
+  "cost1.exe": "b231e7a160b1a8dc677699fdf81df09873935122448a6a79f70be2521394cd81",
+  "witness.exe": "f1e28a3297a59a55c0c6ff80df3d0fb9535538f7aa3ddf55e61eac86d52553d3"
+ },
+ "bytes": 422230,
+ "chain": {
+  "ai_execution:394": [
+   1923,
+   "AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &definitions,"
+  ],
+  "ai_execution:580": [
+   830,
+   "AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefinitions &definitions,"
+  ],
+  "ai_front_economy:158": [
+   0,
+   "std::optional<AiPlan> front_equipment(const CombatSnapshot& board,const CombatDefinitions& defs,"
+  ],
+  "ai_front_economy:202": [
+   1848,
+   "std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& defs,"
+  ],
+  "ai_front_economy:21": [
+   1885,
+   "std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatDefinitions& defs,"
+  ],
+  "ai_front_economy:96": [
+   1784,
+   "std::optional<AiPlan> front_development(const CombatSnapshot& board,const CombatDefinitions& defs,"
+  ],
+  "ai_garrison:159": [
+   359,
+   "CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,"
+  ],
+  "ai_garrison:210": [
+   7031,
+   "std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,"
+  ],
+  "ai_oep_cluster:86": [
+   1017,
+   "bool build_cluster_context(const CombatSnapshot& position,"
+  ],
+  "ai_oep_rollout:431": [
+   3432,
+   "int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterState& s1,"
+  ],
+  "ai_oep_rollout:61": [
+   4685,
+   "int projected_station_recovery(const ClusterContext& ctx, const SimUnit& u, const SimTile& site) noexcept {"
+  ],
+  "ai_oep_rollout:646": [
+   3749,
+   "int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2,"
+  ],
+  "ai_oep_rollout:74": [
+   19906,
+   "Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& g,"
+  ],
+  "ai_oep_rollout:830": [
+   4221,
+   "void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,"
+  ],
+  "ai_oep_search:356": [
+   480,
+   "std::optional<AiPlan> action_to_live_plan(const ClusterContext& ctx,"
+  ],
+  "ai_oep_tactics:31": [
+   1694,
+   "std::optional<AiPlan> plan_oep_tactical_action("
+  ],
+  "ai_plan:207": [
+   1885,
+   "std::uint64_t compute_visibility_cache_key(const CombatSnapshot& position,"
+  ],
+  "ai_plan:224": [
+   1848,
+   "std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,"
+  ],
+  "ai_plan:24": [
+   176190200,
+   "inline void mix_cache_hash(std::uint64_t& h, std::uint64_t x) noexcept {"
+  ],
+  "ai_plan:427": [
+   1885,
+   "static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, const CombatDefinitions& definitions,"
+  ],
+  "ai_plan:52": [
+   0,
+   "PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDefinitions& definitions,"
+  ],
+  "ai_production_plan:299": [
+   1087,
+   "std::vector<RecruitOption> recruit_options(int target, bool navy, std::optional<int> food_limit,"
+  ],
+  "ai_production_plan:328": [
+   36608,
+   "std::optional<RecruitSite> screen_site(int id, bool navy) {"
+  ],
+  "ai_production_plan:413": [
+   1171,
+   "std::optional<AiPlan> recruitment(bool navy) {"
+  ],
+  "ai_production_plan:448": [
+   1781,
+   "std::optional<AiPlan> plan_ai_production_category(const CombatSnapshot& position,"
+  ],
+  "attack_action:278": [
+   85,
+   "AttackResult execute_attack(CombatSnapshot& position,const CombatDefinitions& definitions,"
+  ],
+  "calibrated_combat_model:26": [
+   8972,
+   "CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatureVector& fv) const noexcept {"
+  ],
+  "card_action:143": [
+   100,
+   "CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatDefinitions& definitions,"
+  ],
+  "country_turn:130": [
+   36,
+   "void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& definitions, int country,"
+  ],
+  "country_turn:258": [
+   45,
+   "CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id, int round) {"
+  ],
+  "country_turn:310": [
+   45,
+   "void finish_country_turn(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id, BattleRandom& random) {"
+  ],
+  "country_turn:70": [
+   7152287,
+   "ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefinitions& definitions, bool dynamic_battlefield) {"
+  ],
+  "movement_action:108": [
+   598,
+   "MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,"
+  ],
+  "theater_belief:251": [
+   1359,
+   "TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,"
+  ],
+  "theater_belief:41": [
+   11672,
+   "NationalStrategyBelief infer_strategy(int owner, const std::map<int, FrontierObservation>& evidence) {"
+  ],
+  "theater_belief_propagation:12": [
+   1735,
+   "void run_belief_propagation_and_recon("
+  ],
+  "theater_forward_model:128": [
+   1611,
+   "std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions("
+  ],
+  "theater_forward_model:577": [
+   490,
+   "CounteractionOutcome simulate_best_friendly_counteraction("
+  ],
+  "theater_forward_state:339": [
+   5276,
+   "int resolve_subfront_for_tile(const CombatSnapshot& board, const AbstractTheaterWorld& world,"
+  ],
+  "theater_forward_state:370": [
+   38,
+   "AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const CombatDefinitions& defs, int country,"
+  ],
+  "theater_forward_state:44": [
+   8813,
+   "void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondary_enemy_pressure, int march_turns,"
+  ],
+  "theater_forward_state:536": [
+   1421,
+   "std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world("
+  ],
+  "theater_forward_state:98": [
+   3441,
+   "int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefinitions& defs, int country,"
+  ],
+  "theater_ismcts:146": [
+   393,
+   "void finalize_candidate_bindings(const std::map<std::uint64_t, ReserveUnit> &by_id,"
+  ],
+  "theater_ismcts:326": [
+   649,
+   "AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &board, const TheaterBeliefState &belief,"
+  ],
+  "theater_ismcts:451": [
+   937,
+   "search::RiskAdjustment risk_adjustment(const AbstractTheaterWorld &initial, const JointCandidate &c) {"
+  ],
+  "theater_joint_tree:102": [
+   38,
+   "JointDecisionTrace resolve(JointDecisionTrace trace, std::size_t canonical_count) {"
+  ],
+  "theater_joint_tree:1132": [
+   38,
+   "JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatDefinitions& defs,"
+  ],
+  "theater_joint_tree:1143": [
+   9651,
+   "std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, const CombatDefinitions& defs,"
+  ],
+  "theater_joint_tree:1249": [
+   4148,
+   "bool has_tactical_reserve_assignment(const CombatSnapshot& board, const CombatDefinitions& defs,"
+  ],
+  "theater_joint_tree:179": [
+   38,
+   "JointDecisionTrace PreparedDecision::generate() {"
+  ],
+  "theater_joint_tree:28": [
+   100,
+   "static void release_invalid_reserves(TheaterDirective& dir, const CombatSnapshot& board,"
+  ],
+  "theater_joint_tree:943": [
+   38,
+   "static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs,"
+  ],
+  "theater_scsa:22": [
+   139,
+   "ScsaPartitionResult partition_sector_scsa_subfronts("
+  ],
+  "theater_visibility:129": [
+   1057414,
+   "EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,"
+  ],
+  "theater_visibility:27": [
+   823,
+   "std::vector<std::uint8_t> compute_theater_visibility(const CombatSnapshot& board, const CombatDefinitions& defs,"
+  ],
+  "theater_visibility:51": [
+   1359,
+   "ObservationHashes belief_detail::observation_hashes(const CombatSnapshot& board, int country, int round,"
+  ],
+  "trade:49": [
+   37,
+   "bool execute_trade(CombatSnapshot& position, int country, int target, int game_mode, int offer) {"
+  ],
+  "unit_turn:161": [
+   40048,
+   "void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definitions,"
+  ]
+ },
+ "check": {
+  "checked": 3204,
+  "extra": [
+   [
+    "persistence/game_save.cpp",
+    443,
+    2185826040
+   ]
+  ],
+  "files": 153,
+  "missing": [
+   [
+    "algorithms/graph.hpp",
+    28,
+    88126
+   ],
+   [
+    "algorithms/graph.hpp",
+    28,
+    97626
+   ],
+   [
+    "algorithms/graph.hpp",
+    48,
+    0
+   ],
+   [
+    "algorithms/graph.hpp",
+    48,
+    0
+   ],
+   [
+    "algorithms/graph.hpp",
+    48,
+    0
+   ],
+   [
+    "rules/theater_forward_model.cpp",
+    46,
+    10378
+   ],
+   [
+    "rules/theater_forward_model.cpp",
+    46,
+    12102
+   ],
+   [
+    "rules/theater_forward_model.cpp",
+    59,
+    1149
+   ],
+   [
+    "rules/theater_forward_model.cpp",
+    59,
+    1778
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    123,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    123,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    123,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    124,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    124,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    124,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    125,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    125,
+    0
+   ],
+   [
+    "rules/theater_scsa_geometry.cpp",
+    125,
+    0
+   ]
+  ]
+ },
+ "compiled": 76,
+ "conditional": {
+  "entries": 112,
+  "full_priced": 4,
+  "largest": [
+   0,
+   0,
+   10,
+   1,
+   1,
+   0
+  ],
+  "narrowed": [
+   0,
+   15,
+   6,
+   6,
+   4,
+   5
+  ],
+  "paid": 3533,
+  "priced_roots": 4,
+  "roots": 38,
+  "shared": 31,
+  "strict_price": [
+   0,
+   0,
+   2,
+   1,
+   1,
+   0
+  ],
+  "support": [
+   31,
+   29,
+   21,
+   21,
+   21,
+   21
+  ]
+ },
+ "inputs": "9c89beb5877ecac989e3cb921f941fe7c769e4fa4baa3cbd81ed90b3abe6d314",
+ "library": {
+  "algorithms/allocation.hpp": {
+   "direct": [
+    "examples/dispatch/catalog.cpp",
+    "examples/dispatch/rules.cpp",
+    "src/rules/ai_production_plan.cpp",
+    "src/rules/country_turn.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_tree.cpp",
+    "tests/allocation_test.cpp",
+    "tests/theater_belief_ismcts_test.cpp"
+   ],
+   "hash": "a732048bdafcb25023390fc6dce8e7c2319d73fc07e061c8595cc209ddeedbce",
+   "hits": 170,
+   "limit": "名额不表示已经到达，逐人兑现另查",
+   "line": 119,
+   "method": "constexpr int transfer_limit(int request, const Amounts<N>& source, const Amounts<N>& destination) noexcept {",
+   "output": "可移出的量与分配",
+   "role": "国家预演和征募核算",
+   "source": "可调度存量、已有占用与付款上限",
+   "units": [
+    "src/rules/ai_production_plan.cpp",
+    "src/rules/country_turn.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_tree.cpp"
+   ]
+  },
+  "algorithms/bayesian.hpp": {
+   "direct": [
+    "examples/dispatch/dispatch_model.hpp",
+    "src/rules/calibrated_combat_model.hpp"
+   ],
+   "hash": "20ac91be5b01bae25d2139ebf40f4d4dd1d6b8238ac3a52724ce0f3fff7f30bd",
+   "hits": 8972,
+   "limit": "重复预测不是独立样本，部署误差另审",
+   "line": 40,
+   "method": "std::array<float, Features + 1> standardize(",
+   "output": "预测与不确定性",
+   "role": "子战线预测",
+   "source": "校准特征、参数和协方差",
+   "units": [
+    "src/rules/ai_coastal.cpp",
+    "src/rules/ai_engagement.cpp",
+    "src/rules/ai_execution.cpp",
+    "src/rules/ai_front.cpp",
+    "src/rules/ai_front_economy.cpp",
+    "src/rules/ai_garrison.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_plan.cpp",
+    "src/rules/ai_production_plan.cpp",
+    "src/rules/ai_strategy.cpp",
+    "src/rules/battle_turn.cpp",
+    "src/rules/calibrated_combat_model.cpp",
+    "src/rules/theater_diplomacy.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_surge.cpp",
+    "src/rules/theater_joint_tree.cpp",
+    "src/rules/theater_scsa.cpp",
+    "src/rules/theater_scsa_geometry.cpp"
+   ]
+  },
+  "algorithms/cohort.hpp": {
+   "direct": [
+    "tests/allocation_test.cpp"
+   ],
+   "hash": "c47bad09423d438d18e9b28599a161678d659646d035a6d1348712f12372f6bb",
+   "limit": "只接支持上限与原处扣账，整套调度仍离线",
+   "output": "去重后的去向和残量",
+   "role": "名册反事实",
+   "source": "身份、起点、支持与可用量",
+   "units": []
+  },
+  "algorithms/conditional_paths.hpp": {
+   "direct": [
+    "src/rules/supply_projection.cpp",
+    "tests/conditional_paths_test.cpp"
+   ],
+   "hash": "6c9cb27a721ee201e031d0e04af871155077c96b6dfdce916f316b7d13eaa062",
+   "hits": 6,
+   "limit": "互斥路径不能并作实付，未解不作零",
+   "line": 109,
+   "method": "std::optional<Result> solve(std::size_t max_cells, bool include_last = false) const {",
+   "output": "可达费用及末边",
+   "role": "断供预测",
+   "source": "路径、条件与资源",
+   "units": [
+    "src/rules/supply_projection.cpp"
+   ]
+  },
+  "algorithms/connection.hpp": {
+   "direct": [
+    "examples/dispatch/deadline.hpp",
+    "src/rules/ai_oep_supply.cpp",
+    "tests/connection_test.cpp"
+   ],
+   "hash": "c7ddf57e2dbbbd6c3f3952b3e5cd370e6619decc3e244f0d4e018ce075715fb4",
+   "hits": 267,
+   "limit": "存在路径不等于已补员",
+   "line": 38,
+   "method": "std::optional<bool> has_connection(int target, int work_limit, Index index,",
+   "output": "是否还有合格通路",
+   "role": "局部供给复核",
+   "source": "变化落点和可见网络",
+   "units": [
+    "src/rules/ai_oep_supply.cpp"
+   ]
+  },
+  "algorithms/cover.hpp": {
+   "direct": [
+    "examples/dispatch/regions.cpp",
+    "src/rules/ai_oep_clearance.cpp",
+    "tests/cover_test.cpp"
+   ],
+   "hash": "57e84ce680d328b53361bdf041400afa2feeb04227176333bd2f29ce3568d08a",
+   "hits": 88,
+   "limit": "通过筛查不证明一定可行",
+   "line": 92,
+   "method": "inline Result evaluate(std::span<const Source> input, const Amount& need) noexcept {",
+   "output": "能否证明不足",
+   "role": "不可能腾空的筛查",
+   "source": "可用贡献上界和缺口",
+   "units": [
+    "src/rules/ai_oep_clearance.cpp"
+   ]
+  },
+  "algorithms/distance_snapshot.hpp": {
+   "direct": [
+    "tests/distance_snapshot_test.cpp"
+   ],
+   "hash": "f02d455929cf4d118efb97b0233332ad15242c4dc160e5a657b257199ab90399",
+   "limit": "同距不保证后手等价",
+   "output": "距离差与终点",
+   "role": "离线可达性",
+   "source": "有界路网与单点变化",
+   "units": []
+  },
+  "algorithms/forecast.hpp": {
+   "direct": [
+    "examples/dispatch/catalog.cpp",
+    "examples/dispatch/outlook_test.cpp",
+    "src/rules/calibrated_combat_model.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_scsa_geometry.cpp",
+    "tests/forecast_test.cpp"
+   ],
+   "hash": "1bbdccc7a927339b231b4c7d11457083ba7e228f2c449e89a02ea1992b839032",
+   "hits": 8813,
+   "limit": "单项预测不能替代前后共同结算",
+   "line": 87,
+   "method": "inline Retention retention(const RetentionPolicy& p, float raw, bool applicable, bool exposed,",
+   "output": "留存及进度估计",
+   "role": "战区后果模型",
+   "source": "特征预测、压力与状态",
+   "units": [
+    "src/rules/calibrated_combat_model.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_scsa_geometry.cpp"
+   ]
+  },
+  "algorithms/graph.hpp": {
+   "direct": [
+    "examples/dispatch/belief.cpp",
+    "examples/dispatch/network.cpp",
+    "examples/dispatch/rules_test.cpp",
+    "src/algorithms/itinerary.hpp",
+    "src/rules/theater_belief_propagation.cpp",
+    "src/rules/theater_scsa_geometry.cpp",
+    "src/rules/theater_visibility.cpp",
+    "tests/spatial_test.cpp"
+   ],
+   "hash": "c2788657de05859ca50cb88c69f793cf28886419f9e14db1cc374d59e098f5db",
+   "hits": 27075,
+   "limit": "传播不增加权限",
+   "line": 86,
+   "method": "void mark_radius(Marks& marks, std::vector<std::pair<int, int>>& queue,",
+   "output": "视野与传播范围",
+   "role": "观测和分区",
+   "source": "可用图、源点和半径",
+   "units": [
+    "src/rules/ai_coastal.cpp",
+    "src/rules/ai_engagement.cpp",
+    "src/rules/ai_execution.cpp",
+    "src/rules/ai_front.cpp",
+    "src/rules/ai_front_economy.cpp",
+    "src/rules/ai_garrison.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_plan.cpp",
+    "src/rules/ai_production_plan.cpp",
+    "src/rules/ai_strategy.cpp",
+    "src/rules/battle_turn.cpp",
+    "src/rules/movement.cpp",
+    "src/rules/theater_belief_propagation.cpp",
+    "src/rules/theater_diplomacy.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_surge.cpp",
+    "src/rules/theater_joint_tree.cpp",
+    "src/rules/theater_scsa.cpp",
+    "src/rules/theater_scsa_geometry.cpp",
+    "src/rules/theater_visibility.cpp"
+   ]
+  },
+  "algorithms/itinerary.hpp": {
+   "direct": [
+    "examples/dispatch/rules_test.cpp",
+    "examples/dispatch/timetable.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/movement.cpp",
+    "src/rules/theater_reachability.hpp",
+    "tests/itinerary_test.cpp"
+   ],
+   "hash": "abc0b27baa2e1e82a294fdf26c2551567d73e5001f620ef44ab58f6903e94335",
+   "hits": 91701,
+   "limit": "预览可走不代表本轮可提交",
+   "line": 46,
+   "method": "bool run(int count, int start, int budget, std::size_t capacity, bool nonincreasing,",
+   "output": "分段可行路径",
+   "role": "移动与模拟",
+   "source": "移动预算、经过点和终点",
+   "units": [
+    "src/rules/ai_coastal.cpp",
+    "src/rules/ai_engagement.cpp",
+    "src/rules/ai_execution.cpp",
+    "src/rules/ai_front.cpp",
+    "src/rules/ai_front_economy.cpp",
+    "src/rules/ai_garrison.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_plan.cpp",
+    "src/rules/ai_production_plan.cpp",
+    "src/rules/ai_strategy.cpp",
+    "src/rules/battle_turn.cpp",
+    "src/rules/movement.cpp",
+    "src/rules/theater_diplomacy.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_surge.cpp",
+    "src/rules/theater_joint_tree.cpp",
+    "src/rules/theater_scsa.cpp",
+    "src/rules/theater_scsa_geometry.cpp"
+   ]
+  },
+  "algorithms/matching.hpp": {
+   "direct": [
+    "examples/dispatch/matching_test.cpp",
+    "src/rules/ai_service.hpp",
+    "tests/matching_test.cpp"
+   ],
+   "hash": "d018def501c53ca1ef0cbfb741bae34d69717d88faa337919cef2ee1edd11342",
+   "limit": "有适配头，未接入当前规则编译路径",
+   "output": "替换差价及见证",
+   "role": "服务估计试验",
+   "source": "互斥任务和人员贡献",
+   "units": []
+  },
+  "algorithms/mixture.hpp": {
+   "direct": [
+    "examples/dispatch/belief.cpp",
+    "examples/dispatch/traffic.cpp",
+    "src/rules/theater_belief.cpp",
+    "tests/mixture_test.cpp"
+   ],
+   "hash": "9650d9f3cc34466da4abce5e3bf7c5ae95975af15ffe51e0c183daeda224d114",
+   "hits": 11672,
+   "limit": "后验不能反推出隐藏计划",
+   "line": 64,
+   "method": "std::optional<std::array<double, N>> infer(std::size_t active, double quantity, Rows& rows,",
+   "output": "条件概率",
+   "role": "信念推断",
+   "source": "互斥解释和可见观测",
+   "units": [
+    "src/rules/theater_belief.cpp"
+   ]
+  },
+  "algorithms/motion.hpp": {
+   "direct": [
+    "examples/dispatch/network.cpp",
+    "src/presentation/battle_motion.cpp",
+    "tests/methods_test.cpp"
+   ],
+   "hash": "72c924d1980f34691b16b73bbd040710831233049f9b01fcd7f8d7a6f1656750",
+   "limit": "与策略价值隔离",
+   "output": "视觉位移",
+   "role": "表现层",
+   "source": "动画阶段和轨迹",
+   "units": []
+  },
+  "algorithms/ordered_terms.hpp": {
+   "direct": [
+    "examples/fair/changes.cpp",
+    "src/rules/theater_forward_internal.hpp",
+    "tests/forecast_test.cpp",
+    "tests/shared_draw_test.cpp"
+   ],
+   "hash": "5c413c207ba85446da0d7a2d2a9a6ca5b19542b5810eb95e4798da0783e9a996",
+   "hits": 3441,
+   "limit": "保留浮点顺序，只复用被证明相同的量",
+   "line": 100,
+   "method": "double finish() {",
+   "output": "重组终值",
+   "role": "预演状态评估",
+   "source": "分量及原运算次序",
+   "units": [
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp"
+   ]
+  },
+  "algorithms/partition.hpp": {
+   "direct": [
+    "examples/dispatch/catalog.cpp",
+    "src/rules/theater_scsa.cpp",
+    "tests/spatial_test.cpp"
+   ],
+   "hash": "6b5063b46212f6514c87f2a4cae1cf5cab163c375ed4370ef1d2be4787dbe879",
+   "hits": 139,
+   "limit": "分区存在不保证下层采用这个划分",
+   "line": 43,
+   "method": "Partition two_medoids(std::span<const WeightedSite> sites, int diameter, Distance distance) {",
+   "output": "两个局部中心",
+   "role": "子战线分区",
+   "source": "位置、压力和距离",
+   "units": [
+    "src/rules/theater_scsa.cpp"
+   ]
+  },
+  "algorithms/probability.hpp": {
+   "direct": [
+    "src/algorithms/mixture.hpp",
+    "src/rules/theater_belief_internal.hpp",
+    "tests/probability_test.cpp"
+   ],
+   "hash": "b2bd3da72ff273910ed157737dd4ea4c4c3b14156534cfed361e872418e96bd7",
+   "hits": 32965,
+   "limit": "同一观测限计一次",
+   "line": 80,
+   "method": "DiscretePosterior<N> discrete_posterior(std::array<double, N> log_masses, double max_entropy_bits) {",
+   "output": "归一化后验",
+   "role": "信念传播",
+   "source": "观测证据、先验与转移",
+   "units": [
+    "src/rules/theater_belief.cpp",
+    "src/rules/theater_belief_propagation.cpp",
+    "src/rules/theater_visibility.cpp"
+   ]
+  },
+  "algorithms/random.hpp": {
+   "direct": [
+    "examples/dispatch/rules.hpp",
+    "src/rules/ai_oep_internal.hpp",
+    "src/rules/strategy_random.hpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_visibility.cpp",
+    "tests/itinerary_test.cpp",
+    "tests/methods_test.cpp",
+    "tests/risk_random_test.cpp",
+    "tests/spatial_test.cpp"
+   ],
+   "hash": "78d8872bdf766e60385e51ddb5c2b8f62c67eb2ba291d20b0091a0c1c0d49de4",
+   "hits": 649,
+   "limit": "不占结算随机流",
+   "line": 54,
+   "method": "constexpr ScenarioStream(std::uint64_t seed, std::uint64_t number, std::uint64_t consumed = 0) {",
+   "output": "局部随机序列",
+   "role": "国家和局部模拟",
+   "source": "种子、分流与情景序号",
+   "units": [
+    "src/rules/ai_execution.cpp",
+    "src/rules/ai_oep_clearance.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_supply.cpp",
+    "src/rules/ai_oep_surge.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_oep_wavefront.cpp",
+    "src/rules/ai_plan.cpp",
+    "src/rules/ai_surge_execution.cpp",
+    "src/rules/battle_turn.cpp",
+    "src/rules/strategy_random.cpp",
+    "src/rules/theater_diplomacy.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_tree.cpp",
+    "src/rules/theater_visibility.cpp"
+   ]
+  },
+  "algorithms/replenishment.hpp": {
+   "direct": [
+    "examples/dispatch/working_capital_test.cpp",
+    "src/rules/ai_food_renewal.hpp",
+    "src/rules/ai_front_economy.cpp",
+    "tests/replenishment_test.cpp"
+   ],
+   "hash": "85985309d6a41ab3572c01b18487f31f0143e31e24ef1de1ea9e9a643eac3e00",
+   "hits": 0,
+   "limit": "本组未触发，离散整单续购只作试验",
+   "line": 248,
+   "method": "constexpr Requirement minimum_opening(std::span<const Period> path, int cap, int final_floor = 0) noexcept {",
+   "output": "期初最低存量",
+   "role": "前线购粮的容量边界",
+   "source": "产入、支出、上限",
+   "units": [
+    "src/rules/ai_front_economy.cpp"
+   ]
+  },
+  "algorithms/single_payments.hpp": {
+   "direct": [
+    "src/algorithms/ordered_terms.hpp"
+   ],
+   "hash": "3292c35f246ad5686b78cef9940fc2b94c497112aa7d172bab0f79fbcd31f1d6",
+   "hits": 3730,
+   "limit": "不把多个申领者当作多座设施",
+   "line": 54,
+   "method": "double settle(double raw) const noexcept {",
+   "output": "共同支付的乐观上界",
+   "role": "多线同一设施",
+   "source": "共同身份和领取请求",
+   "units": [
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp"
+   ]
+  },
+  "algorithms/switching.hpp": {
+   "direct": [
+    "examples/dispatch/adaptation_test.cpp",
+    "tests/switching_test.cpp"
+   ],
+   "hash": "b9b8672f3767a131684d4a13436daeb2e92ea984718aa3950289e284cc6de5a4",
+   "limit": "可辨识性和反利用尚有限",
+   "output": "下一期分布",
+   "role": "离线对手切换",
+   "source": "可见信号和切换假设",
+   "units": []
+  },
+  "algorithms/wavefront.hpp": {
+   "direct": [
+    "examples/dispatch/network.cpp",
+    "src/rules/ai_oep_wavefront.cpp",
+    "tests/spatial_test.cpp"
+   ],
+   "hash": "f9ef28ecf0761de11ab98f713ed119a8c70f1a3d326eba683a69e7ea3d320a47",
+   "hits": 207,
+   "limit": "路径引导不保证后续兑现",
+   "line": 43,
+   "method": "bool reverse_dial(std::array<Node, Capacity>& nodes, int count, int target, Incoming incoming,",
+   "output": "反向代价场",
+   "role": "局部移动估计",
+   "source": "目标、阻力和可达边",
+   "units": [
+    "src/rules/ai_oep_wavefront.cpp"
+   ]
+  },
+  "search/adversary.hpp": {
+   "direct": [
+    "examples/dispatch/forward.hpp",
+    "examples/dispatch/planner.cpp",
+    "examples/dispatch/priority_test.cpp",
+    "src/rules/ai_oep_internal.hpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_model.hpp",
+    "src/rules/theater_ismcts.cpp",
+    "tests/forecast_test.cpp",
+    "tests/paired_replies_test.cpp",
+    "tests/portfolio_test.cpp",
+    "tests/shared_draw_test.cpp"
+   ],
+   "hash": "7331160c597bcc445bfb50025aa1ab29cf43fdc0f1b90fb84f3a849a9b4864a9",
+   "hits": 2133,
+   "limit": "计费请求不等于成功扣款",
+   "line": 16,
+   "method": "inline bool charge_node(int& cursor, int limit, bool* truncated = nullptr) noexcept {",
+   "output": "访问费用与回应",
+   "role": "国家复核，局部另走延伸接口",
+   "source": "响应机会、计费与复用",
+   "units": [
+    "src/rules/ai_oep_clearance.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_supply.cpp",
+    "src/rules/ai_oep_surge.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_oep_wavefront.cpp",
+    "src/rules/ai_plan.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_surge.cpp",
+    "src/rules/theater_joint_tree.cpp"
+   ]
+  },
+  "search/assignment.hpp": {
+   "direct": [
+    "examples/dispatch/catalog.cpp",
+    "examples/dispatch/generate.cpp",
+    "examples/dispatch/planner.cpp",
+    "src/rules/theater_joint_internal.hpp",
+    "tests/allocation_test.cpp"
+   ],
+   "hash": "d824a7acb9fea87f1e93c487f40addcb458aa06026cdd5a0ed7d9d1f8fe23add",
+   "hits": 706,
+   "limit": "指派需要后续核实执行",
+   "line": 90,
+   "method": "ProbeReport assign_reachable(const Pool& pool, std::size_t limit, ProbeLimits policy, Adapter& adapter) {",
+   "output": "可行绑定与新承诺",
+   "role": "联合候选",
+   "source": "任务、权限和可达人员",
+   "units": [
+    "src/rules/ai_plan.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_surge.cpp",
+    "src/rules/theater_joint_tree.cpp"
+   ]
+  },
+  "search/bounded_search.hpp": {
+   "direct": [
+    "examples/dispatch/forward.hpp",
+    "examples/dispatch/planner.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "tests/bounded_search_test.cpp",
+    "tests/paired_replies_test.cpp",
+    "tests/portfolio_test.cpp",
+    "tests/risk_random_test.cpp"
+   ],
+   "hash": "dcfc9ee8c55795e0494f9dbd277e06d8e281aa40f922bb408f8e921b461d83b8",
+   "hits": 38,
+   "limit": "比较机会会受之前评估影响",
+   "line": 107,
+   "method": "void schedule_portfolio(Limits& config, const Candidates& candidates, Classify classify) {",
+   "output": "搜索安排",
+   "role": "国家联合树",
+   "source": "可行根、预算与分配规则",
+   "units": [
+    "src/rules/theater_ismcts.cpp"
+   ]
+  },
+  "search/conditional_changes.hpp": {
+   "direct": [
+    "examples/fair/changes.cpp",
+    "tests/conditional_changes_test.cpp"
+   ],
+   "hash": "14d1ec8c9494bac9554858e5aad9c1a792e810d38f8748ff89ef90a015f05e47",
+   "limit": "不能用一条实况填补另一政策",
+   "output": "替换差额",
+   "role": "离线同根核对",
+   "source": "成对完整后果和条件",
+   "units": []
+  },
+  "search/conditional_table.hpp": {
+   "direct": [
+    "examples/dispatch/play.cpp",
+    "tools/playthrough.cpp"
+   ],
+   "hash": "7356de7d28f72a323a90e0f258e2e1047bb10ba5fab70fe094feff5b5a3be00b",
+   "limit": "查询未自动回传",
+   "output": "各前缀最优值",
+   "role": "导出与复核",
+   "source": "有共同终值的表",
+   "units": []
+  },
+  "search/continuation.hpp": {
+   "direct": [
+    "examples/dispatch/replan_test.cpp",
+    "src/search/conditional_table.hpp",
+    "src/search/results.hpp",
+    "tests/continuation_test.cpp"
+   ],
+   "hash": "b8abbb9ef6d628999e969bd43b99ba8d43e36783a74af635726f0528ee380f1a",
+   "hits": 38,
+   "limit": "深层差额未直接传给单位",
+   "line": 55,
+   "method": "ConditionalPath<Depth> maximize_completions(std::span<const int> slots, int reference,",
+   "output": "各层最大值与见证",
+   "role": "国家胜者使用第零层",
+   "source": "终局集合、前缀和同分顺序",
+   "units": [
+    "src/rules/ai_coastal.cpp",
+    "src/rules/ai_engagement.cpp",
+    "src/rules/ai_execution.cpp",
+    "src/rules/ai_front.cpp",
+    "src/rules/ai_front_economy.cpp",
+    "src/rules/ai_garrison.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_plan.cpp",
+    "src/rules/ai_production_plan.cpp",
+    "src/rules/ai_strategy.cpp",
+    "src/rules/battle_turn.cpp",
+    "src/rules/theater_diplomacy.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_surge.cpp",
+    "src/rules/theater_joint_tree.cpp"
+   ]
+  },
+  "search/deferred_reviews.hpp": {
+   "direct": [
+    "examples/dispatch/priority_test.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "tests/evolution_test.cpp"
+   ],
+   "hash": "cf6c70206f9954134957ef7b44128267f4c880d368ee0c5c0b0359512d01db9a",
+   "hits": 3727,
+   "limit": "可请求不代表已获得完整比较",
+   "line": 44,
+   "method": "Account* open(const Key& key) {",
+   "output": "补位请求",
+   "role": "多单位复评",
+   "source": "访问资格和已经付费的义务",
+   "units": [
+    "src/rules/ai_oep_tactics.cpp"
+   ]
+  },
+  "search/evolution.hpp": {
+   "direct": [
+    "examples/dispatch/generate.cpp",
+    "examples/dispatch/priority_test.cpp",
+    "src/rules/ai_oep_internal.hpp",
+    "tests/evolution_test.cpp"
+   ],
+   "hash": "62baa8a406b5f47c3e74613d31e1753ae25ace77ce02445ef6ebc15a0abf2f04",
+   "hits": 694,
+   "limit": "报价可改变搜索分流",
+   "line": 79,
+   "method": "void evolve(std::array<Genome, Capacity>& population, EvolutionSchedule plan, Random& random,",
+   "output": "迭代后的序列",
+   "role": "多单位搜索",
+   "source": "种群、预算和排序",
+   "units": [
+    "src/rules/ai_oep_clearance.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_supply.cpp",
+    "src/rules/ai_oep_surge.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_oep_wavefront.cpp"
+   ]
+  },
+  "search/group_selection.hpp": {
+   "direct": [
+    "examples/dispatch/generate.cpp",
+    "src/rules/ai_production_plan.cpp",
+    "tests/group_selection_test.cpp"
+   ],
+   "hash": "a06bbd2ad0858bc02be16773b1f63634b3bfe5ca0c5e6e53b3488a3edb189b8f",
+   "hits": 105,
+   "limit": "筛选未覆盖不能当作无需求",
+   "line": 16,
+   "method": "auto select_group(Model& model, Random& random) -> std::optional<typename Model::Choice> {",
+   "output": "被选方案",
+   "role": "生产",
+   "source": "分组、可行报价与随机顺序",
+   "units": [
+    "src/rules/ai_production_plan.cpp"
+   ]
+  },
+  "search/paired_bounds.hpp": {
+   "direct": [
+    "tests/paired_bounds_test.cpp"
+   ],
+   "hash": "508e6086198d927825395fd340566b19f62652d4bf571a2e1a6a45beb586fc59",
+   "limit": "无可靠范围时拒绝定论",
+   "output": "联合差界",
+   "role": "离线配对",
+   "source": "同情景两份不完整后果",
+   "units": []
+  },
+  "search/paired_replies.hpp": {
+   "direct": [
+    "src/search/bounded_search.hpp"
+   ],
+   "hash": "7686462d1966f0c4ecdf91ad679c71146ff846f7a8e3702b5590a2d2b50a8892",
+   "hits": 332,
+   "limit": "进入接口不等于实际共享",
+   "line": 48,
+   "method": "auto play(Path& path, Model& m, const Source& original, Candidate& c, Notes& notes, int draw) {",
+   "output": "同一情景的复用入口",
+   "role": "国家评审",
+   "source": "一次访问及可共用响应",
+   "units": [
+    "src/rules/theater_ismcts.cpp"
+   ]
+  },
+  "search/panel_search.hpp": {
+   "direct": [
+    "src/search/bounded_search.hpp",
+    "src/search/paired_replies.hpp",
+    "tests/shared_draw_test.cpp"
+   ],
+   "hash": "09430bc98e8a10832262ee587ca8c01882219671773760de8c449951d285d436",
+   "hits": 31,
+   "limit": "按完整轮次决策，不以零补残余",
+   "line": 192,
+   "method": "void halving(Model& model, const Limits& config, const std::vector<int>& feasible_legal, Report& trace) {",
+   "output": "最终共同面板",
+   "role": "国家决选",
+   "source": "共同情景、完整轮次和淘汰",
+   "units": [
+    "src/rules/theater_ismcts.cpp"
+   ]
+  },
+  "search/permutation.hpp": {
+   "direct": [
+    "examples/dispatch/generate.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "tests/methods_test.cpp"
+   ],
+   "hash": "18dabb7004eb2bfcb8b162608d4dd55229c243dfb95e0dff20f92ca9ed391bb6",
+   "hits": 26200,
+   "limit": "序列合法仍要经权威执行",
+   "line": 63,
+   "method": "void recombine(int n, Sequence<const Array> a, Sequence<const Array> b, Sequence<Array> child,",
+   "output": "子代及修复",
+   "role": "多单位搜索",
+   "source": "父序列、互斥与先后约束",
+   "units": [
+    "src/rules/ai_oep_search.cpp"
+   ]
+  },
+  "search/recourse.hpp": {
+   "direct": [
+    "examples/dispatch/recourse_test.cpp",
+    "tests/recourse_test.cpp"
+   ],
+   "hash": "96a0cc664019fb1c5a5c666fbfb6ca85d634345b6f69013bfe5d22249c88ddc3",
+   "limit": "全体后手不全时不作实盘加分",
+   "output": "条件策略和整数风险",
+   "role": "离线小型精确基准",
+   "source": "可见历史、权限、共同资源",
+   "units": []
+  },
+  "search/results.hpp": {
+   "direct": [
+    "examples/dispatch/planner.hpp",
+    "src/rules/theater_joint_tree.hpp",
+    "src/search/panel_search.hpp"
+   ],
+   "hash": "4abe64b77616e2cd1d88e3054a272f2eb1bd97a9fd620c2dcbe385bd65ec1fc3",
+   "hits": 265,
+   "limit": "命中不重复付费，记录字段不等于决策",
+   "line": 69,
+   "method": "bool reuse(int& cursor, int limit) {",
+   "output": "收费与结果记录",
+   "role": "树和面板",
+   "source": "访问与复用事实",
+   "units": [
+    "src/rules/ai_coastal.cpp",
+    "src/rules/ai_engagement.cpp",
+    "src/rules/ai_execution.cpp",
+    "src/rules/ai_front.cpp",
+    "src/rules/ai_front_economy.cpp",
+    "src/rules/ai_garrison.cpp",
+    "src/rules/ai_oep_cluster.cpp",
+    "src/rules/ai_oep_portfolio.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/ai_oep_scan.cpp",
+    "src/rules/ai_oep_search.cpp",
+    "src/rules/ai_oep_sim.cpp",
+    "src/rules/ai_oep_tactics.cpp",
+    "src/rules/ai_plan.cpp",
+    "src/rules/ai_production_plan.cpp",
+    "src/rules/ai_strategy.cpp",
+    "src/rules/battle_turn.cpp",
+    "src/rules/theater_diplomacy.cpp",
+    "src/rules/theater_forward_model.cpp",
+    "src/rules/theater_forward_state.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/rules/theater_joint_candidates.cpp",
+    "src/rules/theater_joint_intel.cpp",
+    "src/rules/theater_joint_surge.cpp",
+    "src/rules/theater_joint_tree.cpp"
+   ]
+  },
+  "search/risk.hpp": {
+   "direct": [
+    "examples/fair/changes.cpp",
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/theater_ismcts.cpp",
+    "src/search/bounded_search.hpp",
+    "src/search/panel_search.hpp",
+    "src/search/recourse.hpp",
+    "src/search/risk_bounds.hpp"
+   ],
+   "hash": "094fe06b1c2a58b093769670b2a3b234c11d29f293e9c4c775fe3972f1761459",
+   "hits": 937,
+   "limit": "节点分布不能当作独立战役",
+   "line": 27,
+   "method": "int lower_tail_quarter(int count, Next&& next) {",
+   "output": "下尾分量及汇总",
+   "role": "国家候选排序",
+   "source": "同口径回报与风险参数",
+   "units": [
+    "src/rules/ai_oep_rollout.cpp",
+    "src/rules/theater_ismcts.cpp"
+   ]
+  },
+  "search/risk_bounds.hpp": {
+   "direct": [
+    "src/search/paired_bounds.hpp",
+    "src/search/shared_returns.hpp"
+   ],
+   "hash": "35ba3f872fb93a6bdae36c71012b4dfc1adc177a86cc73a912088ed9b51fa747",
+   "limit": "无法分离就保持未知",
+   "output": "保守风险区间",
+   "role": "离线证书",
+   "source": "有界缺失情景",
+   "units": []
+  },
+  "search/shared_returns.hpp": {
+   "direct": [
+    "tests/risk_bounds_test.cpp"
+   ],
+   "hash": "50d75b6bf88eb494396b36dbe249481d67938e9289ce552b211ca370fdc15124",
+   "limit": "复用不能增加独立票数",
+   "output": "最坏差值及见证",
+   "role": "离线同源复核",
+   "source": "共同后果和同源约束",
+   "units": []
+  },
+  "strategy_lab/alpha_rank.py": {
+   "direct": [
+    "examples/dispatch/study.py",
+    "tests/portable_league.py",
+    "tests/portable_research.py",
+    "tools/alpha_rank_dynamics.py"
+   ],
+   "hash": "7c8e3534967cd0ab6f6fa12c86bded6de6190d5e0f6a963378375d016f85e25e",
+   "limit": "排名不能成为强制动作",
+   "output": "平稳分布",
+   "role": "评估",
+   "source": "策略收益矩阵与扰动",
+   "units": []
+  },
+  "strategy_lab/artifacts.py": {
+   "direct": [
+    "examples/dispatch/adapter.py",
+    "examples/dispatch/demo.py",
+    "examples/dispatch/fit.py",
+    "examples/dispatch/ledger.py",
+    "examples/dispatch/outlook.py",
+    "examples/dispatch/study.py",
+    "examples/dispatch/timetable.py",
+    "examples/dispatch/verify_archive.py",
+    "examples/dispatch/witness.py",
+    "tests/observation_identity.py",
+    "tests/portable_research.py",
+    "tests/portable_validation.py",
+    "tools/calibrate_combat_model.py",
+    "tools/observation_runs.py",
+    "tools/soak_report.py"
+   ],
+   "hash": "e68bbc365e9780144163b7918ffbb72de8d08e13bdb01d80eda8d14e87384739",
+   "limit": "版本和输入同时匹配才复用",
+   "output": "可复用的结果索引",
+   "role": "证据",
+   "source": "运行身份、版本与输入摘要",
+   "units": []
+  },
+  "strategy_lab/awards.py": {
+   "direct": [
+    "tests/portable_awards.py"
+   ],
+   "hash": "2cabba9a0601ff3dcd761560d33f83c96dcaf6a44f5ed4e787c1585fe3e0fcf9",
+   "limit": "进入决策的是单次结算约束",
+   "output": "联合上下界",
+   "role": "证书",
+   "source": "领取权、共同资产与情景",
+   "units": []
+  },
+  "strategy_lab/batches.py": {
+   "direct": [
+    "examples/dispatch/adapter.py",
+    "examples/dispatch/contracts.py",
+    "tests/portable_continuation.py",
+    "tests/portable_panels.py"
+   ],
+   "hash": "b323fb4dab299ce996d7f1d65a8cf5bd0ac46c520247cd3e7dd4239b34dac27a",
+   "limit": "共用结果不能重复记票",
+   "output": "比较组和真实费用",
+   "role": "预算",
+   "source": "分组记录和已付账单",
+   "units": []
+  },
+  "strategy_lab/bayesian.py": {
+   "direct": [
+    "tests/portable_calibration.py",
+    "tools/combat_calibration_models.py"
+   ],
+   "hash": "5f1ac45056cf210f7e7b32af8a9e47e55a11f4b656e94ab1ee0507e374425552",
+   "limit": "预测端使用固定参数及独立实现",
+   "output": "估计系数与不确定性",
+   "role": "训练",
+   "source": "特征、目标、正则与先验",
+   "units": []
+  },
+  "strategy_lab/calibration.py": {
+   "direct": [
+    "examples/dispatch/crossed.py",
+    "examples/dispatch/fit.py",
+    "examples/dispatch/outlook.py",
+    "tests/portable_calibration.py",
+    "tools/calibrate_combat_model.py"
+   ],
+   "hash": "8b10aa28aa65527b055ea03c66c4f2434dfcf431628bc000186c6608f628ddbe",
+   "limit": "保留任务语义与时间边界",
+   "output": "拟合和留出结果",
+   "role": "校准",
+   "source": "任务与分组样本",
+   "units": []
+  },
+  "strategy_lab/channels.py": {
+   "direct": [
+    "tests/portable_channels.py"
+   ],
+   "hash": "f9fcd497d61891c39a24968eb584dbd11b456de088efab736b535ced7149d5d1",
+   "limit": "缺失替代评价时不证明最优",
+   "output": "共同决策交集及缺信号",
+   "role": "证书",
+   "source": "可见请求与执行反应",
+   "units": []
+  },
+  "strategy_lab/commitments.py": {
+   "direct": [
+    "examples/dispatch/replan.py",
+    "tests/portable_continuation.py",
+    "tests/portable_timeline.py"
+   ],
+   "hash": "43ba75dee9a4a9e723f6e64660573db3e2d5436b28cd67d391769cbbabff2b92",
+   "limit": "与规则事件身份核对",
+   "output": "占用、到达与释放",
+   "role": "约束",
+   "source": "任务、保留与实际资源事件",
+   "units": []
+  },
+  "strategy_lab/common_mass.py": {
+   "direct": [
+    "tests/portable_awards.py"
+   ],
+   "hash": "7590e4ac31881b2c30249dcf3a29d1c1184795d5637bfd5f00b47adf9b1416f9",
+   "limit": "外界弱于同一后果上的成对结论",
+   "output": "同源得失范围",
+   "role": "证书",
+   "source": "共同原子与支付",
+   "units": []
+  },
+  "strategy_lab/competition.py": {
+   "direct": [
+    "examples/dispatch/adapter.py",
+    "examples/dispatch/competition_audit.py",
+    "examples/dispatch/contracts.py",
+    "examples/dispatch/replay_check.py",
+    "tests/portable_panels.py",
+    "tests/portable_research.py"
+   ],
+   "hash": "cead21030b0ff2d8b5abb24660b7fed8a2fc1be4dc776d30fea27a86e4b52ea5",
+   "limit": "区分菜单变化与评价变动",
+   "output": "竞争与改价效应",
+   "role": "评估",
+   "source": "两个版本和同一机会集",
+   "units": []
+  },
+  "strategy_lab/computation.py": {
+   "direct": [
+    "tests/portable_computation.py",
+    "tests/portable_timeline.py"
+   ],
+   "hash": "560f2e417a2c91a3aa13a87404b6bb976ca334f1c1c18a64f9b2a5d9bfae3b0c",
+   "limit": "信息价值不是行动收益",
+   "output": "最坏损失及有序选择",
+   "role": "预算",
+   "source": "可付访问和信息集",
+   "units": []
+  },
+  "strategy_lab/contingent.py": {
+   "direct": [
+    "examples/dispatch/recourse.py",
+    "tests/portable_awards.py",
+    "tests/portable_channels.py",
+    "tests/portable_contingent.py",
+    "tests/portable_timeline.py"
+   ],
+   "hash": "6a7519121c3d110f6a5ec6e4efc7c37d61511a9e5bae2d58ff2c94f169756308",
+   "limit": "不能事后挑选隐藏世界",
+   "output": "联合后手证明",
+   "role": "证书",
+   "source": "权限、资源与可执行条件",
+   "units": []
+  },
+  "strategy_lab/continuation.py": {
+   "direct": [
+    "examples/dispatch/contracts.py",
+    "examples/dispatch/recourse.py",
+    "examples/fair/audit.py",
+    "examples/fair/planner.py",
+    "tests/portable_awards.py",
+    "tests/portable_channels.py",
+    "tests/portable_computation.py",
+    "tests/portable_contingent.py",
+    "tests/portable_continuation.py",
+    "tests/portable_paired_bounds.py",
+    "tests/portable_recourse.py",
+    "tests/portable_stopping.py",
+    "tests/portable_timeline.py"
+   ],
+   "hash": "584f1d6d6c95bcee6ef9e24aa92d2153cfc005af06efad1e72359fa08dd2ba0a",
+   "limit": "保留完整策略的同分集合",
+   "output": "条件最大值、替换与误差",
+   "role": "证书",
+   "source": "完整联合结果与前缀",
+   "units": []
+  },
+  "strategy_lab/coupling.py": {
+   "direct": [
+    "tests/portable_coupling.py"
+   ],
+   "hash": "0907c510a97ed39f39413c2da2612413a4642599a3963078bdfb683c88b91eb1",
+   "limit": "不同配对可能反转结论",
+   "output": "配对机会成本界",
+   "role": "证书",
+   "source": "边缘表与未知对应关系",
+   "units": []
+  },
+  "strategy_lab/cpp_export.py": {
+   "direct": [
+    "examples/dispatch/fit.py",
+    "examples/dispatch/outlook.py",
+    "tests/portable_calibration.py",
+    "tools/calibrate_combat_model.py"
+   ],
+   "hash": "076ca1fadc142106300cb6ecb9910f8c5842892525f886c982f5346a5e260d98",
+   "limit": "生成不等于已启用",
+   "output": "部署头文件",
+   "role": "部署",
+   "source": "模型参数、精度和约定",
+   "units": []
+  },
+  "strategy_lab/deployment.py": {
+   "direct": [
+    "examples/dispatch/fit.py",
+    "examples/dispatch/league_audit.py",
+    "examples/dispatch/outlook.py",
+    "examples/dispatch/scenarios.py",
+    "tests/portable_calibration.py",
+    "tools/calibrate_combat_model.py"
+   ],
+   "hash": "29c1c84d11cc3bd91c7d28e89ad1cf2d75bece46f81bed068276f705a5a5fdc3",
+   "limit": "数值复核不能替代对局结果",
+   "output": "量化及缺失偏差",
+   "role": "部署",
+   "source": "序列化参数与实际输入",
+   "units": []
+  },
+  "strategy_lab/diversity.py": {
+   "direct": [
+    "examples/dispatch/study.py",
+    "tests/portable_research.py",
+    "tools/map_elites_doctrines.py"
+   ],
+   "hash": "5229df3fb397869d3e89ac83ae1a26d4f694ca7f6769d7258f18979b6ff0a402",
+   "limit": "不靠锁定一种胜法",
+   "output": "精英与续训候选",
+   "role": "训练",
+   "source": "行为档案、收益和风险",
+   "units": []
+  },
+  "strategy_lab/experiments.py": {
+   "direct": [
+    "tests/portable_timeline.py"
+   ],
+   "hash": "c82fc5bc263faa13854ba3f67898dfaedb31d996a9db9aefecdbfc7db95a49d5",
+   "limit": "不把条件先知作为策略",
+   "output": "试算价值及剩余界",
+   "role": "预算",
+   "source": "联合终值和带价观测",
+   "units": []
+  },
+  "strategy_lab/identification.py": {
+   "direct": [
+    "tests/portable_identification.py"
+   ],
+   "hash": "2c216eaf71effd41b342ba8fccb0c6097a0a5ab1866e3f33d9e35928fe80054f",
+   "limit": "信息不足可拒判",
+   "output": "可辨识差及风险边界",
+   "role": "证书",
+   "source": "共同信号和回报",
+   "units": []
+  },
+  "strategy_lab/joint_regret.py": {
+   "direct": [
+    "tests/portable_channels.py"
+   ],
+   "hash": "ba4e72fa37bfd93fc6481260107b844a4a9a18104597205a1ef6df5004335806",
+   "limit": "不改变实际目标口径",
+   "output": "最小最大遗憾",
+   "role": "证书",
+   "source": "同信号下不同损失表",
+   "units": []
+  },
+  "strategy_lab/league.py": {
+   "direct": [
+    "examples/dispatch/study.py",
+    "tests/portable_league.py",
+    "tools/metagame_alpha_rank.py"
+   ],
+   "hash": "cd266791cd3a091cfd5d3a5c2e70c40d5494f6f2f1bd7872f6bf62b440e0fa72",
+   "limit": "早停与留存偏差单列",
+   "output": "分层统计",
+   "role": "评估",
+   "source": "对手、席位和完整配对",
+   "units": []
+  },
+  "strategy_lab/monitoring.py": {
+   "direct": [
+    "examples/dispatch/league_audit.py",
+    "tests/portable_monitoring.py"
+   ],
+   "hash": "d32736c6ed69a01d8bc8dc6455fc430a379e101bded7003333d84b22a0342576",
+   "limit": "先检验分布再决定重训",
+   "output": "部署误差与缺失影响",
+   "role": "校准",
+   "source": "按独立起点分组的观测",
+   "units": []
+  },
+  "strategy_lab/observations.py": {
+   "direct": [
+    "examples/dispatch/fit.py",
+    "tests/harvest_observations.py",
+    "tools/combat_calibration_models.py"
+   ],
+   "hash": "de2dc22e1268793d1c86a43363e82ce63699fbec13b5822911e0ddbd0865428b",
+   "limit": "未见不当作否定",
+   "output": "去重的证据",
+   "role": "证据",
+   "source": "可见记录、时点与编号",
+   "units": []
+  },
+  "strategy_lab/optimization.py": {
+   "direct": [
+    "examples/dispatch/study.py",
+    "tests/portable_research.py",
+    "tools/metagame_alpha_rank.py"
+   ],
+   "hash": "fa6384ec997cbd4192379a213a981c7e7ce98673ad8db29fce440bba4b73dc8a",
+   "limit": "本轮未调权或扩大决策预算",
+   "output": "参数提案",
+   "role": "训练",
+   "source": "目标区间和搜索分布",
+   "units": []
+  },
+  "strategy_lab/paired_bounds.py": {
+   "direct": [
+    "tests/portable_paired_bounds.py"
+   ],
+   "hash": "f0ee3991317553e60e5f4e41cc1683fd6779ee4141612efb887f7e79a355d2f0",
+   "limit": "工时不足保留上下界",
+   "output": "联合整数补全及余量",
+   "role": "证书",
+   "source": "关联情景和条件差",
+   "units": []
+  },
+  "strategy_lab/panels.py": {
+   "direct": [
+    "examples/dispatch/ledger.py",
+    "examples/dispatch/panel_audit.py",
+    "tests/portable_panels.py"
+   ],
+   "hash": "4e29d1c6f1f202caf0f655a8fe656d01cc5fa23db18b5dc38d799b72ceeff90f",
+   "limit": "完成一格不代表完成全组",
+   "output": "机会和可恢复范围",
+   "role": "预算",
+   "source": "共同轮次与启动额度",
+   "units": []
+  },
+  "strategy_lab/partial_pooling.py": {
+   "direct": [
+    "examples/dispatch/pooling.py",
+    "tests/portable_pooling.py"
+   ],
+   "hash": "31e0b7a00c45e3c12fc6596d17588cc2d21991f348f165355e609c21ddf66214",
+   "limit": "同组相关性必须保留",
+   "output": "共享估计",
+   "role": "校准",
+   "source": "分组误差与有效样本",
+   "units": []
+  },
+  "strategy_lab/prices.py": {
+   "direct": [
+    "examples/fair/audit.py",
+    "tests/portable_recourse.py"
+   ],
+   "hash": "1e2331a6f6f8eaf04c4d11901bd5169e5ebd9bf774c4ba576a27eabfea2ca307",
+   "limit": "不替代离散交易与顺序",
+   "output": "连续价格区间",
+   "role": "证书",
+   "source": "条件资源与支出",
+   "units": []
+  },
+  "strategy_lab/recourse.py": {
+   "direct": [
+    "examples/fair/audit.py",
+    "examples/fair/planner.py",
+    "tests/portable_recourse.py"
+   ],
+   "hash": "4a6a9e843810507f91df82ff12db81776c55ae6d1e719cfba588aabbbe936320",
+   "limit": "用来检验共同信息约束",
+   "output": "有理数风险与后手价值",
+   "role": "证书",
+   "source": "观察划分及可行整策",
+   "units": []
+  },
+  "strategy_lab/replay.py": {
+   "direct": [
+    "examples/dispatch/adapter.py",
+    "examples/dispatch/panel_audit.py",
+    "examples/dispatch/replay_check.py",
+    "examples/dispatch/timetable.py",
+    "examples/dispatch/traffic.py",
+    "examples/dispatch/witness.py",
+    "tests/portable_research.py"
+   ],
+   "hash": "188d60e8596ef010fa19492c58961500e84a9e78d1b2f277e23d1e29bedd0695",
+   "limit": "同一标识下也要检查事件次序",
+   "output": "首次分歧及逐项核验",
+   "role": "证据",
+   "source": "真实与预期记录",
+   "units": []
+  },
+  "strategy_lab/resupply.py": {
+   "direct": [
+    "tests/portable_resupply.py"
+   ],
+   "hash": "ab8b9e44cc2ef9df476a6b36927b990b583d9ca0c5bbcf5937942a4cb9f93fb4",
+   "limit": "付得起不一定值得买",
+   "output": "可行补货收据",
+   "role": "约束",
+   "source": "现金、供给、上限和可用期",
+   "units": []
+  },
+  "strategy_lab/slices.py": {
+   "direct": [
+    "tests/portable_research.py"
+   ],
+   "hash": "c3c5238c4a2a26e6b037f05394039b093b1e250fe78c6062679f01e50d16564c",
+   "limit": "不据此给某一候选留位",
+   "output": "最坏缺口",
+   "role": "预算",
+   "source": "未知的同轮需求",
+   "units": []
+  },
+  "strategy_lab/staffing.py": {
+   "direct": [
+    "tests/portable_staffing.py"
+   ],
+   "hash": "dbc77da2033fb46320e83b400bd2811d556fcc5b215aacafd82a4dcbf61fc0cd",
+   "limit": "身份比兵力总数更严格",
+   "output": "可行分配及并列最优",
+   "role": "约束",
+   "source": "人岗、费用与互斥",
+   "units": []
+  },
+  "strategy_lab/statistics.py": {
+   "direct": [
+    "examples/dispatch/outlook.py",
+    "examples/dispatch/pooling.py",
+    "examples/dispatch/study.py",
+    "tests/portable_research.py",
+    "tools/endgame_core/io_and_identity.py",
+    "tools/endgame_core/observatory_v2_stats.py"
+   ],
+   "hash": "f9bb82215d7a0e070769cc949cdf455232d129464b2344e714b4bc44b11a681a",
+   "limit": "同一轨迹不重复算作独立样本",
+   "output": "重采样与不确定性",
+   "role": "评估",
+   "source": "成组配对记录",
+   "units": []
+  },
+  "strategy_lab/stopping.py": {
+   "direct": [
+    "tests/portable_stopping.py"
+   ],
+   "hash": "06e82e00ec2a0846fa8005ddd476948dc1ac5d404fc267885af0be23a0d4197b",
+   "limit": "仍可能同分时保序",
+   "output": "停止证书",
+   "role": "预算",
+   "source": "有序复查和启动条件",
+   "units": []
+  },
+  "strategy_lab/timeline.py": {
+   "direct": [
+    "examples/dispatch/replan.py",
+    "tests/portable_timeline.py"
+   ],
+   "hash": "fad8fd30d05bc8e022504d1affba22417684ee8919b93aea4058e74ce2cedd33",
+   "limit": "释放时点不得提前",
+   "output": "承诺冲突与改派检查",
+   "role": "约束",
+   "source": "时序资源、互斥和变更",
+   "units": []
+  },
+  "strategy_lab/validation.py": {
+   "direct": [
+    "examples/dispatch/study.py",
+    "tests/portable_validation.py",
+    "tools/v34_eval/common.py"
+   ],
+   "hash": "a7e82bea77cab4a71ef32a4090f7a8e8f39e30b640e2a8e636c89490cd03a31f",
+   "limit": "缺数据保留空白",
+   "output": "有效性标记与结论",
+   "role": "评估",
+   "source": "结果、指标和缺失",
+   "units": []
+  },
+  "strategy_lab/visits.py": {
+   "direct": [
+    "examples/dispatch/competition_audit.py",
+    "tests/portable_research.py"
+   ],
+   "hash": "99157c348587cfd8268f18a34c56117143d32c213f941e3c431a89e78a13c3a0",
+   "limit": "重新装配与新推演分开",
+   "output": "路径和计费核对",
+   "role": "预算",
+   "source": "逐访问记录与回应",
+   "units": []
+  }
+ },
+ "markers": {
+  "rules/ai_execution.cpp": "0d57b07efd2720de4ab94c36d0c1811f7060f2d5564b406cacd1c2a4bd287998",
+  "rules/ai_front_economy.cpp": "12621faf5335c339d83b27b4716714fe1dbd98ca3b8d8bbc64b4fb5f74892f4e",
+  "rules/ai_garrison.cpp": "49225d6f50a0ea0da07bde96faf93514a488625b4f97f19f3873098019f4d492",
+  "rules/ai_oep_cluster.cpp": "9bf72ae300efa5b4efcc6abe118cf32a98b2aca8560f1ac5b2b99581f3231581",
+  "rules/ai_oep_rollout.cpp": "f74e67357ab331f51f800990240156df11bc63e8bf6d5a40873f38615732f856",
+  "rules/ai_oep_search.cpp": "579d2fc4d7676609470903c5f78720bab7a60f9b0fc829c1db7f29cb7b1b953d",
+  "rules/ai_oep_tactics.cpp": "de232167309fa6979a69e22015e622fae712152b7b1d3ad74b3b85d5bd777abd",
+  "rules/ai_plan.cpp": "9f5712f3409a195e008d17f1b8e48573d098c184a9a04685647be08bfa9e413a",
+  "rules/ai_production_plan.cpp": "b93dff62c4367f9ae63ff8c7caa93edc6ba1852880fdcaead05b8550871a0b1d",
+  "rules/attack_action.cpp": "87dc0cd97691dc57317339f55e3f4788cd5f2bf9dfb30c0a3f5dc05c3ff07f54",
+  "rules/calibrated_combat_model.cpp": "c50ab950979507044d44dd90b4de38badc8ddfd23ddc86c8a336d0d892f0dd12",
+  "rules/card_action.cpp": "b762c8082a2a04b64300645691bb760dd18285bceb04d931568faee8dc47776c",
+  "rules/country_turn.cpp": "c3b485ecd65919cbbc25c98439e3b0d69c7bec0b0308d7fc2ec5b820d20f2ad8",
+  "rules/movement_action.cpp": "88d22c247dad68b1f36f8775b554011c62dbf4bf1b935cfd6cbfeea43239040d",
+  "rules/theater_belief.cpp": "3d3fd6288b2d195d041db77450f5f44d80eeaee7ab0da03a9dd270e012affedd",
+  "rules/theater_belief_propagation.cpp": "e0ada23068ff26dcf17691f692ad170c87143726c67999f9f68e68a4f89733fb",
+  "rules/theater_forward_model.cpp": "a65a4e4de2478eba4950c5f566ff0f871feb14b64369339abf0fa465c485589a",
+  "rules/theater_forward_state.cpp": "dfcc14b17e5a4f0ddb518c6ca2d8393af396bfa981f194a659a8c3ac5251aad5",
+  "rules/theater_ismcts.cpp": "b07c4b8947d5549aa64502e34e335d8856862e67d996f71e9695738c82b0cb58",
+  "rules/theater_joint_tree.cpp": "6db1263f61ccb8598e63798a142b7d063fb420ae4dd37ddb29283a41591bb6fa",
+  "rules/theater_scsa.cpp": "401f3dd4958f7a3dea2d497db4afca490dedd4e14e83fdf59162e6bc5c9b311f",
+  "rules/theater_visibility.cpp": "2ce0ef6dd0d95f7072ed33f073fb932e522e22975b23bcd95d2c09b6a82dda2a",
+  "rules/trade.cpp": "aaae01fab127582fc43546c2865a4f6851d1f4293bbfbe8afdf30515b1136645",
+  "rules/unit_turn.cpp": "649ef1a8823d0b435f2f62e3a3c12dbf5b8470249c4437cf03ef181e010b5231"
+ },
+ "objects": 85,
+ "paired": {
+  "cross3.log": {
+   "code": 0,
+   "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ns": 13672000000,
+   "peak": 69419008,
+   "sha": "dd6ee4b983bbee77f6f340d9127ad6ffbe2b05556b7579411630d9d2d9307fc7",
+   "stderr": 0
+  },
+  "drop0.out": {
+   "code": 0,
+   "errors": "dfaca66f3e7b3a481d5601b263110c6e6444bbfc78e5b90b1a5ac43d6f487213",
+   "ns": 9797000000,
+   "peak": 66490368,
+   "sha": "c54dcf464b2eb3767eb9e3f67e9871b1d176dd6de88e4aabd6770e9a0ae47abc",
+   "stderr": 5399
+  },
+  "drop1.out": {
+   "code": 0,
+   "errors": "dfaca66f3e7b3a481d5601b263110c6e6444bbfc78e5b90b1a5ac43d6f487213",
+   "ns": 10390000000,
+   "peak": 68014080,
+   "sha": "c54dcf464b2eb3767eb9e3f67e9871b1d176dd6de88e4aabd6770e9a0ae47abc",
+   "stderr": 5399
+  },
+  "gcov2.log": {
+   "code": 0,
+   "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ns": 5109000000,
+   "peak": 52989952,
+   "sha": "85df7e726437a9e611d6e50bb8639deec96499b683fa99b80c60505522d311f9",
+   "stderr": 0
+  },
+  "tracked": {
+   "code": 0,
+   "errors": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ns": 44531000000,
+   "peak": 77680640,
+   "sha": "c54dcf464b2eb3767eb9e3f67e9871b1d176dd6de88e4aabd6770e9a0ae47abc",
+   "stderr": 0
+  }
+ },
+ "panels": [
+  [
+   [
+    8,
+    91,
+    96,
+    96,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     877,
+     3,
+     1,
+     5
+    ],
+    [
+     877,
+     2,
+     1,
+     5
+    ],
+    [
+     877,
+     2,
+     1,
+     5
+    ],
+    [
+     877,
+     1,
+     1,
+     5
+    ],
+    [
+     877,
+     1,
+     1,
+     5
+    ],
+    [
+     877,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     4,
+     835,
+     829,
+     29,
+     29,
+     2
+    ],
+    [
+     5,
+     877,
+     859,
+     29,
+     29,
+     5
+    ],
+    [
+     1,
+     835,
+     829,
+     29,
+     29,
+     0
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    14,
+    96,
+    95,
+    1,
+    4,
+    7,
+    -1
+   ],
+   [
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     4,
+     820,
+     810,
+     64,
+     65,
+     -1
+    ],
+    [
+     0,
+     773,
+     774,
+     4,
+     5,
+     -1
+    ],
+    [
+     2,
+     773,
+     774,
+     4,
+     5,
+     -1
+    ],
+    [
+     3,
+     781,
+     772,
+     4,
+     5,
+     -1
+    ],
+    [
+     1,
+     781,
+     772,
+     4,
+     5,
+     -1
+    ],
+    [
+     5,
+     773,
+     774,
+     4,
+     5,
+     -1
+    ],
+    [
+     6,
+     781,
+     772,
+     4,
+     5,
+     -1
+    ]
+   ]
+  ],
+  [
+   [
+    12,
+    1,
+    96,
+    95,
+    2,
+    5,
+    12,
+    9
+   ],
+   [
+    [
+     235,
+     2,
+     1,
+     5
+    ],
+    [
+     235,
+     2,
+     1,
+     5
+    ],
+    [
+     225,
+     1,
+     1,
+     9
+    ],
+    [
+     225,
+     1,
+     1,
+     9
+    ],
+    [
+     225,
+     1,
+     1,
+     9
+    ],
+    [
+     225,
+     1,
+     1,
+     9
+    ]
+   ],
+   [
+    [
+     9,
+     225,
+     246,
+     4,
+     33,
+     5
+    ],
+    [
+     5,
+     235,
+     230,
+     4,
+     36,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    30,
+    1,
+    96,
+    96,
+    1,
+    0,
+    3,
+    -1
+   ],
+   [
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     204,
+     221,
+     1,
+     8,
+     -1
+    ],
+    [
+     0,
+     296,
+     294,
+     17,
+     84,
+     -1
+    ],
+    [
+     1,
+     152,
+     152,
+     1,
+     4,
+     -1
+    ]
+   ]
+  ],
+  [
+   [
+    27,
+    2,
+    96,
+    95,
+    1,
+    0,
+    5,
+    -1
+   ],
+   [
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     224,
+     245,
+     1,
+     5,
+     -1
+    ],
+    [
+     3,
+     203,
+     248,
+     1,
+     4,
+     -1
+    ],
+    [
+     4,
+     158,
+     167,
+     1,
+     2,
+     -1
+    ],
+    [
+     1,
+     161,
+     173,
+     1,
+     2,
+     -1
+    ],
+    [
+     0,
+     308,
+     324,
+     81,
+     82,
+     -1
+    ]
+   ]
+  ],
+  [
+   [
+    4,
+    36,
+    96,
+    95,
+    2,
+    2,
+    12,
+    2
+   ],
+   [
+    [
+     1379,
+     2,
+     2,
+     2
+    ],
+    [
+     1379,
+     1,
+     1,
+     2
+    ],
+    [
+     1379,
+     1,
+     1,
+     2
+    ],
+    [
+     1379,
+     1,
+     1,
+     2
+    ],
+    [
+     1379,
+     1,
+     1,
+     2
+    ],
+    [
+     1379,
+     1,
+     1,
+     2
+    ]
+   ],
+   [
+    [
+     2,
+     1379,
+     1384,
+     4,
+     45,
+     5
+    ],
+    [
+     10,
+     1379,
+     1384,
+     4,
+     32,
+     0
+    ]
+   ]
+  ],
+  [
+   [
+    19,
+    1,
+    96,
+    96,
+    2,
+    5,
+    11,
+    5
+   ],
+   [
+    [
+     15,
+     3,
+     2,
+     5
+    ],
+    [
+     15,
+     3,
+     2,
+     5
+    ],
+    [
+     15,
+     3,
+     2,
+     5
+    ],
+    [
+     15,
+     1,
+     1,
+     5
+    ],
+    [
+     15,
+     1,
+     1,
+     5
+    ],
+    [
+     15,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     9,
+     15,
+     61,
+     2,
+     27,
+     2
+    ],
+    [
+     7,
+     3,
+     67,
+     2,
+     27,
+     2
+    ],
+    [
+     5,
+     15,
+     79,
+     2,
+     24,
+     5
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    8,
+    96,
+    95,
+    2,
+    3,
+    12,
+    5
+   ],
+   [
+    [
+     998,
+     2,
+     1,
+     3
+    ],
+    [
+     998,
+     1,
+     1,
+     3
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     972,
+     1071,
+     6,
+     38,
+     0
+    ],
+    [
+     3,
+     998,
+     1073,
+     6,
+     24,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    2,
+    16,
+    96,
+    95,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     891,
+     2,
+     1,
+     5
+    ],
+    [
+     891,
+     1,
+     1,
+     5
+    ],
+    [
+     891,
+     1,
+     1,
+     5
+    ],
+    [
+     891,
+     1,
+     1,
+     5
+    ],
+    [
+     891,
+     1,
+     1,
+     5
+    ],
+    [
+     891,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     5,
+     891,
+     923,
+     3,
+     37,
+     5
+    ],
+    [
+     7,
+     864,
+     915,
+     3,
+     31,
+     0
+    ]
+   ]
+  ],
+  [
+   [
+    19,
+    1,
+    96,
+    94,
+    2,
+    6,
+    11,
+    5
+   ],
+   [
+    [
+     27,
+     3,
+     1,
+     6
+    ],
+    [
+     27,
+     3,
+     1,
+     6
+    ],
+    [
+     26,
+     2,
+     1,
+     5
+    ],
+    [
+     26,
+     1,
+     1,
+     5
+    ],
+    [
+     26,
+     1,
+     1,
+     5
+    ],
+    [
+     26,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     9,
+     22,
+     67,
+     3,
+     35,
+     2
+    ],
+    [
+     5,
+     26,
+     85,
+     3,
+     27,
+     5
+    ],
+    [
+     6,
+     27,
+     60,
+     3,
+     12,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    10,
+    1,
+    96,
+    95,
+    2,
+    9,
+    10,
+    8
+   ],
+   [
+    [
+     301,
+     3,
+     1,
+     9
+    ],
+    [
+     301,
+     2,
+     1,
+     9
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     297,
+     295,
+     12,
+     35,
+     0
+    ],
+    [
+     3,
+     300,
+     296,
+     12,
+     24,
+     1
+    ],
+    [
+     9,
+     301,
+     296,
+     12,
+     24,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    20,
+    2,
+    96,
+    95,
+    1,
+    2,
+    4,
+    -1
+   ],
+   [
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     3,
+     354,
+     389,
+     4,
+     20,
+     -1
+    ],
+    [
+     2,
+     391,
+     403,
+     13,
+     66,
+     -1
+    ],
+    [
+     0,
+     336,
+     358,
+     2,
+     7,
+     -1
+    ],
+    [
+     1,
+     306,
+     321,
+     1,
+     2,
+     -1
+    ]
+   ]
+  ],
+  [
+   [
+    8,
+    86,
+    96,
+    96,
+    2,
+    7,
+    12,
+    7
+   ],
+   [
+    [
+     809,
+     3,
+     2,
+     7
+    ],
+    [
+     809,
+     2,
+     2,
+     7
+    ],
+    [
+     809,
+     2,
+     2,
+     7
+    ],
+    [
+     809,
+     2,
+     2,
+     7
+    ],
+    [
+     809,
+     2,
+     2,
+     7
+    ],
+    [
+     809,
+     1,
+     1,
+     7
+    ]
+   ],
+   [
+    [
+     4,
+     798,
+     786,
+     43,
+     43,
+     0
+    ],
+    [
+     7,
+     809,
+     791,
+     43,
+     43,
+     5
+    ],
+    [
+     5,
+     809,
+     791,
+     43,
+     1,
+     4
+    ]
+   ]
+  ],
+  [
+   [
+    11,
+    1,
+    96,
+    96,
+    2,
+    0,
+    10,
+    0
+   ],
+   [
+    [
+     776,
+     2,
+     2,
+     0
+    ],
+    [
+     776,
+     2,
+     2,
+     0
+    ],
+    [
+     776,
+     2,
+     2,
+     0
+    ],
+    [
+     776,
+     2,
+     2,
+     0
+    ],
+    [
+     776,
+     2,
+     2,
+     0
+    ],
+    [
+     776,
+     1,
+     1,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     776,
+     781,
+     41,
+     47,
+     5
+    ],
+    [
+     4,
+     776,
+     781,
+     41,
+     41,
+     4
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    14,
+    96,
+    95,
+    1,
+    4,
+    7,
+    -1
+   ],
+   [
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     4,
+     820,
+     810,
+     64,
+     65,
+     -1
+    ],
+    [
+     0,
+     773,
+     774,
+     4,
+     5,
+     -1
+    ],
+    [
+     2,
+     773,
+     774,
+     4,
+     5,
+     -1
+    ],
+    [
+     3,
+     781,
+     772,
+     4,
+     5,
+     -1
+    ],
+    [
+     1,
+     781,
+     772,
+     4,
+     5,
+     -1
+    ],
+    [
+     5,
+     773,
+     774,
+     4,
+     5,
+     -1
+    ],
+    [
+     6,
+     781,
+     772,
+     4,
+     5,
+     -1
+    ]
+   ]
+  ],
+  [
+   [
+    2,
+    101,
+    96,
+    96,
+    2,
+    4,
+    12,
+    4
+   ],
+   [
+    [
+     1064,
+     3,
+     2,
+     4
+    ],
+    [
+     1064,
+     2,
+     2,
+     4
+    ],
+    [
+     1064,
+     2,
+     2,
+     4
+    ],
+    [
+     1064,
+     2,
+     2,
+     4
+    ],
+    [
+     1064,
+     2,
+     2,
+     4
+    ],
+    [
+     1064,
+     1,
+     1,
+     4
+    ]
+   ],
+   [
+    [
+     4,
+     1064,
+     1046,
+     29,
+     29,
+     5
+    ],
+    [
+     1,
+     1063,
+     1045,
+     29,
+     29,
+     0
+    ],
+    [
+     9,
+     1064,
+     1046,
+     29,
+     29,
+     4
+    ]
+   ]
+  ],
+  [
+   [
+    10,
+    1,
+    96,
+    95,
+    2,
+    3,
+    10,
+    8
+   ],
+   [
+    [
+     286,
+     3,
+     2,
+     3
+    ],
+    [
+     286,
+     2,
+     2,
+     3
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     283,
+     305,
+     12,
+     35,
+     0
+    ],
+    [
+     3,
+     286,
+     306,
+     12,
+     24,
+     1
+    ],
+    [
+     9,
+     286,
+     306,
+     12,
+     24,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    4,
+    86,
+    96,
+    15,
+    2,
+    9,
+    12,
+    9
+   ],
+   [
+    [
+     1227,
+     3,
+     1,
+     9
+    ],
+    [
+     1227,
+     3,
+     1,
+     9
+    ],
+    [
+     1227,
+     3,
+     1,
+     9
+    ],
+    [
+     1227,
+     3,
+     1,
+     9
+    ],
+    [
+     1227,
+     1,
+     1,
+     9
+    ],
+    [
+     1227,
+     1,
+     1,
+     9
+    ]
+   ],
+   [
+    [
+     9,
+     1227,
+     1209,
+     2,
+     2,
+     5
+    ],
+    [
+     5,
+     1162,
+     1144,
+     2,
+     2,
+     3
+    ],
+    [
+     8,
+     1162,
+     1144,
+     2,
+     2,
+     3
+    ]
+   ]
+  ],
+  [
+   [
+    19,
+    1,
+    96,
+    94,
+    2,
+    5,
+    11,
+    5
+   ],
+   [
+    [
+     29,
+     3,
+     1,
+     5
+    ],
+    [
+     29,
+     3,
+     1,
+     5
+    ],
+    [
+     29,
+     2,
+     1,
+     5
+    ],
+    [
+     29,
+     1,
+     1,
+     5
+    ],
+    [
+     29,
+     1,
+     1,
+     5
+    ],
+    [
+     29,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     9,
+     26,
+     72,
+     3,
+     35,
+     2
+    ],
+    [
+     5,
+     29,
+     91,
+     3,
+     27,
+     5
+    ],
+    [
+     6,
+     27,
+     62,
+     3,
+     12,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    12,
+    2,
+    96,
+    95,
+    2,
+    1,
+    12,
+    5
+   ],
+   [
+    [
+     134,
+     2,
+     1,
+     1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     8,
+     133,
+     205,
+     3,
+     41,
+     0
+    ],
+    [
+     1,
+     134,
+     206,
+     3,
+     30,
+     0
+    ]
+   ]
+  ],
+  [
+   [
+    1,
+    16,
+    96,
+    94,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     1723,
+     3,
+     1,
+     5
+    ],
+    [
+     1723,
+     1,
+     1,
+     5
+    ],
+    [
+     1723,
+     1,
+     1,
+     5
+    ],
+    [
+     1723,
+     1,
+     1,
+     5
+    ],
+    [
+     1723,
+     1,
+     1,
+     5
+    ],
+    [
+     1723,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     6,
+     1597,
+     1629,
+     4,
+     24,
+     0
+    ],
+    [
+     1,
+     1578,
+     1623,
+     4,
+     20,
+     0
+    ],
+    [
+     5,
+     1723,
+     1795,
+     4,
+     33,
+     5
+    ]
+   ]
+  ],
+  [
+   [
+    1,
+    26,
+    96,
+    94,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     1832,
+     3,
+     1,
+     5
+    ],
+    [
+     1832,
+     3,
+     1,
+     5
+    ],
+    [
+     1832,
+     1,
+     1,
+     5
+    ],
+    [
+     1832,
+     1,
+     1,
+     5
+    ],
+    [
+     1832,
+     1,
+     1,
+     5
+    ],
+    [
+     1832,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     7,
+     1713,
+     1763,
+     3,
+     27,
+     1
+    ],
+    [
+     5,
+     1832,
+     1857,
+     3,
+     27,
+     5
+    ],
+    [
+     9,
+     1695,
+     1743,
+     3,
+     22,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    8,
+    96,
+    95,
+    2,
+    3,
+    12,
+    5
+   ],
+   [
+    [
+     999,
+     2,
+     1,
+     3
+    ],
+    [
+     999,
+     1,
+     1,
+     3
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     971,
+     1071,
+     6,
+     38,
+     0
+    ],
+    [
+     3,
+     999,
+     1073,
+     6,
+     24,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    5,
+    31,
+    96,
+    95,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     779,
+     2,
+     1,
+     5
+    ],
+    [
+     779,
+     2,
+     1,
+     5
+    ],
+    [
+     779,
+     2,
+     1,
+     5
+    ],
+    [
+     779,
+     1,
+     1,
+     5
+    ],
+    [
+     779,
+     1,
+     1,
+     5
+    ],
+    [
+     779,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     5,
+     779,
+     797,
+     4,
+     38,
+     5
+    ],
+    [
+     4,
+     767,
+     797,
+     4,
+     32,
+     2
+    ]
+   ]
+  ],
+  [
+   [
+    10,
+    2,
+    96,
+    94,
+    2,
+    5,
+    11,
+    5
+   ],
+   [
+    [
+     337,
+     3,
+     2,
+     5
+    ],
+    [
+     337,
+     3,
+     2,
+     5
+    ],
+    [
+     337,
+     3,
+     2,
+     5
+    ],
+    [
+     337,
+     3,
+     2,
+     5
+    ],
+    [
+     337,
+     2,
+     1,
+     5
+    ],
+    [
+     337,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     3,
+     335,
+     335,
+     8,
+     32,
+     4
+    ],
+    [
+     5,
+     337,
+     337,
+     8,
+     24,
+     5
+    ],
+    [
+     10,
+     337,
+     337,
+     8,
+     24,
+     3
+    ]
+   ]
+  ],
+  [
+   [
+    22,
+    2,
+    96,
+    96,
+    1,
+    2,
+    3,
+    -1
+   ],
+   [
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     13,
+     156,
+     7,
+     63,
+     -1
+    ],
+    [
+     0,
+     -11,
+     146,
+     3,
+     26,
+     -1
+    ],
+    [
+     1,
+     4,
+     95,
+     2,
+     7,
+     -1
+    ]
+   ]
+  ],
+  [
+   [
+    26,
+    116,
+    96,
+    95,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     740,
+     3,
+     1,
+     5
+    ],
+    [
+     740,
+     3,
+     1,
+     5
+    ],
+    [
+     740,
+     1,
+     1,
+     5
+    ],
+    [
+     740,
+     1,
+     1,
+     5
+    ],
+    [
+     740,
+     1,
+     1,
+     5
+    ],
+    [
+     740,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     1,
+     718,
+     742,
+     5,
+     25,
+     1
+    ],
+    [
+     8,
+     719,
+     744,
+     5,
+     23,
+     1
+    ],
+    [
+     5,
+     740,
+     734,
+     5,
+     30,
+     5
+    ]
+   ]
+  ],
+  [
+   [
+    4,
+    66,
+    96,
+    95,
+    2,
+    10,
+    12,
+    10
+   ],
+   [
+    [
+     1602,
+     3,
+     1,
+     10
+    ],
+    [
+     1602,
+     3,
+     1,
+     10
+    ],
+    [
+     1602,
+     3,
+     1,
+     10
+    ],
+    [
+     1602,
+     3,
+     1,
+     10
+    ],
+    [
+     1602,
+     1,
+     1,
+     10
+    ],
+    [
+     1602,
+     1,
+     1,
+     10
+    ]
+   ],
+   [
+    [
+     10,
+     1602,
+     1596,
+     28,
+     28,
+     5
+    ],
+    [
+     8,
+     1541,
+     1536,
+     28,
+     28,
+     3
+    ],
+    [
+     9,
+     1537,
+     1531,
+     28,
+     28,
+     3
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    16,
+    96,
+    95,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     1031,
+     3,
+     1,
+     5
+    ],
+    [
+     1031,
+     3,
+     1,
+     5
+    ],
+    [
+     1031,
+     1,
+     1,
+     5
+    ],
+    [
+     1031,
+     1,
+     1,
+     5
+    ],
+    [
+     1031,
+     1,
+     1,
+     5
+    ],
+    [
+     1031,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     6,
+     994,
+     1055,
+     4,
+     31,
+     1
+    ],
+    [
+     5,
+     1031,
+     1070,
+     4,
+     34,
+     5
+    ],
+    [
+     11,
+     990,
+     1051,
+     4,
+     15,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    8,
+    96,
+    95,
+    2,
+    3,
+    12,
+    5
+   ],
+   [
+    [
+     988,
+     2,
+     1,
+     3
+    ],
+    [
+     988,
+     1,
+     1,
+     3
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     951,
+     1071,
+     6,
+     39,
+     0
+    ],
+    [
+     3,
+     988,
+     1073,
+     6,
+     23,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    19,
+    1,
+    96,
+    96,
+    2,
+    9,
+    11,
+    5
+   ],
+   [
+    [
+     15,
+     3,
+     1,
+     9
+    ],
+    [
+     15,
+     3,
+     1,
+     9
+    ],
+    [
+     15,
+     3,
+     1,
+     9
+    ],
+    [
+     14,
+     1,
+     1,
+     5
+    ],
+    [
+     14,
+     1,
+     1,
+     5
+    ],
+    [
+     14,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     9,
+     15,
+     61,
+     2,
+     27,
+     2
+    ],
+    [
+     7,
+     2,
+     67,
+     2,
+     27,
+     2
+    ],
+    [
+     5,
+     14,
+     79,
+     2,
+     24,
+     5
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    8,
+    96,
+    95,
+    2,
+    3,
+    12,
+    5
+   ],
+   [
+    [
+     998,
+     2,
+     1,
+     3
+    ],
+    [
+     998,
+     1,
+     1,
+     3
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     972,
+     1071,
+     6,
+     38,
+     0
+    ],
+    [
+     3,
+     998,
+     1073,
+     6,
+     24,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    4,
+    26,
+    96,
+    96,
+    2,
+    5,
+    12,
+    5
+   ],
+   [
+    [
+     727,
+     2,
+     1,
+     5
+    ],
+    [
+     727,
+     1,
+     1,
+     5
+    ],
+    [
+     727,
+     1,
+     1,
+     5
+    ],
+    [
+     727,
+     1,
+     1,
+     5
+    ],
+    [
+     727,
+     1,
+     1,
+     5
+    ],
+    [
+     727,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     9,
+     689,
+     753,
+     2,
+     35,
+     0
+    ],
+    [
+     5,
+     727,
+     739,
+     2,
+     32,
+     5
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    8,
+    96,
+    95,
+    2,
+    3,
+    12,
+    5
+   ],
+   [
+    [
+     1005,
+     2,
+     1,
+     3
+    ],
+    [
+     1005,
+     1,
+     1,
+     3
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     991,
+     1071,
+     6,
+     38,
+     0
+    ],
+    [
+     3,
+     1005,
+     1073,
+     6,
+     24,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    12,
+    2,
+    96,
+    95,
+    2,
+    1,
+    12,
+    5
+   ],
+   [
+    [
+     134,
+     2,
+     1,
+     1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     8,
+     133,
+     205,
+     3,
+     41,
+     0
+    ],
+    [
+     1,
+     134,
+     206,
+     3,
+     30,
+     0
+    ]
+   ]
+  ],
+  [
+   [
+    10,
+    2,
+    96,
+    94,
+    2,
+    10,
+    11,
+    5
+   ],
+   [
+    [
+     338,
+     3,
+     1,
+     10
+    ],
+    [
+     338,
+     3,
+     1,
+     10
+    ],
+    [
+     338,
+     3,
+     1,
+     10
+    ],
+    [
+     338,
+     3,
+     1,
+     10
+    ],
+    [
+     337,
+     2,
+     1,
+     5
+    ],
+    [
+     337,
+     1,
+     1,
+     5
+    ]
+   ],
+   [
+    [
+     3,
+     335,
+     335,
+     8,
+     32,
+     4
+    ],
+    [
+     5,
+     337,
+     337,
+     8,
+     24,
+     5
+    ],
+    [
+     10,
+     338,
+     337,
+     8,
+     24,
+     3
+    ]
+   ]
+  ],
+  [
+   [
+    3,
+    8,
+    96,
+    95,
+    2,
+    3,
+    12,
+    5
+   ],
+   [
+    [
+     998,
+     2,
+     1,
+     3
+    ],
+    [
+     998,
+     1,
+     1,
+     3
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     2,
+     972,
+     1071,
+     6,
+     38,
+     0
+    ],
+    [
+     3,
+     998,
+     1073,
+     6,
+     24,
+     1
+    ]
+   ]
+  ],
+  [
+   [
+    21,
+    2,
+    96,
+    95,
+    1,
+    2,
+    4,
+    -1
+   ],
+   [
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ],
+    [
+     0,
+     0,
+     0,
+     -1
+    ]
+   ],
+   [
+    [
+     3,
+     223,
+     286,
+     6,
+     32,
+     -1
+    ],
+    [
+     0,
+     199,
+     255,
+     3,
+     10,
+     -1
+    ],
+    [
+     2,
+     246,
+     292,
+     10,
+     51,
+     -1
+    ],
+    [
+     1,
+     161,
+     204,
+     1,
+     2,
+     -1
+    ]
+   ]
+  ]
+ ],
+ "raw": "277a647890a073b06070234518968e47df0e45caeb427a0cdd2d1b35dabafcfa",
+ "records": {
+  "!": 1,
+  "$": 830,
+  "=": 45,
+  "@": 45,
+  "~": 2753
+ },
+ "source": "95316a926157aea046f08f4ac83f1c296c2fd30a",
+ "usage": {
+  "theater_forward_model:773": 77,
+  "theater_forward_state:49": 8813,
+  "theater_forward_state:74": 4184,
+  "theater_forward_state:93": 6866,
+  "theater_joint_intel:965": 82
+ }
+}
