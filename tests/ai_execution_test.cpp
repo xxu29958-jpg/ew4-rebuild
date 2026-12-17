@@ -1,5 +1,6 @@
 #include "content/combat_catalog.hpp"
 #include "rules/ai_execution.hpp"
+#include "rules/theater_sector_key.hpp"
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -11,6 +12,38 @@ void require(bool condition, const std::string &label) {
     if (!condition)
         throw std::runtime_error(label);
 }
+void sector_stream() {
+    belief_detail::SectorMapFold account;
+    std::vector<std::uint8_t> region(32400, 1);
+    const auto verify = [&](std::uint64_t prefix, const auto& values) {
+        auto expected = prefix;
+        for (std::uint64_t code : values)
+            expected ^= code + UINT64_C(0x9e3779b97f4a7c15) + (expected << 6) + (expected >> 2);
+        require(account.append(prefix, values) == expected, "Cached geographic input changed the key");
+    };
+    verify(0, region);
+    verify(0, region);
+    verify(1, region);
+    auto copy = region;
+    verify(1, copy);
+    for (auto i : {0u, 191u, 16198u, 32399u}) {
+        copy[i] = 255;
+        verify(1, copy);
+        verify(1, region);
+    }
+    verify(UINT64_MAX, region);
+    std::vector<std::uint8_t> cells;
+    for (std::uint64_t i = 0; i < 256; ++i) {
+        verify(i, cells);
+        cells.push_back(static_cast<std::uint8_t>(i));
+        verify(i, cells);
+        verify(i/2, cells);
+    }
+    cells.clear();
+    verify(127, cells);
+    verify(127, region);
+}
+
 template <class T> T read(std::istream &in) {
     T value;
     if (!(in >> value))
@@ -447,12 +480,14 @@ void embedded() {
 } // namespace
 int main(int argc, char **argv) {
     try {
-        if (argc == 1)
+        if (argc == 1) {
+            sector_stream();
             embedded();
-        else if (argc == 3)
+        } else if (argc == 3) {
             original(argv[1], argv[2]);
-        else
+        } else {
             throw std::runtime_error("Expected catalog and AI observations");
+        }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

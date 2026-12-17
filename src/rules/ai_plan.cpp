@@ -1,4 +1,5 @@
 #include "rules/decision_observer.hpp"
+#include "rules/theater_sector_key.hpp"
 #include "rules/ai_surge_execution.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -21,9 +22,7 @@
 namespace ew4::rules {
 namespace {
 
-inline void mix_cache_hash(std::uint64_t& h, std::uint64_t x) noexcept {
-    h ^= x + UINT64_C(0x9e3779b97f4a7c15) + (h << 6) + (h >> 2);
-}
+using belief_detail::mix_cache_hash;
 
 struct PerTurnVisibilityBeliefCache {
     bool has_vis = false;
@@ -38,6 +37,7 @@ struct PerTurnVisibilityBeliefCache {
     int belief_country = -1;
     int belief_round = -1;
     TheaterBeliefState belief;
+    belief_detail::SectorMapFold geography;
 };
 
 struct PsecScsaPlan {
@@ -264,9 +264,7 @@ std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
 
     // Complete geographic sector map.
     mix_cache_hash(h, static_cast<std::uint64_t>(position.geographic_sectors.size()));
-    for (int sec : position.geographic_sectors) {
-        mix_cache_hash(h, u32(sec));
-    }
+    h = tls_ai_plan_cache.geography.append(h, position.geographic_sectors);
 
     // Public diplomatic & country metadata (NEVER hash global next_unit_identity or open-sea territory_order size!).
     mix_cache_hash(h, static_cast<std::uint64_t>(position.countries.size()));
