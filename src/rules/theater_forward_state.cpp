@@ -46,8 +46,8 @@ void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondar
     const auto fv = build_subfront_combat_features(
         ssf.state, ssf.mission, ssf.commander_attack_mod, ssf.commander_defense_mod, march_turns, ssf.supply_cut,
         ssf.isolated_units, subfront_count, secondary_enemy_pressure, ssf.target_unobserved_prior);
-    const auto pred = default_calibrated_combat_model().predict_all(fv);
-    ssf.predictive_sigma = pred.combined_epistemic_sigma();
+    const auto pred = default_calibrated_combat_model().predict_subfront(fv);
+    ssf.predictive_sigma = pred.predictive_sigma;
 
     constexpr algorithms::RetentionPolicy hold_policy{
         0.99f, 0.55f, 0.44f, 0.02f, 0.98f, 0.08f, 0.04f, 0.35f, 0.65f, 0.08f, 0.50f};

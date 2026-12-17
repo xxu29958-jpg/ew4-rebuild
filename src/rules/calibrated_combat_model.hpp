@@ -90,6 +90,21 @@ struct CalibratedCombatPrediction {
     float combined_epistemic_sigma() const noexcept;
 };
 
+// Separate result types keep unsampled fields out of reach. The full
+// five-head result remains available for calibration and diagnostics.
+struct SubfrontPrediction {
+    float p_siege_capture;
+    float p_front_hold;
+    float friendly_attrition_mean;
+    float enemy_attrition_mean;
+    float predictive_sigma;
+};
+
+struct UrgencyPrediction {
+    float p_siege_capture;
+    float friendly_attrition_mean;
+};
+
 struct CalibratedCombatModel {
     int schema_version = 1;
     std::array<float, kCombatFeatureCount> feature_mean{};
@@ -100,6 +115,9 @@ struct CalibratedCombatModel {
     BayesianRidgeHead enemy_attrition{};
     BayesianRidgeHead withdrawal_survival{};
 
+    SubfrontPrediction predict_subfront(const CombatFeatureVector& fv) const noexcept;
+    UrgencyPrediction predict_urgency(const CombatFeatureVector& fv) const noexcept;
+    RidgePrediction predict_withdrawal(const CombatFeatureVector& fv) const noexcept;
     CalibratedCombatPrediction predict_all(const CombatFeatureVector& fv) const noexcept;
 };
 

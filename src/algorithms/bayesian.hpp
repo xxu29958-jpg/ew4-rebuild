@@ -130,7 +130,19 @@ struct BayesianRidgeHead {
     std::array<float, Dim> weights{};
     std::array<float, packed_size<Dim>> cholesky_lower_packed{};
 
+    // In the linear model only the uncertainty needs a covariance
+    // product. This shortcut would not preserve a logistic probability.
+    float predict_mean(const std::array<float, Dim>& z, bool clip_unit = true) const noexcept {
+        if (!fitted) return RidgePrediction{}.mean;
+        return response_mean(detail::dot_design(weights, z), clip_unit);
+    }
+
     RidgePrediction predict(const std::array<float, Dim>& z, bool clip_unit = true) const noexcept;
+
+private:
+    static float response_mean(double raw, bool clip_unit) noexcept {
+        return static_cast<float>(clip_unit ? std::clamp(raw, 0.0, 1.0) : raw);
+    }
 };
 
 template<std::size_t Dim>
@@ -139,12 +151,11 @@ RidgePrediction BayesianRidgeHead<Dim>::predict(const std::array<float, Dim>& z,
     RidgePrediction out{};
     if (!fitted) return out;
     const double raw_mu = detail::dot_design(weights, z);
-    const double clipped = clip_unit ? std::clamp(raw_mu, 0.0, 1.0) : raw_mu;
     const double ep_var = quadratic_form_chol(cholesky_lower_packed, z);
     const double nv = std::max(0.0, static_cast<double>(noise_variance));
     const double tot_var = std::max(1e-12, nv + ep_var);
 
-    out.mean = static_cast<float>(clipped);
+    out.mean = response_mean(raw_mu, clip_unit);
     out.raw_mean = static_cast<float>(raw_mu);
     out.epistemic_std = static_cast<float>(std::sqrt(ep_var));
     out.total_std = static_cast<float>(std::sqrt(tot_var));

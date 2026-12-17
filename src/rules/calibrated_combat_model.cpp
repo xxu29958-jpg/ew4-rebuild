@@ -18,9 +18,40 @@ double quadratic_form_chol(const std::array<float, kCombatPackedCholLen>& l_pack
     return algorithms::quadratic_form_chol(l_packed, z);
 }
 
+namespace {
+
+float front_uncertainty(float capture, float hold, float friendly_loss, float opposing_loss) noexcept {
+    return algorithms::combined_uncertainty(capture, hold, friendly_loss, opposing_loss, 0.75);
+}
+
+} // namespace
+
+SubfrontPrediction CalibratedCombatModel::predict_subfront(const CombatFeatureVector& fv) const noexcept {
+    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
+    // Even when the mean is gated by the mission, every uncertainty
+    // here still enters the joint estimate.
+    const auto capture = siege_capture.predict(z);
+    const auto hold = front_hold.predict(z);
+    const auto friendly = friendly_attrition.predict(z);
+    const auto opposing = enemy_attrition.predict(z);
+    return {capture.prob, hold.prob, friendly.mean, opposing.mean,
+            front_uncertainty(capture.epistemic_prob_std, hold.epistemic_prob_std,
+                              friendly.epistemic_std, opposing.epistemic_std)};
+}
+
+UrgencyPrediction CalibratedCombatModel::predict_urgency(const CombatFeatureVector& fv) const noexcept {
+    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
+    return {siege_capture.predict(z).prob, friendly_attrition.predict_mean(z)};
+}
+
+RidgePrediction CalibratedCombatModel::predict_withdrawal(const CombatFeatureVector& fv) const noexcept {
+    const auto z = FeatureStandardizer::standardize(fv, feature_mean, feature_std);
+    return withdrawal_survival.predict(z);
+}
+
 float CalibratedCombatPrediction::combined_epistemic_sigma() const noexcept {
-    return algorithms::combined_uncertainty(siege_epistemic_prob_std, hold_epistemic_prob_std,
-                                              friendly_attrition_epistemic_std, enemy_attrition_epistemic_std, 0.75);
+    return front_uncertainty(siege_epistemic_prob_std, hold_epistemic_prob_std,
+                             friendly_attrition_epistemic_std, enemy_attrition_epistemic_std);
 }
 
 CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatureVector& fv) const noexcept {

@@ -962,7 +962,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 const auto fv_urg = build_subfront_combat_features(psf, FrontMission::advance, 0, 0, 1, false,
                                                                    sec.isolated_units, sec.summary.subfront_count,
                                                                    other_foe, sec.target_unobserved_prior);
-                const auto pred_urg = default_calibrated_combat_model().predict_all(fv_urg);
+                const auto pred_urg = default_calibrated_combat_model().predict_urgency(fv_urg);
                 // SCSA breakthrough priority: favor high-capture, low-attrition open axes over choked forts.
                 const int scsa_urg_adj = static_cast<int>(std::lround(
                     (static_cast<double>(pred_urg.p_siege_capture) - 0.25) * 44.0 -

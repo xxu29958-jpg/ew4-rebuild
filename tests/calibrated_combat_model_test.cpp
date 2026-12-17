@@ -3,7 +3,9 @@
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_forward_internal.hpp"
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -13,6 +15,61 @@ using namespace ew4::rules;
 
 void expect(bool cond, const char* msg) {
     if (!cond) throw std::runtime_error(msg);
+}
+
+void test_requested_heads() {
+    const auto bits = [](float v) { return std::bit_cast<std::uint32_t>(v); };
+    const auto check = [&](const CalibratedCombatModel& model, const CombatFeatureVector& features) {
+        const auto full = model.predict_all(features);
+        const auto active = model.predict_subfront(features);
+        const auto urgency = model.predict_urgency(features);
+        const auto retreat = model.predict_withdrawal(features);
+        expect(bits(active.p_front_hold) == bits(full.p_front_hold) &&
+               bits(active.p_siege_capture) == bits(full.p_siege_capture) &&
+               bits(active.friendly_attrition_mean) == bits(full.friendly_attrition_mean) &&
+               bits(active.enemy_attrition_mean) == bits(full.enemy_attrition_mean) &&
+               bits(active.predictive_sigma) == bits(full.combined_epistemic_sigma()),
+               "Projection dropped an active mean or a risk contribution");
+        expect(bits(urgency.p_siege_capture) == bits(full.p_siege_capture) &&
+               bits(urgency.friendly_attrition_mean) == bits(full.friendly_attrition_mean),
+               "Urgency must preserve the calibrated probability and the clipped mean");
+        expect(bits(retreat.mean) == bits(full.withdrawal_survival_mean) &&
+               bits(retreat.epistemic_std) == bits(full.withdrawal_survival_epistemic_std) &&
+               bits(retreat.total_std) == bits(full.withdrawal_survival_total_std),
+               "Withdrawal projected a different survival or uncertainty");
+    };
+    std::uint32_t seed=39467;
+    const auto& fitted=default_calibrated_combat_model();
+    auto part=fitted;
+    for (int mask=0; mask<32; ++mask) {
+        part.siege_capture.fitted=(mask & 1)!=0;
+        part.front_hold.fitted=(mask & 2)!=0;
+        part.friendly_attrition.fitted=(mask & 4)!=0;
+        part.enemy_attrition.fitted=(mask & 8)!=0;
+        part.withdrawal_survival.fitted=(mask & 16)!=0;
+        for (int sample=0; sample<64; ++sample) {
+            CombatFeatureVector features{};
+            for (auto& v : features.x) {
+                seed=seed*1664525u+1013904223u;
+                v=static_cast<float>(static_cast<int>(seed>>16)-32768)/4096.f;
+                if (sample==0) v=std::numeric_limits<float>::quiet_NaN();
+                if (sample==1) v=std::numeric_limits<float>::infinity();
+                if (sample==2) v=(seed&1u)?1.e20f:-1.e20f;
+                if (sample==3) v=0.f;
+            }
+            check(part, features);
+        }
+    }
+    // The logistic probability itself depends on covariance. A ridge
+    // mean-only shortcut must never be carried over to this call.
+    CalibratedCombatModel witness{};
+    witness.siege_capture.fitted=true;
+    witness.siege_capture.weights[0]=1.f;
+    const auto base=witness.predict_urgency({}).p_siege_capture;
+    witness.siege_capture.cholesky_lower_packed[0]=3.f;
+    expect(witness.predict_urgency({}).p_siege_capture<base,
+           "A less certain positive logit must still be attenuated");
+    check(witness,{});
 }
 
 void test_counterfactual_binding() {
@@ -379,6 +436,7 @@ int main() {
         test_same_interval();
         test_order_context();
         test_low_hold_interval();
+        test_requested_heads();
         test_counterfactual_binding();
         return 0;
     } catch (const std::exception& e) {

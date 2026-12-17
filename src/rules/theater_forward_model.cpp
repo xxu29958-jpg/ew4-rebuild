@@ -770,8 +770,8 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                     const auto fv_wdr = build_subfront_combat_features(
                         wdr_sf, FrontMission::regroup, pri.commander_attack_mod, pri.commander_defense_mod, 1,
                         pri.supply_cut, pri.isolated_units, tgt->subfront_count, other_foe, pri.target_unobserved_prior);
-                    const auto pred_wdr = default_calibrated_combat_model().predict_all(fv_wdr);
-                    const double retention = std::clamp(static_cast<double>(pred_wdr.withdrawal_survival_mean), 0.20, 0.95);
+                    const auto pred_wdr = default_calibrated_combat_model().predict_withdrawal(fv_wdr);
+                    const double retention = std::clamp(static_cast<double>(pred_wdr.mean), 0.20, 0.95);
                     const int surviving_own = std::clamp(
                         static_cast<int>(std::lround(static_cast<double>(pre_own) * retention)), 0, pre_own);
                     pri.state.own_strength = surviving_own;
@@ -782,7 +782,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                     pri.advance_momentum_f = 0.0f;
                     pri.state.supply_health = std::min(100, pri.state.supply_health + 10);
                     pri.supply_cut = false;
-                    pri.predictive_sigma = pred_wdr.withdrawal_survival_epistemic_std;
+                    pri.predictive_sigma = pred_wdr.epistemic_std;
                     sync_sector_totals_from_subfronts(*tgt);
                 }
                 const int eval = evaluate_abstract_world(w, defs, country, nation);
