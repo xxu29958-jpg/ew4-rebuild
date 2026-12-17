@@ -1,6 +1,6 @@
 # 算法复用清单
 
-按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 39 个 C++20 头文件和 38 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
+按[迁移合同](ALGORITHM-PORTABILITY.md)逐项查找接入点。可复用模块有 39 个 C++20 头文件和 39 个 Python 研究模块（不含包入口）。下表链接一个实际消费者或沿其调用链使用的入口。一行可以包含多种方法，两边不必使用全部方法。导出采用左栏相对名称，详见[最小交付](../examples/dispatch/README.md#按需取出公共代码)。
 
 [实局入口与缺口](../evidence/ai-coordination-20261212/uptake265.md)区分接入头文件、在冻结预算的观察样本中执行、改变评价和影响真实命令。下面的研究接入、演示与测试不据此推定为实盘采用。
 
@@ -79,6 +79,7 @@
 | [strategy_lab/recourse.py](../tools/strategy_lab/recourse.py) | 可见历史、整策约束和根风险损失 | 既有联合表的信息上限 | 配送、分阶段树与[市集实令](../examples/fair/planner.py) | [复核口径](../evidence/ai-coordination-20261212/recourse159.md) |
 | [strategy_lab/computation.py](../tools/strategy_lab/computation.py) | 有限观测、实付与预留、最坏损失及有序选择 | 已付回报敏感性 | 配送离线同口径 | [预算对照](../evidence/ai-coordination-20261212/computation162.md) |
 | [strategy_lab/paired_bounds.py](../tools/strategy_lab/paired_bounds.py) | 条件分差、联合补全、带剩余误差的整数求解 | [已付数据](../evidence/ai-coordination-20261212/verify-paired197.py) | 配送合同、市集收入 | [整数和分数](../tests/portable_paired_bounds.py) |
+| [strategy_lab/reports.py](../tools/strategy_lab/reports.py) | 共同结算标识下两组完整条件策略的价值差、整数外界与可达证人 | [侦察账本](../evidence/ai-coordination-20261212/reports268.md) | 仅离线，带授权、时限和预留的配送 | [全枚举](../tests/portable_reports.py) |
 | [strategy_lab/coupling.py](../tools/strategy_lab/coupling.py) | 情景配对丢失时的同表机会成本上下界和可达见证 | [已付共同回报](../evidence/ai-coordination-20261212/coupling190.md) | 配送和市集授权策略 | [整数临界反例](../tests/portable_coupling.py) |
 | [strategy_lab/prices.py](../tools/strategy_lab/prices.py) | 条件付款的连续价格区间 | 离线使用，工程取整另验 | 配送回款与[委托条件成本](../examples/fair/audit.py) | [反例](../tests/portable_recourse.py) |
 | [strategy_lab/commitments.py](../tools/strategy_lab/commitments.py) | 请求、占用、在途、返还与支付 | [结算复核](../evidence/ai-coordination-20261212/readback151.py) | [运力与回款](../evidence/ai-coordination-20261212/compare150.py) | [小型反例](../tests/portable_continuation.py) |

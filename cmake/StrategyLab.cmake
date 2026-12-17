@@ -17,6 +17,8 @@ function(strategy_lab_add_tests)
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_recourse.py")
         add_test(NAME portable-timeline COMMAND "${Python3_EXECUTABLE}" -B -I -S
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_timeline.py")
+        add_test(NAME portable-reports COMMAND "${Python3_EXECUTABLE}" -B -I -S
+                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_reports.py")
         add_test(NAME portable-monitoring COMMAND "${Python3_EXECUTABLE}" -B -I -S
                  "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/portable_monitoring.py")
         add_test(NAME portable-identification COMMAND "${Python3_EXECUTABLE}" -B -I -S
