@@ -590,6 +590,13 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             const int imp = site_importance(board.tiles[dir.target]);
             dst->attack_target_value = std::max(dst->attack_target_value, imp);
             if (dir.target != pri_ssf.state.target_tile) {
+                if (active && world.use_bayesian_eval && !world.legacy_eval) {
+                    // Rebind only the two offensive inputs. Pressure,
+                    // rearward depth and the local force stay on their line.
+                    const auto axis = reach_cache.approach(country, pri_ssf.state.approach_origin, dir.target);
+                    pri_ssf.state.geometry.corridor_chokepoint_score = axis.corridor_chokepoint_score;
+                    pri_ssf.state.geometry.approach_width = axis.approach_width;
+                }
                 pri_ssf.state.target_tile = dir.target;
                 pri_ssf.single_transfer = active && single_transfer(board, country, dir.target);
                 pri_ssf.state.attack_target_value = std::max(20, imp);

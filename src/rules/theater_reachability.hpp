@@ -32,6 +32,16 @@ class ReachabilityCache {
         std::vector<int> tiles{};
     };
 
+    struct Approach {
+        int corridor_chokepoint_score = 0;
+        int approach_width = 0;
+        bool operator==(const Approach&) const = default;
+    };
+
+    // Terrain and visibility are fixed for the lifetime of this search.
+    // The origin and objective may change independently between orders.
+    Approach approach(int country, int origin, int target);
+
     const Route &route(int source, int target, bool = false) { return route_impl(source, target, 0); }
 
     const Route &route_attack(int source, int target) { return route_impl(source, target, 1); }
@@ -410,6 +420,11 @@ class ReachabilityCache {
     const CombatDefinitions &defs_;
     const std::vector<std::uint8_t> &visible_;
     int max_turns_;
+    struct ApproachEntry {
+        int country, origin, target;
+        Approach value;
+    };
+    std::vector<ApproachEntry> approaches_;
     std::map<std::tuple<int, int, int, int>, Route> routes_;
     std::map<int, bool> can_move_or_fire_;
     std::map<std::pair<int, int>, MultiTurnSearch> searches_;

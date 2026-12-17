@@ -89,6 +89,9 @@ struct AbstractSubFront {
     std::int64_t observed_enemy_hp_sum = 0;
     std::int64_t observed_enemy_max_hp_sum = 0;
     TerrainGeometryProfile geometry{};
+    // The strongest local formation used for the initial corridor can
+    // differ from the administrative anchor. Keep the actual origin.
+    int approach_origin = -1;
 };
 
 // Observation from the live SCSA pipeline. Only a sample on the chosen primary axis

@@ -309,25 +309,22 @@ bool sea_sources_can_reach_any(const CombatSnapshot& board, const SeaTopology& t
     });
 }
 
-void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
-                                       const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
-                                       const std::vector<ScsaFriendlyCity>& sector_cities,
-                                       const std::vector<int>& visible_foe_tiles,
-                                       const std::vector<int>& contact_foe_tiles, int own_anchor, int foe_anchor,
-                                       int subfront_count, int isolated_units, AbstractSubFront& sf) {
-    TerrainGeometryProfile geom{};
-    const int tile_count = board.grid.tile_count();
-    const int plains_cost = [&]() {
-        const auto it = defs.terrain_movement.find(0);
-        return (it != defs.terrain_movement.end() && it->second > 0) ? it->second : 2;
-    }();
-    const int rough_threshold = plains_cost + 2; // 4 on test maps (plains=2), 5 on world1805 (plains=3)
+namespace {
 
+int approach_plains_cost(const CombatDefinitions& defs) {
+    const auto it = defs.terrain_movement.find(0);
+    return (it != defs.terrain_movement.end() && it->second > 0) ? it->second : 2;
+}
+
+theater_search::ReachabilityCache::Approach measure_approach(
+    const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+    const std::vector<std::uint8_t>& visible, int corridor_from, int corridor_to, int focus, int plains_cost) {
+    theater_search::ReachabilityCache::Approach geom{};
+    const int tile_count = board.grid.tile_count();
+    const int rough_threshold = plains_cost + 2;
     auto valid_tile = [&](int t) { return t >= 0 && t < tile_count && board.tiles[static_cast<std::size_t>(t)].active; };
 
-    // 1. Corridor chokepoint score along greedy straight-line axis from own_anchor to offensive/contact focus.
-    const int corridor_from = valid_tile(own_anchor) ? own_anchor : sf.key_city_tile;
-    const int corridor_to = valid_tile(sf.target_tile) ? sf.target_tile : foe_anchor;
+    // 1. Corridor from the original reference force to the attack or contact.
     if (valid_tile(corridor_from) && valid_tile(corridor_to) && corridor_from != corridor_to) {
         int choke = 0;
         int cur = corridor_from;
@@ -395,7 +392,6 @@ void compute_subfront_terrain_geometry(const CombatSnapshot& board, const Combat
     }
 
     // 2. Approach width (passable dry-land attack hexes around primary objective).
-    const int focus = valid_tile(sf.target_tile) ? sf.target_tile : sf.key_city_tile;
     if (valid_tile(focus)) {
         const auto& fcell = board.tiles[static_cast<std::size_t>(focus)];
         const auto nbrs = board.grid.neighbors(focus);
@@ -418,6 +414,41 @@ void compute_subfront_terrain_geometry(const CombatSnapshot& board, const Combat
         }
         geom.approach_width = std::clamp(width, 0, 6);
     }
+
+    return geom;
+}
+
+} // namespace
+
+theater_search::ReachabilityCache::Approach
+theater_search::ReachabilityCache::approach(int country, int origin, int target) {
+    for (const auto& entry : approaches_) {
+        if (entry.country == country && entry.origin == origin && entry.target == target) return entry.value;
+    }
+    const auto value = measure_approach(board_, defs_, country, visible_, origin, target, target,
+                                        approach_plains_cost(defs_));
+    approaches_.push_back({country, origin, target, value});
+    return value;
+}
+
+void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                       const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
+                                       const std::vector<ScsaFriendlyCity>& sector_cities,
+                                       const std::vector<int>& visible_foe_tiles,
+                                       const std::vector<int>& contact_foe_tiles, int own_anchor, int foe_anchor,
+                                       int subfront_count, int isolated_units, AbstractSubFront& sf) {
+    TerrainGeometryProfile geom{};
+    const int tile_count = board.grid.tile_count();
+    const int plains_cost = approach_plains_cost(defs);
+    const int rough_threshold = plains_cost + 2;
+    auto valid_tile = [&](int t) { return t >= 0 && t < tile_count && board.tiles[static_cast<std::size_t>(t)].active; };
+
+    sf.approach_origin = valid_tile(own_anchor) ? own_anchor : sf.key_city_tile;
+    const int corridor_to = valid_tile(sf.target_tile) ? sf.target_tile : foe_anchor;
+    const int focus = valid_tile(sf.target_tile) ? sf.target_tile : sf.key_city_tile;
+    const auto axis = measure_approach(board, defs, country, visible, sf.approach_origin, corridor_to, focus, plains_cost);
+    geom.corridor_chokepoint_score = axis.corridor_chokepoint_score;
+    geom.approach_width = axis.approach_width;
 
     // 3. True rearward strategic_depth_hexes, fallback_corridor_width, and verified depth_fallback_tile
     //    (strictly enforcing dist(fallback, foe_ref) > dist(anchor, foe_ref) — fixing R7's forward-fallback bug!).

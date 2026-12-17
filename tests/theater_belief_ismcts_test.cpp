@@ -1739,6 +1739,114 @@ void test_primary_site_observations(const CombatDefinitions& defs) {
     }
 }
 
+void test_retarget_approach(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto s = make_grid_state(12, 7, {37});
+    auto& b = s.position;
+    constexpr int origin = 37, old = 40, next = 45;
+    place_city(s, 0, origin, 0, 2);
+    place_city(s, 1, old, 0, 2);
+    place_city(s, 1, next, 0, 2);
+    auto& dest = b.tiles[next];
+    const std::vector<int> components(b.tiles.size(), 0);
+    std::vector<std::uint8_t> seen(b.tiles.size(), 1);
+    const auto direct = [&](int from, int target) {
+        AbstractSubFront sf;
+        sf.target_tile = target;
+        sf.anchor_tile = old;
+        sf.key_city_tile = origin;
+        sf.own_strength = 130;
+        sf.enemy_strength = 65;
+        compute_subfront_terrain_geometry(b, defs, 0, seen, components, {}, {}, {}, from, old, 2, 0, sf);
+        return sf;
+    };
+    // Independently count the six incoming dry directions. Include bridges
+    // on every overlay, partial masks, one-way sea edges and rough terrain.
+    for (int sea = 0; sea <= 1; ++sea) {
+        dest.terrain_id = sea;
+        for (int id : b.grid.neighbors(next)) b.tiles[id].terrain_id = sea;
+        for (unsigned mask = 0; mask < 64; ++mask) {
+            dest.river_edges = dest.sea_blocked_edges = static_cast<std::uint8_t>(mask);
+            dest.bridge_edges = {1, 4, 16};
+            int width = 0;
+            for (int d = 0; d < 6; ++d) {
+                if (!(mask & (1u << d)) || (!sea && d % 2 == 0)) ++width;
+            }
+            ReachabilityCache routes(b, defs, seen, 4);
+            expect(routes.approach(0, origin, next).approach_width == width, "Incoming directions");
+        }
+    }
+    dest.terrain_id = 0;
+    for (int id : b.grid.neighbors(next)) b.tiles[id].terrain_id = 0;
+    dest.sea_blocked_edges = 0;
+    dest.bridge_edges = {1, 0, 0};
+    const int one = b.grid.neighbors(next)[0];
+    b.tiles[one].movement_cost = 4;
+    {
+        ReachabilityCache routes(b, defs, seen, 4);
+        expect(routes.approach(0, origin, next).approach_width == 0, "A bridge does not remove rough terrain");
+    }
+    b.tiles[one].movement_cost = 2;
+    dest.bridge_edges = {};
+    dest.river_edges = 63;
+    const auto before = direct(origin, old);
+    const auto ref = direct(origin, next);
+    expect(before.approach_origin == origin && before.geometry.approach_width == 6 &&
+           ref.geometry.approach_width == 0 && ref.geometry.corridor_chokepoint_score > 0,
+           "Need distinct orientations");
+    {
+        ReachabilityCache routes(b, defs, seen, 4);
+        const auto a = routes.approach(0, origin, next);
+        const auto b0 = routes.approach(0, next, next);
+        expect(a.corridor_chokepoint_score > 0 && b0.corridor_chokepoint_score == 0 &&
+               a == routes.approach(0, origin, next), "Reused a different origin");
+    }
+    const auto project = [&](int primary, int acting) {
+        CandidateDecision decision(acting, true);
+        std::vector<SectorData> sectors(1);
+        auto& sec = sectors.front();
+        sec.summary.sector = 0;
+        sec.summary.subfront_count = 2;
+        sec.summary.primary_subfront = primary;
+        sec.summary.subfronts = {before, before};
+        sec.best_attack_target = old;
+        sec.summary.own_strength = 260;
+        sec.summary.enemy_threat = 130;
+        const auto initial = build_initial_world(b, defs, 0, sectors);
+        ReachabilityCache routes(b, defs, seen, 4);
+        std::vector<TheaterDirective> orders(1);
+        orders[0].mission = FrontMission::advance;
+        orders[0].sector = 0;
+        orders[0].target = next;
+        int penalty = 0;
+        std::vector<std::string> notes;
+        const auto after = simulate_friendly_action_on_world(b, defs, 2, 0, seen, initial,
+                               {}, {}, routes, {}, orders, penalty, notes).first;
+        const auto& lines = after.sectors.front().sim_subfronts;
+        const auto& changed = lines[primary].state;
+        expect(changed.target_tile == next && lines[1-primary].state.target_tile == old &&
+               lines[1-primary].state.geometry == before.geometry &&
+               initial.sectors.front().sim_subfronts[primary].state.geometry == before.geometry,
+               "Retargeting crossed a line or mutated the sample");
+        const auto& expected = CandidateDecision::built && acting == 0 ? ref.geometry : before.geometry;
+        expect(changed.geometry == expected, "An advance kept the previous corridor or approach");
+        return changed.geometry;
+    };
+    for (int who : {0, 1}) {
+        for (int primary : {0, 1}) project(primary, who);
+    }
+    seen[next] = 0;
+    const auto hidden = project(0, 0);
+    dest.installation = 0;
+    dest.installation_durability = 90;
+    expect(project(0, 0) == hidden, "Unobserved work entered the projection");
+    seen[next] = 1;
+    ReachabilityCache routes(b, defs, seen, 4);
+    expect(routes.approach(0, origin, next).corridor_chokepoint_score >
+               routes.approach(1, origin, next).corridor_chokepoint_score,
+           "Observer identity must separate the responses to a visible work");
+}
+
 void test_retarget_site_prior(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto s = make_grid_state(12, 6, {24});
@@ -4371,6 +4479,15 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
 int main(int argc, char** argv) {
     try {
         auto defs = make_defs();
+        if (argc == 2 && std::string_view(argv[1]) == "--retarget") {
+            test_retarget_approach(defs);
+            test_retarget_site_prior(defs);
+            test_primary_site_observations(defs);
+            test_order_time_threat(defs);
+            test_site_bound_signals(defs);
+            test_funded_support(defs);
+            return 0;
+        }
         if (argc == 2 && std::string_view(argv[1]) == "--surge-timing") {
             defs.ai_ablation.operator_trial = {0,1};
             test_1000_unit_performance_budget(defs);
@@ -4411,6 +4528,7 @@ int main(int argc, char** argv) {
         run("test_forward_order_equivalence", test_forward_order_equivalence);
         run("test_funded_support", test_funded_support);
         run("test_primary_site_observations", test_primary_site_observations);
+        run("test_retarget_approach", test_retarget_approach);
         run("test_retarget_site_prior", test_retarget_site_prior);
         run("test_site_bound_signals", test_site_bound_signals);
         run("test_capacity_by_membership", test_capacity_by_membership);
